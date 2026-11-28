@@ -203,33 +203,10 @@ async function ingestListing(
       }
     }
 
-    if (!created) {
-      // Track and first-seen never change; a reactivated job is not reposted.
-      // A snapshot fetched before the job closed is stale and must not reopen
-      // it, and one fetched before the job was last seen must not replace its
-      // details with older ones.
-      const reopen = job.inactiveAt === null || job.inactiveAt < seenAt;
-      const fresh = seenAt >= job.lastSeenAt;
-      await tx
-        .update(Job)
-        .set({
-          ...(fresh && {
-            title: listing.title,
-            category: listing.category,
-            applyUrl: preferredApplyUrl(job.applyUrl, listing.applyUrl),
-            description: listing.description ?? job.description,
-            compensation: listing.compensation ?? job.compensation,
-            workArrangement: listing.workArrangement ?? job.workArrangement,
-            postedAt: listing.postedAt ?? job.postedAt,
-          }),
-          companyId: job.companyId ?? companyId,
-          lastSeenAt: sql`greatest(${Job.lastSeenAt}, ${seenAt})`,
-          ...(reopen && { active: true, inactiveAt: null }),
-        })
-        .where(eq(Job.id, job.id));
-    }
-
-    await tx
+    // The observation goes first: whether the job may reopen depends on
+    // whether this sighting leaves its observation open.
+    const fresher = sql`${JobObservation.lastSeenAt} <= ${seenAt}`;
+    const [observation] = await tx
       .insert(JobObservation)
       .values({
         sourceId,
@@ -244,14 +221,47 @@ async function ingestListing(
       .onConflictDoUpdate({
         target: [JobObservation.sourceId, JobObservation.externalIdHash],
         set: {
-          sourceUrl: listing.sourceUrl,
-          sourceData: listing.sourceData,
-          postedAt: listing.postedAt,
+          // A stale replay keeps the newer sighting's metadata.
+          sourceUrl: sql`case when ${fresher} then ${listing.sourceUrl} else ${JobObservation.sourceUrl} end`,
+          sourceData: sql`case when ${fresher} then ${JSON.stringify(listing.sourceData)}::jsonb else ${JobObservation.sourceData} end`,
+          postedAt: sql`case when ${fresher} then ${listing.postedAt}::timestamptz else ${JobObservation.postedAt} end`,
           lastSeenAt: sql`greatest(${JobObservation.lastSeenAt}, ${seenAt})`,
           // Same stale-snapshot rule as the job: reopen only if seen after closing.
           inactiveAt: sql`case when ${JobObservation.inactiveAt} < ${seenAt} then null else ${JobObservation.inactiveAt} end`,
         },
-      });
+      })
+      .returning({ inactiveAt: JobObservation.inactiveAt });
+
+    if (!created) {
+      // Track and first-seen never change; a reactivated job is not reposted.
+      // The job reopens only when this sighting left its observation open and
+      // is newer than the job's closing. A sighting older than the job's last
+      // one must not replace its details either.
+      const reopen =
+        observation?.inactiveAt === null &&
+        (job.inactiveAt === null || job.inactiveAt < seenAt);
+      const fresh = seenAt >= job.lastSeenAt;
+      await tx
+        .update(Job)
+        .set({
+          ...(fresh && {
+            title: listing.title,
+            category: listing.category,
+            applyUrl: preferredApplyUrl(job.applyUrl, listing.applyUrl),
+            description: listing.description ?? job.description,
+            compensation: listing.compensation ?? job.compensation,
+            workArrangement: listing.workArrangement ?? job.workArrangement,
+            postedAt: listing.postedAt ?? job.postedAt,
+          }),
+          // Match by the job's own company key, which comes from its first
+          // listing, not by this listing's label.
+          companyId:
+            job.companyId ?? context.companyIds.get(job.companyKey) ?? null,
+          lastSeenAt: sql`greatest(${Job.lastSeenAt}, ${seenAt})`,
+          ...(reopen && { active: true, inactiveAt: null }),
+        })
+        .where(eq(Job.id, job.id));
+    }
 
     const known = new Set(
       (
@@ -306,10 +316,20 @@ async function closeMissing(sourceId: string, seenAt: Date) {
       .orderBy(Job.id)
       .for("update");
 
+    // Only the locked jobs' observations: one committed after the candidate
+    // read belongs to a job this transaction doesn't hold.
     const closed = await tx
       .update(JobObservation)
       .set({ inactiveAt: seenAt })
-      .where(missing)
+      .where(
+        and(
+          missing,
+          inArray(
+            JobObservation.jobId,
+            candidates.map((row) => row.jobId),
+          ),
+        ),
+      )
       .returning({ jobId: JobObservation.jobId });
     const jobIds = [...new Set(closed.map((row) => row.jobId))];
     if (jobIds.length === 0) return 0;
@@ -342,6 +362,12 @@ async function closeMissing(sourceId: string, seenAt: Date) {
  * Turns one source's snapshot into deduplicated jobs (#649). Cron-only: see
  * `@forge/api/job-board.server`. Throws on an incomplete snapshot or a DB
  * failure, leaving the baseline unset so the next run is still silent.
+ *
+ * Callers run one ingest per source at a time, holding the `JobSource` claim
+ * (#647, #653). Runs of different sources may overlap; the job locks and
+ * conflict handling below cover that. Two runs of the same source at once, or
+ * an older snapshot finishing after a newer one, are guarded only where it is
+ * cheap; the claim is what prevents them.
  */
 export async function ingestJobSnapshot(
   input: CareerJobSourceSnapshot,
@@ -396,14 +422,21 @@ export async function ingestJobSnapshot(
     result.deactivated = await closeMissing(source.id, snapshot.fetchedAt);
   }
 
+  // Only the run that actually sets the baseline reports it.
   const now = new Date();
-  await db
+  const [baselinedSource] = await db
     .update(JobSource)
-    .set({
-      baselineCompletedAt: source.baselineCompletedAt ?? now,
-      lastSuccessAt: now,
-    })
-    .where(eq(JobSource.id, source.id));
-  result.baselined = source.baselineCompletedAt === null;
+    .set({ baselineCompletedAt: now, lastSuccessAt: now })
+    .where(
+      and(eq(JobSource.id, source.id), isNull(JobSource.baselineCompletedAt)),
+    )
+    .returning({ id: JobSource.id });
+  if (!baselinedSource) {
+    await db
+      .update(JobSource)
+      .set({ lastSuccessAt: now })
+      .where(eq(JobSource.id, source.id));
+  }
+  result.baselined = Boolean(baselinedSource);
   return result;
 }

@@ -98,19 +98,30 @@ export interface ParsedLocation {
   state: string | null;
 }
 
+/**
+ * `record[key]` only for the record's own keys. A plain lookup would return
+ * inherited `Object` members, so the text "constructor" would parse as a state.
+ */
+function ownValue<T>(record: Record<string, T>, key: string) {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function stateCode(value: string) {
   const trimmed = value.trim().replace(/\.$/, "");
   if (STATE_CODES.has(trimmed.toUpperCase()) && trimmed.length === 2) {
     return trimmed.toUpperCase();
   }
   return (
-    STATE_CODES_BY_NAME[trimmed.toLowerCase().replace(/\s+state$/, "")] ?? null
+    ownValue(
+      STATE_CODES_BY_NAME,
+      trimmed.toLowerCase().replace(/\s+state$/, ""),
+    ) ?? null
   );
 }
 
 /** "City, ST", "City, State", "ST", "State", or a city alias; null when none fits. */
 function parseCityState(text: string) {
-  const alias = CITY_ALIASES[text.toLowerCase()];
+  const alias = ownValue(CITY_ALIASES, text.toLowerCase());
   if (alias) return alias;
 
   const value = text
@@ -202,10 +213,21 @@ export function parseLocation(sourceText: string): ParsedLocation {
   };
 }
 
-/** Splits one text that lists several places ("Austin, TX / Remote - US"). */
+/**
+ * Splits one text that lists several places ("Austin, TX / Remote - US",
+ * "Austin, TX or Toronto, ON"). An "or" splits only when it is lowercase (so
+ * "Salem, OR" stays whole) and every side is a "City, ST" place (so
+ * "US or Canada (Remote)" stays one remote location).
+ */
 export function splitLocationTexts(texts: string[]) {
   return texts
     .flatMap((text) => text.split(/\s*(?:;|\||\s\/\s|<br\s*\/?>)\s*/i))
+    .flatMap((text) => {
+      const sides = text.split(/\s+or\s+/);
+      return sides.length > 1 && sides.every((side) => side.includes(","))
+        ? sides
+        : [text];
+    })
     .map((text) => text.trim())
     .filter(Boolean);
 }

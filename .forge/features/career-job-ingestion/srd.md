@@ -25,8 +25,10 @@ for cron. Nothing in Blade imports it.
 
 ## Architecture / data flow
 
-1. Cron adapter (#652) builds a `CareerJobSourceSnapshot`, which the
-   `careerJobSourceSnapshotSchema` validator checks.
+1. Cron adapter (#652) builds a `CareerJobSourceSnapshot` and passes it as is.
+   Cron must not gate on `careerJobSourceSnapshotSchema`: it rejects the whole
+   snapshot for one bad listing, while ingestion validates the envelope and then
+   each listing on its own.
 2. Cron reads channel IDs from the #648 config keys and calls
    `ingestJobSnapshot(snapshot, destinations)`.
 3. Ingestion rejects the snapshot if `complete` is false, or if the snapshot's
@@ -50,9 +52,15 @@ for cron. Nothing in Blade imports it.
 
 - Candidate keys, strongest first:
   - `ats:greenhouse:<id>`, `ats:lever:<id>`, `ats:ashby:<id>`, `ats:workday:<tenant>:<req>` from the apply URL;
-  - `url:<cleaned apply URL>`, only when the URL identifies one posting (a digit
-    in its last path segment, or in an ID-named query parameter such as `jobId`). A shared careers landing page
-    or an aggregator URL is never an identity. A Workday key needs a
+  - `url:<cleaned apply URL>`, only when the URL identifies one posting: some
+    path segment has a non-year digit right after a posting route (`/jobs/1234/title`,
+    `/j/AB12CD` on Workable, `/careers/123` on BambooHR), or a non-year run of 4+
+    digits on its own, or an ID-named query parameter (`jobId`, `job`, `gh_jid`)
+    has a digit. Years and page numbers never count, so `/careers/2026`,
+    `/careers/summer-2026` and `/jobs/page-2` are landing pages. A hash route
+    (`#/jobs/42`) is kept, cleaned like the path, and counts as the path. An
+    aggregator URL is never an identity. ATS keys need the ATS's own domain (or
+    a subdomain); Greenhouse IDs must be numeric and a Workday key needs a
     `_<requisition>` suffix;
   - `source:["<provider>","<boardKey>","<externalId>"]` (JSON, so a `:` inside
     a part can't make two keys equal).
@@ -81,14 +89,30 @@ for cron. Nothing in Blade imports it.
 - `applyUrl`: keep the employer's own link over an aggregator's (jobright,
   simplify, speedyapply). Otherwise take the latest.
 - `companyLabel` and `companyKey` come from the first listing. `companyId` is set
-  when an approved `Company` matches by `normalizedDisplayName` or by a
-  normalized alias, following `mergedIntoCompanyId`. Ingestion never inserts a
-  `Company`.
+  when an approved `Company` matches the job's own `companyKey` by
+  `normalizedDisplayName` or by a normalized alias. Ingestion doesn't follow
+  `mergedIntoCompanyId`; API reads resolve company merges (#647). Ingestion
+  never inserts a `Company`.
 - A job that reappears gets `active = true` and `inactiveAt = null`. Its delivery
-  state stays as it was, so it isn't posted again. A snapshot fetched before the
-  job (or observation) closed is stale and doesn't reopen it.
+  state and receipt stay as they were, so it isn't posted again. It reopens only
+  when the sighting leaves its observation open and is newer than the job's
+  closing; a stale snapshot doesn't reopen either, or replace newer job details
+  or observation metadata.
 - A listing rejected this run counts as unseen, so a full inventory closes its
   job.
+
+### Concurrency
+
+- Callers run one ingest per source at a time, holding the `JobSource` claim
+  (#647 claim columns, #653 polling). Runs of different sources may overlap:
+  job row locks (taken in id order, before closing observations) and insert
+  conflict handling keep that correct.
+- Two runs of the same source at once, or an older snapshot finishing after a
+  newer one, are guarded only where it's cheap: closures are limited to locked
+  jobs, the baseline is set by one conditional update, and stale sightings don't
+  reopen jobs or overwrite metadata. A concurrent same-source run can still
+  create a duplicate job, or re-add a posting a newer full inventory dropped;
+  the claim prevents those.
 
 ### Delivery state on insert
 
@@ -107,7 +131,11 @@ for cron. Nothing in Blade imports it.
   "ON-SITE - Austin, TX" stay. A province code counts only after a comma.
 - `invalid_apply_url`: the URL has credentials or isn't http(s).
 - `invalid_listing`: the listing fails the schema, or its company label has no
-  ASCII letters or digits to build a company key from.
+  ASCII letters or digits to build a company key from. The schema rejects NUL in
+  any stored text (including `sourceUrl`) and NUL or lone surrogates anywhere in
+  `sourceData`, since Postgres text and jsonb can't store them.
+- Locations: "A or B" splits only when both sides are "City, ST" places, so
+  "US or Canada (Remote)" stays one `remote_us` location.
 - No locations, or unparsed text, keeps the job with an `unknown` location.
 
 ## tRPC/API behavior

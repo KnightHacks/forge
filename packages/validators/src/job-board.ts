@@ -308,7 +308,39 @@ export type AlertPreferenceInput = z.infer<
 >;
 export type DigestOptInInput = z.infer<typeof digestOptInInputSchema>;
 
-const nonBlankText = (max: number) => z.string().trim().min(1).max(max);
+// PostgreSQL text and jsonb can't store NUL, so a listing carrying one is
+// rejected on its own instead of failing the database write for the board.
+const hasNoNul = (value: string) => !value.includes("\0");
+const NUL_MESSAGE = "Text can't contain NUL characters.";
+const text = () => z.string().refine(hasNoNul, NUL_MESSAGE);
+const nonBlankText = (max: number) => text().trim().min(1).max(max);
+
+// A UTF-16 surrogate without its pair, e.g. an emoji cut in half.
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Whether a value can be stored as jsonb: JSON-serializable, and no key or
+ * string holds NUL or a lone surrogate (jsonb rejects both). Each string is
+ * checked as JSON.stringify visits it, so escaped text such as the six
+ * characters `\u0000` is still allowed.
+ */
+function isStorableJson(value: unknown) {
+  const storable = (text: string) =>
+    hasNoNul(text) && !LONE_SURROGATE.test(text);
+  let ok = true;
+  try {
+    JSON.stringify(value, (key, item: unknown) => {
+      if (!storable(key) || (typeof item === "string" && !storable(item))) {
+        ok = false;
+      }
+      return item;
+    });
+  } catch {
+    return false;
+  }
+  return ok;
+}
 
 /**
  * One parsed listing as a cron source adapter hands it to ingestion. `track` is
@@ -324,14 +356,19 @@ export const careerJobListingSchema = z
     applyUrl: z.url({ protocol: /^https?$/ }).max(4_096),
     postedAt: z.date().optional(),
     // Truncated, not rejected: long HTML job bodies are common on ATS boards.
-    description: z
-      .string()
+    description: text()
       .transform((value) => value.slice(0, 20_000))
       .optional(),
-    compensation: z.string().trim().max(200).optional(),
-    locationTexts: z.array(z.string().trim().min(1).max(500)).max(100),
-    sourceUrl: z.url({ protocol: /^https?$/ }).max(4_096),
-    sourceData: z.record(z.string(), z.unknown()),
+    compensation: text().trim().max(200).optional(),
+    locationTexts: z.array(nonBlankText(500)).max(100),
+    // Stored as given (unlike applyUrl, which is re-encoded), so check NUL here.
+    sourceUrl: z
+      .url({ protocol: /^https?$/ })
+      .max(4_096)
+      .refine(hasNoNul, NUL_MESSAGE),
+    sourceData: z
+      .record(z.string(), z.unknown())
+      .refine(isStorableJson, "Source data must be storable JSON."),
   })
   .strict();
 

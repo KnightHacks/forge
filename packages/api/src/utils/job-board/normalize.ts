@@ -25,8 +25,9 @@ const AGGREGATOR_HOSTS = new Set([
 ]);
 
 /**
- * Canonical apply URL: https/http only, lowercase host, no fragment, no
- * tracking params, no duplicate or trailing slashes, no trailing `/apply`.
+ * Canonical apply URL: https/http only, lowercase host, no tracking params, no
+ * duplicate or trailing slashes, no trailing `/apply`. A fragment is dropped
+ * unless it is a hash route (`#/jobs/42`), which is the posting's real address.
  * Returns null for anything that isn't an http(s) URL.
  */
 export function cleanApplyUrl(raw: string): string | null {
@@ -39,7 +40,21 @@ export function cleanApplyUrl(raw: string): string | null {
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.username || url.password) return null;
 
-  url.hash = "";
+  cleanRoute(url);
+  if (url.hash.startsWith("#/")) {
+    // A hash route gets the same cleanup as the real path, so `#/jobs/42/`
+    // and `#/jobs/42?utm_source=x` match `#/jobs/42`.
+    const route = new URL(url.hash.slice(1), "https://hash.invalid");
+    cleanRoute(route);
+    url.hash = route.pathname + route.search;
+  } else {
+    url.hash = "";
+  }
+  return url.toString();
+}
+
+/** Drops tracking params, sorts the rest, and tidies the path in place. */
+function cleanRoute(url: URL) {
   for (const key of [...url.searchParams.keys()]) {
     const lowered = key.toLowerCase();
     if (TRACKING_QUERY_KEYS.has(lowered) || lowered.startsWith("utm_")) {
@@ -51,8 +66,6 @@ export function cleanApplyUrl(raw: string): string | null {
   let path = url.pathname.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
   if (path.toLowerCase().endsWith("/apply")) path = path.slice(0, -6);
   url.pathname = path || "/";
-
-  return url.toString();
 }
 
 export function isAggregatorUrl(url: string) {
@@ -70,6 +83,11 @@ export function preferredApplyUrl(existing: string, candidate: string) {
     : candidate;
 }
 
+/** Whether `host` is `domain` itself or one of its subdomains. */
+function onDomain(host: string, domain: string) {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 /** Employer requisition keys an apply URL proves, strongest first. */
 function atsKeys(url: URL): string[] {
   const host = url.hostname;
@@ -78,11 +96,12 @@ function atsKeys(url: URL): string[] {
     .filter((part) => part && part.toLowerCase() !== "apply");
   const keys: string[] = [];
 
+  // Greenhouse job IDs are numeric; anything else (`/jobs/search`) is a page.
   const ghJid = url.searchParams.get("gh_jid");
-  if (ghJid) keys.push(`ats:greenhouse:${ghJid}`);
-  if (host.endsWith("greenhouse.io")) {
+  if (ghJid && /^\d+$/.test(ghJid)) keys.push(`ats:greenhouse:${ghJid}`);
+  if (onDomain(host, "greenhouse.io") && parts.includes("jobs")) {
     const jobId = parts[parts.indexOf("jobs") + 1];
-    if (parts.includes("jobs") && jobId) keys.push(`ats:greenhouse:${jobId}`);
+    if (jobId && /^\d+$/.test(jobId)) keys.push(`ats:greenhouse:${jobId}`);
   }
   if ((host === "jobs.lever.co" || host === "jobs.eu.lever.co") && parts[1]) {
     keys.push(`ats:lever:${parts[1].toLowerCase()}`);
@@ -91,8 +110,8 @@ function atsKeys(url: URL): string[] {
     keys.push(`ats:ashby:${parts[1].toLowerCase()}`);
   }
   if (
-    host.includes("myworkdayjobs.com") ||
-    host.includes("myworkdaysite.com")
+    onDomain(host, "myworkdayjobs.com") ||
+    onDomain(host, "myworkdaysite.com")
   ) {
     // Only a posting URL ends in `<title>_<requisition>`; landing pages don't.
     const tenant = host.split(".")[0];
@@ -108,17 +127,49 @@ function atsKeys(url: URL): string[] {
 
 /** Query parameter names that carry a posting ID (`jobId`, `gh_jid`, `req`...). */
 const POSTING_ID_PARAM =
-  /(?:^|[_-])(?:j?id|req|requisition|posting)(?:$|[_-])|(?:job|req|posting)_?id$/i;
+  /(?:^|[_-])(?:j?id|job|req|requisition|posting)(?:$|[_-])|(?:job|req|posting)_?id$/i;
+
+/**
+ * Path segments that introduce one posting's ID: `/jobs/42`, `/j/AB12CD`
+ * (Workable), `/careers/123` (BambooHR), `/positions/R-7`.
+ */
+const POSTING_ROUTE =
+  /^(?:j|jobs?|careers?|positions?|postings?|openings?|req|requisitions?|vacanc(?:y|ies))$/i;
+
+/**
+ * Digit runs in a path segment that could be an ID. A bare year (`2026`) and a
+ * page number (`page-2`) never are, so `/careers/2026`, `/careers/summer-2026`
+ * and `/jobs/page-2` stay landing pages.
+ */
+function idDigits(segment: string) {
+  if (/^page[-_]?\d+$/i.test(segment)) return [];
+  return (segment.match(/\d+/g) ?? []).filter(
+    (run) => !/^(?:19|20)\d\d$/.test(run),
+  );
+}
 
 /**
  * Whether a URL points at one posting rather than a careers landing page that
- * many listings share. A posting URL carries an ID: a digit in its last path
- * segment or in a query value.
+ * many listings share. A posting URL carries an ID in some path segment, either
+ * right after a posting route (`/jobs/1234/software-intern`) or as a long number
+ * on its own (`/details/200512345/...`), or in an ID-named query parameter. A
+ * hash route (`#/jobs/42`) counts as the path.
  */
 function identifiesPosting(url: URL) {
-  const last = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
+  const path = url.hash.startsWith("#/")
+    ? (url.hash.slice(1).split("?")[0] ?? "")
+    : url.pathname;
+  const segments = path.split("/").filter(Boolean);
+  const pathId = segments.some((segment, index) => {
+    const digits = idDigits(segment);
+    const afterRoute =
+      index > 0 && POSTING_ROUTE.test(segments[index - 1] ?? "");
+    return (
+      (afterRoute && digits.length > 0) || digits.some((run) => run.length >= 4)
+    );
+  });
   return (
-    /[0-9]/.test(last) ||
+    pathId ||
     [...url.searchParams].some(
       ([name, value]) => POSTING_ID_PARAM.test(name) && /[0-9]/.test(value),
     )

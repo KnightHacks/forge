@@ -193,6 +193,13 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     await run(board([]));
     await run(board([listing()]), destinations);
     expect((await jobs())[0]).toMatchObject({ deliveryState: "pending" });
+    // #654 posts it: the receipt must survive closing and reopening.
+    const receipt = {
+      deliveryState: "sent" as const,
+      discordMessageId: "223456789012345678",
+      deliveredAt: new Date(Date.UTC(2026, 10, 2)),
+    };
+    await client.update(schema.Job).set(receipt);
 
     const closed = await run(board([]));
     expect(closed.deactivated).toBe(1);
@@ -204,7 +211,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect((await jobs())[0]).toMatchObject({
       active: true,
       inactiveAt: null,
-      deliveryState: "pending",
+      ...receipt,
     });
     expect((await observations())[0]?.inactiveAt).toBeNull();
 
@@ -233,6 +240,95 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       {},
     );
     expect((await jobs())[0]?.title).toBe("New Software Engineer Intern");
+  });
+
+  it("keeps a job closed when a replay leaves its observation closed", async () => {
+    const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
+    const at = (minutes: number) => new Date(clock + minutes * 60_000);
+    const full = (
+      source: typeof greenhouse,
+      listings: CareerJobListing[],
+      minutes: number,
+    ) =>
+      ingest(
+        {
+          ...snapshot(listings, { source, inventory: "full" }),
+          fetchedAt: at(minutes),
+        },
+        {},
+      );
+    await full(greenhouse, [listing({ externalId: "a" })], 10);
+    await full(other, [listing({ externalId: "b" })], 10);
+    expect(await jobs()).toHaveLength(1); // A and B are the same job.
+    await full(other, [], 40); // B closes its observation at t40.
+    await full(greenhouse, [], 20); // A's delayed t20 run closes the last one.
+    expect((await jobs())[0]?.active).toBe(false);
+
+    // A replay of B's t30 listing leaves B's observation closed (t40).
+    await full(other, [listing({ externalId: "b" })], 30);
+    expect((await jobs())[0]?.active).toBe(false);
+
+    // A fresh B sighting after t40 reopens both.
+    await full(other, [listing({ externalId: "b" })], 50);
+    expect((await jobs())[0]?.active).toBe(true);
+    const observationB = (await observations()).find(
+      (row) => row.externalId === "b",
+    );
+    expect(observationB?.inactiveAt).toBeNull();
+  });
+
+  it("keeps newer observation metadata when an older snapshot replays", async () => {
+    const sighting = (row: string, day: number) =>
+      listing({
+        sourceData: { row },
+        sourceUrl: `https://github.com/simplify/internships#${row}`,
+        postedAt: new Date(Date.UTC(2026, 9, day)),
+      });
+    await run(snapshot([sighting("old", 1)]));
+    const stale = new Date(clock + 30_000);
+    await run(snapshot([sighting("new", 3)]));
+    await ingest({ ...snapshot([sighting("stale", 2)]), fetchedAt: stale }, {});
+    expect((await observations())[0]).toMatchObject({
+      sourceData: { row: "new" },
+      sourceUrl: "https://github.com/simplify/internships#new",
+      postedAt: new Date(Date.UTC(2026, 9, 3)),
+    });
+  });
+
+  it("links an existing job by its own company key, not a later label", async () => {
+    await run(snapshot([listing()]));
+    await client.insert(Company).values({
+      displayName: "Beta",
+      normalizedDisplayName: "beta",
+      aliases: [],
+      reviewState: "approved",
+    });
+    await run(snapshot([listing({ companyLabel: "Beta" })]));
+    expect((await jobs())[0]).toMatchObject({
+      companyKey: "acme",
+      companyId: null,
+    });
+
+    // Once Acme itself is approved, the next sighting links the job.
+    const [acme] = await client
+      .insert(Company)
+      .values({
+        displayName: "Acme",
+        normalizedDisplayName: "acme",
+        aliases: [],
+        reviewState: "approved",
+      })
+      .returning();
+    await run(snapshot([listing({ companyLabel: "Beta" })]));
+    expect((await jobs())[0]?.companyId).toBe(acme?.id);
+  });
+
+  it("reports the baseline from only one of two concurrent first runs", async () => {
+    const results = await Promise.all([
+      run(snapshot([listing()])),
+      run(snapshot([listing({ externalId: "row-2" })])),
+    ]);
+    expect(results.filter((result) => result.baselined)).toHaveLength(1);
   });
 
   it("keeps stored details when a sparser feed sees the job again", async () => {

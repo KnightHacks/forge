@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CareerJobListing } from "@forge/validators";
 import {
+  careerJobListingSchema,
   careerJobSourceSnapshotSchema,
   companyKeySchema,
 } from "@forge/validators";
@@ -75,6 +76,8 @@ describe("job identity", () => {
     for (const landing of [
       "https://acme.com/careers",
       "https://acme.com/careers?year=2026",
+      "https://acme.com/careers/2026",
+      "https://acme.com/careers/summer-2026",
       "https://acme.wd1.myworkdayjobs.com/en-US/Careers",
     ]) {
       expect(keysFor(landing)).toEqual([SOURCE_KEY]);
@@ -82,6 +85,43 @@ describe("job identity", () => {
     expect(keysFor("https://acme.com/careers?jobId=42")[0]).toBe(
       "url:https://acme.com/careers?jobId=42",
     );
+    expect(keysFor("https://acme.com/careers/software-intern-48213")[0]).toBe(
+      "url:https://acme.com/careers/software-intern-48213",
+    );
+    expect(keysFor("https://acme.com/careers#/jobs/42")[0]).toBe(
+      "url:https://acme.com/careers#/jobs/42",
+    );
+  });
+
+  it("only trusts ATS keys on the ATS's own domain and ID format", () => {
+    expect(keysFor("https://notgreenhouse.io/acme/jobs/123")).not.toContain(
+      "ats:greenhouse:123",
+    );
+    expect(
+      keysFor(
+        "https://acme.myworkdayjobs.com.evil.net/en-US/External/job/Intern_JR1234",
+      ),
+    ).not.toContain("ats:workday:acme:jr1234");
+    expect(keysFor("https://boards.greenhouse.io/acme/jobs/search")).toEqual([
+      SOURCE_KEY,
+    ]);
+    expect(keysFor("https://acme.com/careers?gh_jid=abc")).toEqual([
+      SOURCE_KEY,
+    ]);
+  });
+
+  it("finds posting IDs in real job URLs but not in landing pages", () => {
+    for (const posting of [
+      "https://apply.workable.com/acme/j/AB12CD34EF",
+      "https://acme.bamboohr.com/careers/123",
+      "https://acme.com/careers/software-engineer-intern-123",
+      "https://careers-acme.icims.com/jobs/1234/software-intern/job",
+      "https://www.amazon.jobs/en/jobs/2712345/sde-intern",
+      "https://acme.taleo.net/careersection/2/jobdetail.ftl?job=12345",
+    ]) {
+      expect(keysFor(posting)[0]).toBe(`url:${posting}`);
+    }
+    expect(keysFor("https://acme.com/jobs/page-2")).toEqual([SOURCE_KEY]);
   });
 
   it("keeps source key parts apart when they contain colons", () => {
@@ -103,6 +143,15 @@ describe("job identity", () => {
         "https://Jobs.Lever.co//acme/ab-12/apply/?utm_source=x&ref=gh&lever-source=y#top",
       ),
     ).toBe("https://jobs.lever.co/acme/ab-12?lever-source=y");
+    expect(cleanApplyUrl("https://acme.com/careers#/jobs/42")).toBe(
+      "https://acme.com/careers#/jobs/42",
+    );
+    expect(
+      cleanApplyUrl("https://acme.com/careers#/jobs/42/?utm_source=simplify"),
+    ).toBe("https://acme.com/careers#/jobs/42");
+    expect(cleanApplyUrl("https://acme.com/jobs/42#top")).toBe(
+      "https://acme.com/jobs/42",
+    );
     expect(cleanApplyUrl("javascript:alert(1)")).toBeNull();
     expect(cleanApplyUrl("https://user:pw@acme.com/job")).toBeNull();
   });
@@ -196,6 +245,7 @@ describe("locations", () => {
       kind: "unknown",
       sourceText: "Remote",
     });
+    expect(parseLocation("constructor")).toMatchObject({ kind: "unknown" });
     expect(parseLocation("Multiple Locations")).toMatchObject({
       kind: "unknown",
     });
@@ -265,6 +315,63 @@ describe("prepared listing", () => {
   it("normalizes the company key for grouping", () => {
     const prepared = prepareListing(listing(), source);
     expect(prepared.ok && prepared.listing.companyKey).toBe("acme inc");
+  });
+
+  it('splits places joined by a lowercase "or"', () => {
+    const prepared = prepareListing(
+      listing({
+        locationTexts: [
+          "Austin, TX or Toronto, ON",
+          "Salem, OR or Portland, OR",
+          "US or Canada (Remote)",
+        ],
+      }),
+      source,
+    );
+    expect(prepared.ok && prepared.listing.locations).toEqual([
+      expect.objectContaining({
+        kind: "city",
+        state: "TX",
+        sourceText: "Austin, TX",
+      }),
+      expect.objectContaining({
+        kind: "city",
+        state: "OR",
+        sourceText: "Salem, OR",
+      }),
+      expect.objectContaining({
+        kind: "city",
+        state: "OR",
+        sourceText: "Portland, OR",
+      }),
+      expect.objectContaining({
+        kind: "remote_us",
+        sourceText: "US or Canada (Remote)",
+      }),
+    ]);
+  });
+
+  it("rejects listings Postgres could not store", () => {
+    for (const bad of [
+      listing({ externalId: "row\u0000" }),
+      listing({ companyLabel: "Acme\u0000" }),
+      listing({ title: "Intern\u0000" }),
+      listing({ description: "About\u0000" }),
+      listing({ compensation: "$40\u0000" }),
+      listing({ locationTexts: ["Austin\u0000, TX"] }),
+      listing({ sourceUrl: "https://github.com/a\u0000b" }),
+      listing({ sourceData: { note: "\u0000" } }),
+      listing({ sourceData: { ["key\u0000"]: 1 } }),
+      listing({ sourceData: { note: "cut emoji \ud83d" } }),
+    ]) {
+      expect(careerJobListingSchema.safeParse(bad).success).toBe(false);
+    }
+    // Escaped text that merely looks like NUL is fine for jsonb.
+    expect(
+      careerJobListingSchema.safeParse(
+        listing({ sourceData: { code: "\\u0000", emoji: "\ud83d\ude00" } }),
+      ).success,
+    ).toBe(true);
   });
 
   it("TC-NEG-003 rejects invalid snapshot input", () => {
