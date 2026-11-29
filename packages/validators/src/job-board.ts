@@ -308,16 +308,19 @@ export type AlertPreferenceInput = z.infer<
 >;
 export type DigestOptInInput = z.infer<typeof digestOptInInputSchema>;
 
-// PostgreSQL text and jsonb can't store NUL, so a listing carrying one is
-// rejected on its own instead of failing the database write for the board.
+// PostgreSQL text and jsonb can't store NUL, and a lone UTF-16 surrogate (an
+// emoji cut in half) is stored as U+FFFD, so the stored text no longer equals
+// the listing's. A listing carrying either is rejected on its own instead of
+// failing the database write, or a later identity check, for the board.
 const hasNoNul = (value: string) => !value.includes("\0");
-const NUL_MESSAGE = "Text can't contain NUL characters.";
-const text = () => z.string().refine(hasNoNul, NUL_MESSAGE);
-const nonBlankText = (max: number) => text().trim().min(1).max(max);
-
-// A UTF-16 surrogate without its pair, e.g. an emoji cut in half.
+const STORABLE_MESSAGE =
+  "Text can't contain NUL or unpaired surrogate characters.";
 const LONE_SURROGATE =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const storable = (value: string) =>
+  hasNoNul(value) && !LONE_SURROGATE.test(value);
+const text = () => z.string().refine(storable, STORABLE_MESSAGE);
+const nonBlankText = (max: number) => text().trim().min(1).max(max);
 
 /**
  * Whether a value can be stored as jsonb: JSON-serializable, and no key or
@@ -326,8 +329,6 @@ const LONE_SURROGATE =
  * characters `\u0000` is still allowed.
  */
 function isStorableJson(value: unknown) {
-  const storable = (text: string) =>
-    hasNoNul(text) && !LONE_SURROGATE.test(text);
   let ok = true;
   try {
     JSON.stringify(value, (key, item: unknown) => {
@@ -361,11 +362,11 @@ export const careerJobListingSchema = z
       .optional(),
     compensation: text().trim().max(200).optional(),
     locationTexts: z.array(nonBlankText(500)).max(100),
-    // Stored as given (unlike applyUrl, which is re-encoded), so check NUL here.
+    // Stored as given (unlike applyUrl, which is re-encoded), so check it here.
     sourceUrl: z
       .url({ protocol: /^https?$/ })
       .max(4_096)
-      .refine(hasNoNul, NUL_MESSAGE),
+      .refine(storable, STORABLE_MESSAGE),
     sourceData: z
       .record(z.string(), z.unknown())
       .refine(isStorableJson, "Source data must be storable JSON."),

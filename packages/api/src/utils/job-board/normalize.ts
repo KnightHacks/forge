@@ -44,7 +44,11 @@ export function cleanApplyUrl(raw: string): string | null {
   if (url.hash.startsWith("#/")) {
     // A hash route gets the same cleanup as the real path, so `#/jobs/42/`
     // and `#/jobs/42?utm_source=x` match `#/jobs/42`.
-    const route = new URL(url.hash.slice(1), "https://hash.invalid");
+    // Collapse leading slashes so `#//jobs` stays a path, not a host.
+    const route = new URL(
+      url.hash.slice(1).replace(/^\/+/, "/"),
+      "https://hash.invalid",
+    );
     cleanRoute(route);
     url.hash = route.pathname + route.search;
   } else {
@@ -114,7 +118,21 @@ function atsKeys(url: URL): string[] {
     onDomain(host, "myworkdaysite.com")
   ) {
     // Only a posting URL ends in `<title>_<requisition>`; landing pages don't.
-    const tenant = host.split(".")[0];
+    // The tenant is the first host label (`acme.wd5.myworkdayjobs.com`), or the
+    // segment after `recruiting` on shared hosts (`wd5.myworkdaysite.com/
+    // recruiting/acme/...`). With neither, requisitions can't be told apart
+    // across employers, so there is no key.
+    const label = host.split(".")[0] ?? "";
+    const recruiting = parts.findIndex(
+      (part) => part.toLowerCase() === "recruiting",
+    );
+    const tenant = (
+      recruiting >= 0
+        ? parts[recruiting + 1]
+        : /^(?:www|wd\d+)$/i.test(label)
+          ? undefined
+          : label
+    )?.toLowerCase();
     const requisition = /_([a-z0-9-]*[0-9][a-z0-9-]*)$/i
       .exec(parts.at(-1) ?? "")?.[1]
       ?.toLowerCase();
@@ -125,9 +143,13 @@ function atsKeys(url: URL): string[] {
   return [...new Set(keys)];
 }
 
-/** Query parameter names that carry a posting ID (`jobId`, `gh_jid`, `req`...). */
+/**
+ * Query parameter names that carry a posting ID (`id`, `jobId`, `job_id`,
+ * `gh_jid`, `req`...). A filter like `department_id` or `location_id` names a
+ * search page, not a posting.
+ */
 const POSTING_ID_PARAM =
-  /(?:^|[_-])(?:j?id|job|req|requisition|posting)(?:$|[_-])|(?:job|req|posting)_?id$/i;
+  /^(?:(?:gh_)?j?id|job|req|requisition|posting)$|(?:job|req|requisition|posting)[_-]?id$/i;
 
 /**
  * Path segments that introduce one posting's ID: `/jobs/42`, `/j/AB12CD`

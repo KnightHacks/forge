@@ -151,7 +151,10 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   });
 
   it("TC-009 merges the same job seen from two sources", async () => {
-    await run(snapshot([listing()]));
+    // Different URLs: only the Greenhouse job ID links them.
+    await run(
+      snapshot([listing({ applyUrl: "https://acme.com/careers?gh_jid=123" })]),
+    );
     await run(
       snapshot(
         [
@@ -168,6 +171,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     );
 
     expect(await jobs()).toHaveLength(1);
+    expect((await jobs())[0]?.identityKey).toBe("ats:greenhouse:123");
     expect(await client.select().from(schema.JobObservation)).toHaveLength(2);
   });
 
@@ -275,6 +279,47 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       (row) => row.externalId === "b",
     );
     expect(observationB?.inactiveAt).toBeNull();
+  });
+
+  it("TC-037 keeps a job closed when a stale sighting reopens only its observation", async () => {
+    const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
+    const full = (
+      source: typeof greenhouse,
+      listings: CareerJobListing[],
+      minutes: number,
+    ) =>
+      ingest(
+        {
+          ...snapshot(listings, { source, inventory: "full" }),
+          fetchedAt: new Date(clock + minutes * 60_000),
+        },
+        {},
+      );
+    await full(greenhouse, [listing({ externalId: "a" })], 5);
+    await full(other, [listing({ externalId: "b" })], 5);
+    await full(other, [], 10); // B's observation closes at t10.
+    await full(greenhouse, [], 40); // A closes the job at t40.
+    // B's delayed t30 run reopens B's observation (closed at t10), but the
+    // job was closed later, at t40, so it stays closed.
+    await full(other, [listing({ externalId: "b" })], 30);
+    expect((await jobs())[0]?.active).toBe(false);
+  });
+
+  it("TC-038 closes a job once when two sources drop it at the same time", async () => {
+    const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
+    const both = (listings: CareerJobListing[]) =>
+      Promise.all([
+        run(snapshot(listings, { source: greenhouse, inventory: "full" })),
+        run(snapshot(listings, { source: other, inventory: "full" })),
+      ]);
+    // Repeat so the two closes overlap at least once.
+    for (let round = 0; round < 5; round++) {
+      await both([listing()]);
+      expect((await jobs())[0]?.active).toBe(true);
+      const results = await both([]);
+      expect((await jobs())[0]?.active).toBe(false);
+      expect(results[0].deactivated + results[1].deactivated).toBe(1);
+    }
   });
 
   it("keeps newer observation metadata when an older snapshot replays", async () => {

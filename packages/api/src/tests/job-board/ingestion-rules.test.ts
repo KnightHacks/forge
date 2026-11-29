@@ -79,6 +79,8 @@ describe("job identity", () => {
       "https://acme.com/careers/2026",
       "https://acme.com/careers/summer-2026",
       "https://acme.wd1.myworkdayjobs.com/en-US/Careers",
+      "https://acme.com/jobs?department_id=4",
+      "https://acme.com/search?location_id=1234",
     ]) {
       expect(keysFor(landing)).toEqual([SOURCE_KEY]);
     }
@@ -108,6 +110,17 @@ describe("job identity", () => {
     expect(keysFor("https://acme.com/careers?gh_jid=abc")).toEqual([
       SOURCE_KEY,
     ]);
+  });
+
+  it("TC-036 keeps Workday requisitions apart per employer on shared hosts", () => {
+    const posting = (tenant: string) =>
+      `https://wd5.myworkdaysite.com/recruiting/${tenant}/External/job/X/Intern_R1`;
+    expect(keysFor(posting("acme"))[0]).toBe("ats:workday:acme:r1");
+    expect(keysFor(posting("beta"))[0]).toBe("ats:workday:beta:r1");
+    // No tenant to tell employers apart, so no Workday key at all.
+    expect(
+      keysFor("https://wd5.myworkdayjobs.com/en-US/acme/job/X/Intern_R1"),
+    ).toEqual([SOURCE_KEY]);
   });
 
   it("finds posting IDs in real job URLs but not in landing pages", () => {
@@ -149,6 +162,13 @@ describe("job identity", () => {
     expect(
       cleanApplyUrl("https://acme.com/careers#/jobs/42/?utm_source=simplify"),
     ).toBe("https://acme.com/careers#/jobs/42");
+    // A doubled slash is still a path, not a host, and must not throw.
+    expect(cleanApplyUrl("https://acme.com/careers#//jobs/42")).toBe(
+      "https://acme.com/careers#/jobs/42",
+    );
+    expect(cleanApplyUrl("https://acme.com/careers#//")).toBe(
+      "https://acme.com/careers#/",
+    );
     expect(cleanApplyUrl("https://acme.com/jobs/42#top")).toBe(
       "https://acme.com/jobs/42",
     );
@@ -363,6 +383,9 @@ describe("prepared listing", () => {
       listing({ sourceData: { note: "\u0000" } }),
       listing({ sourceData: { ["key\u0000"]: 1 } }),
       listing({ sourceData: { note: "cut emoji \ud83d" } }),
+      // Postgres would store U+FFFD, so the next run's ID wouldn't match.
+      listing({ externalId: "row-\ud83d" }),
+      listing({ locationTexts: ["Austin \ude00, TX"] }),
     ]) {
       expect(careerJobListingSchema.safeParse(bad).success).toBe(false);
     }

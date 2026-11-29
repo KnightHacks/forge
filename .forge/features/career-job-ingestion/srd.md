@@ -61,7 +61,10 @@ for cron. Nothing in Blade imports it.
     (`#/jobs/42`) is kept, cleaned like the path, and counts as the path. An
     aggregator URL is never an identity. ATS keys need the ATS's own domain (or
     a subdomain); Greenhouse IDs must be numeric and a Workday key needs a
-    `_<requisition>` suffix;
+    `_<requisition>` suffix and a tenant (the first host label, or the path
+    segment after `recruiting` on shared hosts; no key on `www`/`wdN` hosts
+    without one). A filter parameter such as `department_id` is not a posting
+    ID;
   - `source:["<provider>","<boardKey>","<externalId>"]` (JSON, so a `:` inside
     a part can't make two keys equal).
 - A new job's `identityKey` is the strongest key it has. Lookup tries every key, so
@@ -131,9 +134,11 @@ for cron. Nothing in Blade imports it.
   "ON-SITE - Austin, TX" stay. A province code counts only after a comma.
 - `invalid_apply_url`: the URL has credentials or isn't http(s).
 - `invalid_listing`: the listing fails the schema, or its company label has no
-  ASCII letters or digits to build a company key from. The schema rejects NUL in
-  any stored text (including `sourceUrl`) and NUL or lone surrogates anywhere in
-  `sourceData`, since Postgres text and jsonb can't store them.
+  ASCII letters or digits to build a company key from. The schema rejects NUL and
+  lone surrogates in any stored text (including `sourceUrl`) and anywhere in
+  `sourceData`. Postgres can't store NUL, and stores a lone surrogate as U+FFFD,
+  so a stored ID would no longer equal the listing's and every later run would
+  fail its identity check.
 - Locations: "A or B" splits only when both sides are "City, ST" places, so
   "US or Canada (Remote)" stays one `remote_us` location.
 - No locations, or unparsed text, keeps the job with an `unknown` location.
