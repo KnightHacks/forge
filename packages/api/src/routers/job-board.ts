@@ -5,10 +5,14 @@ import { and, count, desc, eq, ilike, inArray } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Job, JobApplication } from "@forge/db/schemas/job-board";
 import {
+  alertPreferenceCreateInputSchema,
+  alertPreferenceIdInputSchema,
+  alertPreferenceUpdateInputSchema,
   applicationIdInputSchema,
   applicationSaveInputSchema,
   applicationUpdateInputSchema,
   companyViewInputSchema,
+  digestOptInInputSchema,
   jobIdInputSchema,
   jobSearchInputSchema,
   peopleInProcessInputSchema,
@@ -17,6 +21,12 @@ import {
 import type { CommunityApplication } from "../utils/job-board/community";
 import { protectedProcedure } from "../trpc";
 import { requireJobBoardMember } from "../utils/job-board/access";
+import {
+  addAlertPreference,
+  listAlertPreferences,
+  removeAlertPreference,
+  updateAlertPreference,
+} from "../utils/job-board/alert-preferences";
 import {
   listApplicationHistory,
   removeApplication,
@@ -27,6 +37,10 @@ import {
   countCommunityApplications,
   listCommunityApplications,
 } from "../utils/job-board/community";
+import {
+  listDigestSubscriptions,
+  setDigestSubscription,
+} from "../utils/job-board/digest-subscriptions";
 import {
   containsPattern,
   jobSearchConditions,
@@ -253,5 +267,48 @@ export const jobBoardRouter = {
           }),
       );
       return { applicationId: input.applicationId };
+    }),
+
+  listAlertPreferences: protectedProcedure.query(async ({ ctx }) => {
+    const member = await requireJobBoardMember(ctx.session.user.id);
+    return listAlertPreferences(db, member.id);
+  }),
+
+  addAlertPreference: protectedProcedure
+    .input(alertPreferenceCreateInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return addAlertPreference(db, member.id, input);
+    }),
+
+  updateAlertPreference: protectedProcedure
+    .input(alertPreferenceUpdateInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return updateAlertPreference(
+        db,
+        member.id,
+        input.preferenceId,
+        input.preference,
+      );
+    }),
+
+  removeAlertPreference: protectedProcedure
+    .input(alertPreferenceIdInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return removeAlertPreference(db, member.id, input.preferenceId);
+    }),
+
+  listDigestSubscriptions: protectedProcedure.query(async ({ ctx }) => {
+    const member = await requireJobBoardMember(ctx.session.user.id);
+    return listDigestSubscriptions(db, member.id);
+  }),
+
+  setDigestSubscription: protectedProcedure
+    .input(digestOptInInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return setDigestSubscription(db, member.id, input);
     }),
 } satisfies TRPCRouterRecord;
