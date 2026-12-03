@@ -58,6 +58,8 @@ function snapshot(
 }
 
 const greenhouse = { provider: "greenhouse", boardKey: "acme", label: "Acme" };
+/** A second board that lists the same postings as `greenhouse`. */
+const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
 
 describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   let client: typeof db;
@@ -78,6 +80,19 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   const observations = () => client.select().from(schema.JobObservation);
   const board = (listings: CareerJobListing[]) =>
     snapshot(listings, { source: greenhouse, inventory: "full" });
+  /** A full-inventory run of `source` at `minutes` past the clock, in any order. */
+  const full = (
+    source: typeof greenhouse,
+    listings: CareerJobListing[],
+    minutes: number,
+  ) =>
+    ingest(
+      {
+        ...snapshot(listings, { source, inventory: "full" }),
+        fetchedAt: new Date(clock + minutes * 60_000),
+      },
+      {},
+    );
 
   beforeAll(async () => {
     database = await provisionDisposableDatabase("forge_job_ingest");
@@ -247,20 +262,6 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   });
 
   it("keeps a job closed when a replay leaves its observation closed", async () => {
-    const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
-    const at = (minutes: number) => new Date(clock + minutes * 60_000);
-    const full = (
-      source: typeof greenhouse,
-      listings: CareerJobListing[],
-      minutes: number,
-    ) =>
-      ingest(
-        {
-          ...snapshot(listings, { source, inventory: "full" }),
-          fetchedAt: at(minutes),
-        },
-        {},
-      );
     await full(greenhouse, [listing({ externalId: "a" })], 10);
     await full(other, [listing({ externalId: "b" })], 10);
     expect(await jobs()).toHaveLength(1); // A and B are the same job.
@@ -282,19 +283,6 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   });
 
   it("TC-037 keeps a job closed when a stale sighting reopens only its observation", async () => {
-    const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
-    const full = (
-      source: typeof greenhouse,
-      listings: CareerJobListing[],
-      minutes: number,
-    ) =>
-      ingest(
-        {
-          ...snapshot(listings, { source, inventory: "full" }),
-          fetchedAt: new Date(clock + minutes * 60_000),
-        },
-        {},
-      );
     await full(greenhouse, [listing({ externalId: "a" })], 5);
     await full(other, [listing({ externalId: "b" })], 5);
     await full(other, [], 10); // B's observation closes at t10.
@@ -306,7 +294,6 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   });
 
   it("TC-038 closes a job once when two sources drop it at the same time", async () => {
-    const other = { provider: "greenhouse", boardKey: "acme-2", label: "Acme" };
     const both = (listings: CareerJobListing[]) =>
       Promise.all([
         run(snapshot(listings, { source: greenhouse, inventory: "full" })),

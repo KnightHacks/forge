@@ -312,13 +312,12 @@ export type DigestOptInInput = z.infer<typeof digestOptInInputSchema>;
 // emoji cut in half) is stored as U+FFFD, so the stored text no longer equals
 // the listing's. A listing carrying either is rejected on its own instead of
 // failing the database write, or a later identity check, for the board.
-const hasNoNul = (value: string) => !value.includes("\0");
 const STORABLE_MESSAGE =
   "Text can't contain NUL or unpaired surrogate characters.";
 const LONE_SURROGATE =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const storable = (value: string) =>
-  hasNoNul(value) && !LONE_SURROGATE.test(value);
+  !value.includes("\0") && !LONE_SURROGATE.test(value);
 const text = () => z.string().refine(storable, STORABLE_MESSAGE);
 const nonBlankText = (max: number) => text().trim().min(1).max(max);
 
