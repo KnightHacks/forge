@@ -40,10 +40,11 @@ No pages in this slice. It supplies:
   cannot be in the future.
 - Community visibility by default, with a private setting.
 
+- Members can manage their own company and location alert rules and opt into
+  internship and new-grad digests independently.
+
 ### Out of scope
 
-- Ping preferences and digest opt-ins. They follow in a second PR once the
-  matching services in #650 merge.
 - Editing or deleting individual timeline entries.
 - Blade pages, cron, ingestion and Discord delivery.
 
