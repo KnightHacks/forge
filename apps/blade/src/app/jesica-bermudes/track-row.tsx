@@ -11,7 +11,7 @@ export function TrackRow({
   variant?: "role" | "project";
 }) {
   return (
-    <article className="border-[#1B1A1F]/14 grid grid-cols-1 gap-x-10 gap-y-2 border-t py-8 min-[721px]:grid-cols-[minmax(0,190px)_minmax(0,1fr)]">
+    <article className="jb-track border-[#1B1A1F]/14 grid grid-cols-1 gap-x-10 gap-y-2 border-t py-8 min-[721px]:grid-cols-[minmax(0,190px)_minmax(0,1fr)]">
       <div>
         <div
           className={cn(

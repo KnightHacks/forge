@@ -84,3 +84,23 @@
   transform-box: fill-box;
   transform-origin: center;
 }
+
+.jb-track h3 {
+  background: linear-gradient(#a3172f, #a3172f) 0 100% / 0 1.5px no-repeat;
+  transition: background-size 0.6s ease;
+}
+
+.jb-track:hover h3,
+.jb-track:focus-within h3 {
+  background-size: 100% 1.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jb-stroke,
+  .jb-sway,
+  .jb-breathe,
+  .jb-petal,
+  .jb-petal g {
+    animation: none;
+  }
+}
