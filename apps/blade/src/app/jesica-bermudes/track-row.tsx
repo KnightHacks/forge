@@ -11,7 +11,7 @@ export function TrackRow({
   variant?: "role" | "project";
 }) {
   return (
-    <article>
+    <article className="border-[#1B1A1F]/14 grid grid-cols-1 gap-x-10 gap-y-2 border-t py-8 min-[721px]:grid-cols-[minmax(0,190px)_minmax(0,1fr)]">
       <div>
         <div
           className={cn(
@@ -21,7 +21,7 @@ export function TrackRow({
         >
           {track.number}
         </div>
-        <p className={cn(cap, "text-[10px] opacity-70")}>{track.meta}</p>
+        <p className={cn(cap, "mt-2.5 text-[10px] opacity-70")}>{track.meta}</p>
       </div>
       <div>
         <h3
@@ -35,16 +35,18 @@ export function TrackRow({
           {track.title}
         </h3>
         {track.subtitle && (
-          <p className={cn(cap, "text-[10px]")}>{track.subtitle}</p>
+          <p className={cn(cap, "mb-3 mt-1.5 text-[10px]")}>{track.subtitle}</p>
         )}
-        <p>{track.body}</p>
+        <p className={track.subtitle ? undefined : "mt-2.5"}>{track.body}</p>
         {track.tags && (
-          <p className={cn(cap, "text-[10px] opacity-70")}>{track.tags}</p>
+          <p className={cn(cap, "mt-2.5 text-[10px] opacity-70")}>
+            {track.tags}
+          </p>
         )}
         {track.link && (
           <a
             href={track.link.href}
-            className={cn(cap, "text-[#A3172F]! text-[10px]")}
+            className={cn(cap, "text-[#A3172F]! mt-3 inline-block text-[10px]")}
           >
             {track.link.label}
           </a>

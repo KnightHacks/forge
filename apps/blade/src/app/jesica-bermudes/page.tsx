@@ -103,13 +103,18 @@ export default function JesicaBermudesPage() {
         </div>
       </section>
 
-      <section id="experience" aria-labelledby="jb-exp">
+      <section
+        id="experience"
+        aria-labelledby="jb-exp"
+        className="relative pb-[110px] pt-10"
+      >
         <div className="mx-auto max-w-[1000px] px-8">
           <MovementHeading
             numeral="I"
             caption="First movement"
             title="Experience"
             id="jb-exp"
+            line="M4 30 C 90 6, 200 34, 396 12"
           />
           {EXPERIENCE.map((track) => (
             <TrackRow key={track.number} track={track} />
@@ -117,13 +122,18 @@ export default function JesicaBermudesPage() {
         </div>
       </section>
 
-      <section id="works" aria-labelledby="jb-works">
+      <section
+        id="works"
+        aria-labelledby="jb-works"
+        className="relative py-[110px]"
+      >
         <div className="mx-auto max-w-[1000px] px-8">
           <MovementHeading
             numeral="II"
             caption="Second movement"
             title="Works"
             id="jb-works"
+            line="M4 14 C 120 36, 240 4, 396 26"
           />
           {WORKS.map((track) => (
             <TrackRow key={track.number} track={track} variant="project" />
@@ -131,13 +141,14 @@ export default function JesicaBermudesPage() {
         </div>
       </section>
 
-      <section aria-labelledby="jb-interlude">
+      <section aria-labelledby="jb-interlude" className="relative py-[110px]">
         <div className="mx-auto max-w-[1000px] px-8">
           <MovementHeading
             numeral="III"
             caption="Third movement"
             title="Interlude"
             id="jb-interlude"
+            line="M4 28 C 100 10, 260 30, 396 8"
           />
           {INTERLUDE.map((track) => (
             <TrackRow key={track.number} track={track} />
