@@ -21,7 +21,7 @@ export function MovementHeading({
         aria-hidden="true"
         className={cn(
           cormorant.className,
-          "text-[110px] font-light italic leading-[0.8] text-[#A3172F]",
+          "text-[88px] font-light italic leading-[0.8] text-[#A3172F] sm:text-[110px]",
         )}
       >
         {numeral}
@@ -30,7 +30,10 @@ export function MovementHeading({
         <p className={cn(cap, "mb-1 text-[10px] opacity-70")}>{caption}</p>
         <h2
           id={id}
-          className={cn(cormorant.className, "text-[54px] leading-none")}
+          className={cn(
+            cormorant.className,
+            "text-[44px] leading-none sm:text-[54px]",
+          )}
         >
           {title}
         </h2>

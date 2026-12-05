@@ -51,7 +51,7 @@ export function TrackRow({
               "text-[#A3172F]! mt-3 inline-block text-[10px] underline",
             )}
           >
-            {track.link.label}
+            {track.link.label} <span aria-hidden="true">→</span>
           </a>
         )}
       </div>

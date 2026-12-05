@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function JesicaBermudesPage() {
   return (
-    <div className="relative overflow-hidden bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F]">
+    <main className="relative overflow-hidden bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4 [&_a:focus-visible]:outline-[#A3172F]">
       <PaperGrain />
       <Petals />
       <Splashes />
@@ -87,7 +87,7 @@ export default function JesicaBermudesPage() {
                   "text-[#FBF8F4]! min-h-11 rounded-full bg-[#A3172F] px-6 py-3.5 text-[13px] tracking-[0.22em]",
                 )}
               >
-                Résumé ↓
+                Résumé <span aria-hidden="true">↓</span>
               </a>
               <div className="flex flex-wrap gap-[22px]">
                 {PROFILE_LINKS.map((link) => (
@@ -196,6 +196,6 @@ export default function JesicaBermudesPage() {
           </dl>
         </div>
       </section>
-    </div>
+    </main>
   );
 }
