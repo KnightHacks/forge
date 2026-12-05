@@ -25,7 +25,7 @@ export const EXPERIENCE: Track[] = [
   },
   {
     number: "03",
-    meta: "2022 – 2024",
+    meta: "Aug 2022 – Dec 2024",
     title: "Shift Lead",
     subtitle: "Jade Tea House · Davie",
     body: "Led shifts of up to five through peaks of 300+ orders a day, and planned daily prep around stock, waste, and expiration, which later inspired BubbleFlow.",
@@ -47,7 +47,7 @@ export const WORKS: Track[] = [
     number: "05",
     meta: "Gator Hack V · Top 10",
     title: "Parallax",
-    body: "Prompt-injection defense that finds instructions hidden from humans in web pages, Gmail, PDFs, and Word files. Fine-tuned a Gemma 3 1B verifier (94.4% recall at 4.7% FPR), cut false alarms on 243 real pages from 139 to 2, and brought worst-case scans from 70s to under 1s. Built the Chrome extension and an MCP gateway.",
+    body: "Co-built a prompt-injection defense that finds instructions hidden from humans in web pages, Gmail, PDFs, and Word files. Fine-tuned a Gemma 3 1B verifier (94.4% recall at 4.7% FPR), cut false alarms on 243 real pages from 139 to 2, and brought worst-case scans from 70s to under 1s. Built the Chrome extension and an MCP gateway.",
     tags: "Python · PyTorch · Transformers · JavaScript · MCP",
     link: {
       label: "Devpost & demo video",

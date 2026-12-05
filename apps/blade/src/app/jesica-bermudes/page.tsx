@@ -67,7 +67,7 @@ export default function JesicaBermudesPage() {
           </nav>
         </header>
 
-        <p className={cn(cap, "mb-4.5 mt-32.5 text-(--jb-red)")}>About me</p>
+        <p className={cn(cap, "text-(--jb-red) mb-4 mt-32")}>About me</p>
         <h1
           id="jb-name"
           className={cn(
@@ -80,7 +80,7 @@ export default function JesicaBermudesPage() {
           <span className="pl-[1.4em]">Bermudes</span>
         </h1>
 
-        <div className="mt-11.5 flex flex-wrap items-end gap-14">
+        <div className="mt-12 flex flex-wrap items-end gap-14">
           <p className="max-w-110 text-base">
             Computer science with a minor in mathematics, graduating December
             2027, here for both spring and fall. Right now I’m doing undergrad
@@ -97,7 +97,7 @@ export default function JesicaBermudesPage() {
             >
               Résumé <span aria-hidden="true">↓</span>
             </a>
-            <div className="gap-5.5 flex flex-wrap">
+            <div className="flex flex-wrap gap-5">
               {PROFILE_LINKS.map((link) => (
                 <a
                   key={link.label}
@@ -126,7 +126,7 @@ export default function JesicaBermudesPage() {
       <Section
         id="experience"
         labelledBy="jb-exp"
-        className="pb-27.5 pt-10"
+        className="pb-28 pt-10"
         decor={<ExperienceSplash />}
       >
         <MovementHeading
@@ -144,7 +144,7 @@ export default function JesicaBermudesPage() {
       <Section
         id="works"
         labelledBy="jb-works"
-        className="bg-(--jb-blush) py-27.5"
+        className="bg-(--jb-blush) py-28"
         decor={<WorksWash />}
       >
         <MovementHeading
@@ -161,7 +161,7 @@ export default function JesicaBermudesPage() {
 
       <Section
         labelledBy="jb-interlude"
-        className="py-27.5"
+        className="py-28"
         decor={<InterludeSplash />}
       >
         <MovementHeading
@@ -179,7 +179,7 @@ export default function JesicaBermudesPage() {
       <Section
         id="credits"
         labelledBy="jb-credits"
-        className="bg-(--jb-lilac) pb-32.5 pt-27.5"
+        className="bg-(--jb-lilac) pb-32 pt-28"
         decor={<CreditsStrokes />}
       >
         <h2
@@ -191,7 +191,7 @@ export default function JesicaBermudesPage() {
         >
           Credits
         </h2>
-        <dl className="gap-x-13 gap-y-7.5 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+        <dl className="gap-x-13 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-y-8">
           {CREDITS.map((credit) => (
             <div key={credit.label}>
               <dt className={cn(cap, "text-(--jb-red) text-[10px]")}>
