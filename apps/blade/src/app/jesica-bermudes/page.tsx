@@ -12,6 +12,7 @@ import {
 } from "./content";
 import { cap, cormorant } from "./fonts";
 import { MovementHeading } from "./movement-heading";
+import { Petals } from "./petals";
 import { CreditsStrokes, HeroStrokes } from "./strokes";
 import { TrackRow } from "./track-row";
 import { HeroWash, PaperGrain, WorksWash } from "./washes";
@@ -26,6 +27,7 @@ export default function JesicaBermudesPage() {
   return (
     <div className="relative overflow-hidden bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F]">
       <PaperGrain />
+      <Petals />
 
       <section aria-labelledby="jb-name" className="relative pb-[120px] pt-9">
         <HeroWash />

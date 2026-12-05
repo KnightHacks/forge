@@ -41,3 +41,46 @@
   animation: jb-sway 9s ease-in-out infinite;
   transform-origin: 50% 50%;
 }
+
+@keyframes jb-fall {
+  0% {
+    transform: translate(0, -60px) rotate(0);
+  }
+  25% {
+    transform: translate(28px, 1000px) rotate(90deg);
+  }
+  50% {
+    transform: translate(-18px, 2000px) rotate(180deg);
+  }
+  75% {
+    transform: translate(24px, 3000px) rotate(270deg);
+  }
+  100% {
+    transform: translate(0, 4050px) rotate(360deg);
+  }
+}
+
+@keyframes jb-flip {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.2);
+  }
+}
+
+.jb-petal {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  animation: jb-fall linear infinite;
+  opacity: 0.85;
+  filter: blur(0.6px);
+}
+
+.jb-petal g {
+  animation: jb-flip 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
