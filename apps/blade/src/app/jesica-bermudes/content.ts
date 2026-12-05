@@ -37,7 +37,7 @@ export const WORKS: Track[] = [
     number: "04",
     meta: "Django · Postgres · React",
     title: "BubbleFlow",
-    body: "Full-stack inventory and production system for boba shops. An append-only PostgreSQL ledger with row-level locks and FEFO allocation, 200 concurrent orders for 100 servings, exactly 100 succeed, and a prep recommender that sizes batches from same-hour sales, stock, and a safety buffer.",
+    body: "Full-stack inventory and production system for boba shops. It uses an append-only PostgreSQL ledger with row-level locks and FEFO allocation (in a stress test of 200 concurrent orders for 100 servings, exactly 100 succeeded), plus a prep recommender that sizes batches from same-hour sales, stock, and a safety buffer.",
     link: {
       label: "Live demo",
       href: "https://bubbleflow-v2.vercel.app/login",
@@ -58,7 +58,7 @@ export const WORKS: Track[] = [
     number: "06",
     meta: "C · POSIX · TCP",
     title: "SocketFlow",
-    body: "Single-threaded, event-driven HTTP and WebSocket server in C, non-blocking sockets, poll(), per-connection state machines, an incremental HTTP/1.1 parser, and WebSocket framing with ping/pong and graceful close.",
+    body: "Single-threaded, event-driven HTTP and WebSocket server written in C, using non-blocking sockets and poll(), with per-connection state machines, an incremental HTTP/1.1 parser, and WebSocket framing with ping/pong and graceful close.",
   },
 ];
 
@@ -68,7 +68,7 @@ export const INTERLUDE: Track[] = [
     meta: "Aug 2026 – Present",
     title: "Project Team Lead, Smart Meal Planner",
     subtitle: "Girls Who Code at UCF",
-    body: "Lead a team of three on a photo-to-recipe app, defining MVP scope, running code reviews, and building the FastAPI backend with Gemini Vision and Spoonacular.",
+    body: "Lead a team of three on a photo-to-recipe app: defining MVP scope, running code reviews, and building the FastAPI backend with Gemini Vision and Spoonacular.",
     link: {
       label: "Devpost & demo video",
       href: "https://devpost.com/software/smart-meal-planner-r5gj0i",
@@ -105,6 +105,12 @@ export const CREDITS = [
     label: "Certification",
     value: "AWS Academy Cloud Security Foundations",
   },
+];
+
+export const NAV_LINKS = [
+  { label: "Experience", href: "#experience" },
+  { label: "Works", href: "#works" },
+  { label: "Credits", href: "#credits" },
 ];
 
 export const PROFILE_LINKS = [

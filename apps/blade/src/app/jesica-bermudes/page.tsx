@@ -7,15 +7,23 @@ import {
   EMAIL,
   EXPERIENCE,
   INTERLUDE,
+  NAV_LINKS,
   PROFILE_LINKS,
   WORKS,
 } from "./content";
 import { cap, cormorant } from "./fonts";
 import { MovementHeading } from "./movement-heading";
 import { Petals } from "./petals";
+import { Section } from "./section";
 import { CreditsStrokes, HeroStrokes } from "./strokes";
 import { TrackRow } from "./track-row";
-import { HeroWash, PaperGrain, Splashes, WorksWash } from "./washes";
+import {
+  ExperienceSplash,
+  HeroWash,
+  InterludeSplash,
+  PaperGrain,
+  WorksWash,
+} from "./washes";
 
 import "./jesica-bermudes.css";
 
@@ -25,179 +33,175 @@ export const metadata: Metadata = {
 
 export default function JesicaBermudesPage() {
   return (
-    <main className="relative overflow-hidden bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4 [&_a:focus-visible]:outline-[#A3172F]">
+    <main className="jb-page bg-(--jb-paper) text-(--jb-ink) [&_a:focus-visible]:outline-(--jb-red) relative overflow-hidden font-sans text-[15px] leading-[1.65] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4">
       <PaperGrain />
       <Petals />
-      <Splashes />
 
-      <section aria-labelledby="jb-name" className="relative pb-[120px] pt-9">
-        <HeroWash />
-        <HeroStrokes />
-        <div className="relative mx-auto max-w-[1064px] px-8">
-          <header className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <span className={cap}>Knight Hacks · Dev Team</span>
-              <span className={cn(cap, "text-[9px] opacity-65")}>
-                Now playing: undergrad research, LLM security
-              </span>
-            </div>
-            <nav aria-label="Page" className="flex flex-wrap gap-6">
+      <Section
+        labelledBy="jb-name"
+        className="pb-30 pt-9"
+        decor={
+          <>
+            <HeroWash />
+            <HeroStrokes />
+          </>
+        }
+      >
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <span className={cap}>Knight Hacks · Dev Team</span>
+            <span className={cn(cap, "text-[9px] opacity-65")}>
+              Now playing: undergrad research, LLM security
+            </span>
+          </div>
+          <nav aria-label="Page" className="flex flex-wrap gap-6">
+            {NAV_LINKS.map((link) => (
               <a
-                href="#experience"
-                className={cn(cap, "hover:text-[#A3172F]!")}
+                key={link.href}
+                href={link.href}
+                className={cn(cap, "hover:text-(--jb-red)")}
               >
-                Experience
+                {link.label}
               </a>
-              <a href="#works" className={cn(cap, "hover:text-[#A3172F]!")}>
-                Works
-              </a>
-              <a href="#credits" className={cn(cap, "hover:text-[#A3172F]!")}>
-                Credits
-              </a>
-            </nav>
-          </header>
+            ))}
+          </nav>
+        </header>
 
-          <p className={cn(cap, "mb-[18px] mt-[130px] text-[#A3172F]")}>
-            About me
+        <p className={cn(cap, "mb-4.5 mt-32.5 text-(--jb-red)")}>About me</p>
+        <h1
+          id="jb-name"
+          className={cn(
+            cormorant.className,
+            "text-[clamp(52px,14vw,150px)] font-light italic leading-[0.86] tracking-[-0.02em]",
+          )}
+        >
+          Jesica
+          <br />
+          <span className="pl-[1.4em]">Bermudes</span>
+        </h1>
+
+        <div className="mt-11.5 flex flex-wrap items-end gap-14">
+          <p className="max-w-110 text-base">
+            Computer science with a minor in mathematics, graduating December
+            2027, here for both spring and fall. Right now I’m doing undergrad
+            research in LLM security and embedded systems, but I love building
+            full-stack applications and having fun with UI/UX design.
           </p>
-          <h1
-            id="jb-name"
-            className={cn(
-              cormorant.className,
-              "text-[clamp(52px,14vw,150px)] font-light italic leading-[0.86] tracking-[-0.02em]",
-            )}
-          >
-            Jesica
-            <br />
-            <span className="pl-[1.4em]">Bermudes</span>
-          </h1>
-
-          <div className="mt-[46px] flex flex-wrap items-end gap-14">
-            <p className="max-w-[440px] text-base">
-              Computer science with a minor in mathematics, graduating December
-              2027, here for both spring and fall. Right now I’m doing undergrad
-              research in LLM security and embedded systems, but I love building
-              full-stack applications and having fun with UI/UX design.
-            </p>
-            <div className="flex flex-col items-start gap-3.5">
-              <a
-                href="/jesica-bermudes/resume.pdf"
-                className={cn(
-                  cap,
-                  "text-[#FBF8F4]! min-h-11 rounded-full bg-[#A3172F] px-6 py-3.5 text-[13px] tracking-[0.22em]",
-                )}
-              >
-                Résumé <span aria-hidden="true">↓</span>
-              </a>
-              <div className="flex flex-wrap gap-[22px]">
-                {PROFILE_LINKS.map((link) => (
-                  <a
-                    key={link.label}
-                    href={link.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={cn(
-                      cap,
-                      "hover:text-[#A3172F]! border-b border-[#1B1A1F]/35 pb-0.5 text-[13px] tracking-[0.2em]",
-                    )}
-                  >
-                    {link.label}
-                  </a>
-                ))}
-              </div>
-              <a
-                href={`mailto:${EMAIL}`}
-                className="hover:text-[#A3172F]! border-b border-[#1B1A1F]/35"
-              >
-                {EMAIL}
-              </a>
+          <div className="flex flex-col items-start gap-3.5">
+            <a
+              href="/jesica-bermudes/resume.pdf"
+              className={cn(
+                cap,
+                "bg-(--jb-red) text-(--jb-paper) min-h-11 rounded-full px-6 py-3.5 text-[13px] tracking-[0.22em]",
+              )}
+            >
+              Résumé <span aria-hidden="true">↓</span>
+            </a>
+            <div className="gap-5.5 flex flex-wrap">
+              {PROFILE_LINKS.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn(
+                    cap,
+                    "border-(--jb-ink)/35 hover:text-(--jb-red) border-b pb-0.5 text-[13px] tracking-[0.2em]",
+                  )}
+                >
+                  {link.label}
+                </a>
+              ))}
             </div>
+            <a
+              href={`mailto:${EMAIL}`}
+              className="border-(--jb-ink)/35 hover:text-(--jb-red) border-b"
+            >
+              {EMAIL}
+            </a>
           </div>
         </div>
-      </section>
+      </Section>
 
-      <section
+      <Section
         id="experience"
-        aria-labelledby="jb-exp"
-        className="relative pb-[110px] pt-10"
+        labelledBy="jb-exp"
+        className="pb-27.5 pt-10"
+        decor={<ExperienceSplash />}
       >
-        <div className="mx-auto max-w-[1064px] px-8">
-          <MovementHeading
-            numeral="I"
-            caption="First movement"
-            title="Experience"
-            id="jb-exp"
-            line="M4 30 C 90 6, 200 34, 396 12"
-          />
-          {EXPERIENCE.map((track) => (
-            <TrackRow key={track.number} track={track} />
-          ))}
-        </div>
-      </section>
+        <MovementHeading
+          numeral="I"
+          caption="First movement"
+          title="Experience"
+          id="jb-exp"
+          line="M4 30 C 90 6, 200 34, 396 12"
+        />
+        {EXPERIENCE.map((track) => (
+          <TrackRow key={track.number} track={track} />
+        ))}
+      </Section>
 
-      <section
+      <Section
         id="works"
-        aria-labelledby="jb-works"
-        className="relative bg-[#F6EBEC] py-[110px]"
+        labelledBy="jb-works"
+        className="bg-(--jb-blush) py-27.5"
+        decor={<WorksWash />}
       >
-        <WorksWash />
-        <div className="relative mx-auto max-w-[1064px] px-8">
-          <MovementHeading
-            numeral="II"
-            caption="Second movement"
-            title="Works"
-            id="jb-works"
-            line="M4 14 C 120 36, 240 4, 396 26"
-          />
-          {WORKS.map((track) => (
-            <TrackRow key={track.number} track={track} variant="project" />
-          ))}
-        </div>
-      </section>
+        <MovementHeading
+          numeral="II"
+          caption="Second movement"
+          title="Works"
+          id="jb-works"
+          line="M4 14 C 120 36, 240 4, 396 26"
+        />
+        {WORKS.map((track) => (
+          <TrackRow key={track.number} track={track} variant="project" />
+        ))}
+      </Section>
 
-      <section aria-labelledby="jb-interlude" className="relative py-[110px]">
-        <div className="mx-auto max-w-[1064px] px-8">
-          <MovementHeading
-            numeral="III"
-            caption="Third movement"
-            title="Interlude"
-            id="jb-interlude"
-            line="M4 28 C 100 10, 260 30, 396 8"
-          />
-          {INTERLUDE.map((track) => (
-            <TrackRow key={track.number} track={track} />
-          ))}
-        </div>
-      </section>
+      <Section
+        labelledBy="jb-interlude"
+        className="py-27.5"
+        decor={<InterludeSplash />}
+      >
+        <MovementHeading
+          numeral="III"
+          caption="Third movement"
+          title="Interlude"
+          id="jb-interlude"
+          line="M4 28 C 100 10, 260 30, 396 8"
+        />
+        {INTERLUDE.map((track) => (
+          <TrackRow key={track.number} track={track} />
+        ))}
+      </Section>
 
-      <section
+      <Section
         id="credits"
-        aria-labelledby="jb-credits"
-        className="relative bg-[#F1EEF2] pb-[130px] pt-[110px]"
+        labelledBy="jb-credits"
+        className="bg-(--jb-lilac) pb-32.5 pt-27.5"
+        decor={<CreditsStrokes />}
       >
-        <CreditsStrokes />
-        <div className="relative mx-auto max-w-[1064px] px-8">
-          <h2
-            id="jb-credits"
-            className={cn(
-              cormorant.className,
-              "mb-[44px] text-[84px] font-light italic leading-none",
-            )}
-          >
-            Credits
-          </h2>
-          <dl className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-x-[52px] gap-y-[30px]">
-            {CREDITS.map((credit) => (
-              <div key={credit.label}>
-                <dt className={cn(cap, "text-[10px] text-[#A3172F]")}>
-                  {credit.label}
-                </dt>
-                <dd className="mt-2">{credit.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
+        <h2
+          id="jb-credits"
+          className={cn(
+            cormorant.className,
+            "mb-11 text-[84px] font-light italic leading-none",
+          )}
+        >
+          Credits
+        </h2>
+        <dl className="gap-x-13 gap-y-7.5 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+          {CREDITS.map((credit) => (
+            <div key={credit.label}>
+              <dt className={cn(cap, "text-(--jb-red) text-[10px]")}>
+                {credit.label}
+              </dt>
+              <dd className="mt-2">{credit.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
     </main>
   );
 }

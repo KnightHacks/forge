@@ -11,12 +11,12 @@ export function TrackRow({
   variant?: "role" | "project";
 }) {
   return (
-    <article className="jb-track border-[#1B1A1F]/14 grid grid-cols-1 gap-x-10 gap-y-2 border-t py-8 min-[721px]:grid-cols-[minmax(0,190px)_minmax(0,1fr)]">
+    <article className="jb-track border-(--jb-ink)/14 grid grid-cols-1 gap-x-10 gap-y-2 border-t py-8 min-[721px]:grid-cols-[minmax(0,190px)_minmax(0,1fr)]">
       <div>
         <div
           className={cn(
             cormorant.className,
-            "text-[46px] font-light leading-none text-[#A3172F]",
+            "text-(--jb-red) text-[46px] font-light leading-none",
           )}
         >
           {track.number}
@@ -50,7 +50,7 @@ export function TrackRow({
             rel="noreferrer"
             className={cn(
               cap,
-              "text-[#A3172F]! mt-3 inline-block text-[10px] underline",
+              "text-(--jb-red) mt-3 inline-block text-[10px] underline",
             )}
           >
             {track.link.label} <span aria-hidden="true">→</span>

@@ -1,3 +1,15 @@
+.jb-page {
+  --jb-red: #a3172f;
+  --jb-ink: #1b1a1f;
+  --jb-paper: #fbf8f4;
+  --jb-blush: #f6ebec;
+  --jb-lilac: #f1eef2;
+}
+
+.jb-page a {
+  color: revert-layer;
+}
+
 @keyframes jb-breathe {
   0%,
   100% {
@@ -86,7 +98,8 @@
 }
 
 .jb-track h3 {
-  background: linear-gradient(#a3172f, #a3172f) 0 100% / 0 1.5px no-repeat;
+  background: linear-gradient(var(--jb-red), var(--jb-red)) 0 100% / 0 1.5px
+    no-repeat;
   transition: background-size 0.6s ease;
 }
 
