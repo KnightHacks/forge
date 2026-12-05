@@ -156,24 +156,28 @@ export default function JesicaBermudesPage() {
         </div>
       </section>
 
-      <section id="credits" aria-labelledby="jb-credits">
-        <div className="mx-auto max-w-[1000px] px-8">
+      <section
+        id="credits"
+        aria-labelledby="jb-credits"
+        className="relative pb-[130px] pt-[110px]"
+      >
+        <div className="relative mx-auto max-w-[1000px] px-8">
           <h2
             id="jb-credits"
             className={cn(
               cormorant.className,
-              "text-[84px] font-light italic leading-none",
+              "mb-[44px] text-[84px] font-light italic leading-none",
             )}
           >
             Credits
           </h2>
-          <dl>
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-x-[52px] gap-y-[30px]">
             {CREDITS.map((credit) => (
               <div key={credit.label}>
                 <dt className={cn(cap, "text-[10px] text-[#A3172F]")}>
                   {credit.label}
                 </dt>
-                <dd>{credit.value}</dd>
+                <dd className="mt-2">{credit.value}</dd>
               </div>
             ))}
           </dl>
