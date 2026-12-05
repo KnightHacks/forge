@@ -44,7 +44,7 @@ export function TrackRow({
         {track.link && (
           <a
             href={track.link.href}
-            className={cn(cap, "text-[10px] text-[#A3172F]")}
+            className={cn(cap, "text-[#A3172F]! text-[10px]")}
           >
             {track.link.label}
           </a>

@@ -21,64 +21,83 @@ export const metadata: Metadata = {
 export default function JesicaBermudesPage() {
   return (
     <div className="bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F]">
-      <section aria-labelledby="jb-name">
-        <div className="mx-auto max-w-[1000px] px-8">
-          <header>
-            <div>
+      <section aria-labelledby="jb-name" className="relative pb-[120px] pt-9">
+        <div className="relative mx-auto max-w-[1000px] px-8">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-1">
               <span className={cap}>Knight Hacks · Dev Team</span>
               <span className={cn(cap, "text-[9px] opacity-65")}>
                 Now playing: undergrad research, LLM security
               </span>
             </div>
-            <nav aria-label="Page">
-              <a href="#experience" className={cap}>
+            <nav aria-label="Page" className="flex flex-wrap gap-6">
+              <a
+                href="#experience"
+                className={cn(cap, "hover:text-[#A3172F]!")}
+              >
                 Experience
               </a>
-              <a href="#works" className={cap}>
+              <a href="#works" className={cn(cap, "hover:text-[#A3172F]!")}>
                 Works
               </a>
-              <a href="#credits" className={cap}>
+              <a href="#credits" className={cn(cap, "hover:text-[#A3172F]!")}>
                 Credits
               </a>
             </nav>
           </header>
 
-          <p className={cn(cap, "text-[#A3172F]")}>About me</p>
+          <p className={cn(cap, "mb-[18px] mt-[130px] text-[#A3172F]")}>
+            About me
+          </p>
           <h1
             id="jb-name"
             className={cn(
               cormorant.className,
-              "text-[150px] font-light italic leading-[0.86] tracking-[-0.02em]",
+              "text-[clamp(52px,14vw,150px)] font-light italic leading-[0.86] tracking-[-0.02em]",
             )}
           >
             Jesica
             <br />
-            <span>Bermudes</span>
+            <span className="pl-[1.4em]">Bermudes</span>
           </h1>
 
-          <div>
-            <p className="text-base">
+          <div className="mt-[46px] flex flex-wrap items-end gap-14">
+            <p className="max-w-[440px] text-base">
               Computer science with a minor in mathematics, graduating December
               2027, here for both spring and fall. Right now I’m doing undergrad
               research in LLM security and embedded systems, but I love building
               full-stack applications and having fun with UI/UX design.
             </p>
-            <div>
-              <a href="#" className={cn(cap, "text-[13px] tracking-[0.22em]")}>
+            <div className="flex flex-col items-start gap-3.5">
+              <a
+                href="#"
+                className={cn(
+                  cap,
+                  "text-[#FBF8F4]! min-h-11 rounded-full bg-[#A3172F] px-6 py-3.5 text-[13px] tracking-[0.22em]",
+                )}
+              >
                 Résumé ↓
               </a>
-              <div>
+              <div className="flex flex-wrap gap-[22px]">
                 {PROFILE_LINKS.map((link) => (
                   <a
                     key={link.label}
                     href={link.href}
-                    className={cn(cap, "text-[13px] tracking-[0.2em]")}
+                    className={cn(
+                      cap,
+                      "hover:text-[#A3172F]! border-b border-[#1B1A1F]/35 pb-0.5 text-[13px] tracking-[0.2em]",
+                    )}
                   >
                     {link.label}
                   </a>
                 ))}
               </div>
-              <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+              <a
+                href={`mailto:${EMAIL}`}
+                className="hover:text-[#A3172F]! border-b border-[#1B1A1F]/35"
+              >
+                {EMAIL}
+              </a>
             </div>
           </div>
         </div>
