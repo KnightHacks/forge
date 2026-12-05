@@ -12,3 +12,32 @@
   animation: jb-breathe 14s ease-in-out infinite;
   transform-origin: 50% 50%;
 }
+
+@keyframes jb-draw {
+  from {
+    stroke-dashoffset: 1600;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.jb-stroke {
+  stroke-dasharray: 1600;
+  animation: jb-draw 4.5s ease-out both;
+}
+
+@keyframes jb-sway {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  50% {
+    transform: translate(10px, -8px) rotate(1.2deg);
+  }
+}
+
+.jb-sway {
+  animation: jb-sway 9s ease-in-out infinite;
+  transform-origin: 50% 50%;
+}

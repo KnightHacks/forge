@@ -12,6 +12,7 @@ import {
 } from "./content";
 import { cap, cormorant } from "./fonts";
 import { MovementHeading } from "./movement-heading";
+import { CreditsStrokes, HeroStrokes } from "./strokes";
 import { TrackRow } from "./track-row";
 import { HeroWash, PaperGrain, WorksWash } from "./washes";
 
@@ -28,6 +29,7 @@ export default function JesicaBermudesPage() {
 
       <section aria-labelledby="jb-name" className="relative pb-[120px] pt-9">
         <HeroWash />
+        <HeroStrokes />
         <div className="relative mx-auto max-w-[1064px] px-8">
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
@@ -168,6 +170,7 @@ export default function JesicaBermudesPage() {
         aria-labelledby="jb-credits"
         className="relative pb-[130px] pt-[110px]"
       >
+        <CreditsStrokes />
         <div className="relative mx-auto max-w-[1064px] px-8">
           <h2
             id="jb-credits"

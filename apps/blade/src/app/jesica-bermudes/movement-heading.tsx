@@ -41,7 +41,12 @@ export function MovementHeading({
         fill="none"
         className="h-10 min-w-[120px] flex-1"
       >
-        <path d={line} stroke="#1B1A1F" strokeWidth={0.7} />
+        <path
+          className="jb-stroke"
+          d={line}
+          stroke="#1B1A1F"
+          strokeWidth={0.7}
+        />
       </svg>
     </div>
   );
