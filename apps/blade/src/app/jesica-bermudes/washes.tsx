@@ -86,3 +86,89 @@ export function WorksWash() {
     </svg>
   );
 }
+
+const SPLASHES = [
+  {
+    style: { top: 1050, right: "4%", width: 380, opacity: 0.14 },
+    ellipse: { cx: 200, cy: 150, rx: 110, ry: 70 },
+    dots: [
+      { cx: 330, cy: 80, r: 14 },
+      { cx: 90, cy: 240, r: 9 },
+      { cx: 350, cy: 210, r: 6 },
+    ],
+  },
+  {
+    style: {
+      top: 2050,
+      right: -60,
+      width: 420,
+      opacity: 0.12,
+      animationDelay: "-5s",
+    },
+    ellipse: { cx: 220, cy: 160, rx: 120, ry: 60 },
+    dots: [
+      { cx: 70, cy: 70, r: 12 },
+      { cx: 120, cy: 250, r: 7 },
+    ],
+  },
+  {
+    style: {
+      top: 2780,
+      left: -40,
+      width: 360,
+      opacity: 0.13,
+      animationDelay: "-9s",
+    },
+    ellipse: { cx: 180, cy: 140, rx: 100, ry: 75 },
+    dots: [
+      { cx: 320, cy: 60, r: 10 },
+      { cx: 300, cy: 250, r: 8 },
+    ],
+  },
+  {
+    style: {
+      top: 3450,
+      right: "18%",
+      width: 300,
+      opacity: 0.11,
+      animationDelay: "-3s",
+    },
+    ellipse: { cx: 200, cy: 150, rx: 90, ry: 55 },
+    dots: [{ cx: 60, cy: 90, r: 9 }],
+  },
+];
+
+export function Splashes() {
+  return (
+    <>
+      <svg aria-hidden="true" width="0" height="0" className="absolute">
+        <filter id="jb-splash">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency={0.02}
+            numOctaves={4}
+            seed={21}
+          />
+          <feDisplacementMap in="SourceGraphic" scale={90} />
+          <feGaussianBlur stdDeviation={5} />
+        </filter>
+      </svg>
+      {SPLASHES.map((splash) => (
+        <svg
+          key={splash.style.top}
+          aria-hidden="true"
+          viewBox="0 0 400 300"
+          className="jb-breathe pointer-events-none absolute"
+          style={splash.style}
+        >
+          <g filter="url(#jb-splash)" fill="#A3172F">
+            <ellipse {...splash.ellipse} />
+            {splash.dots.map((dot) => (
+              <circle key={`${dot.cx}-${dot.cy}`} {...dot} />
+            ))}
+          </g>
+        </svg>
+      ))}
+    </>
+  );
+}

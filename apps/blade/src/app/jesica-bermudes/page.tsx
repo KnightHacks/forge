@@ -15,7 +15,7 @@ import { MovementHeading } from "./movement-heading";
 import { Petals } from "./petals";
 import { CreditsStrokes, HeroStrokes } from "./strokes";
 import { TrackRow } from "./track-row";
-import { HeroWash, PaperGrain, WorksWash } from "./washes";
+import { HeroWash, PaperGrain, Splashes, WorksWash } from "./washes";
 
 import "./jesica-bermudes.css";
 
@@ -28,6 +28,7 @@ export default function JesicaBermudesPage() {
     <div className="relative overflow-hidden bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F]">
       <PaperGrain />
       <Petals />
+      <Splashes />
 
       <section aria-labelledby="jb-name" className="relative pb-[120px] pt-9">
         <HeroWash />
@@ -135,7 +136,7 @@ export default function JesicaBermudesPage() {
       <section
         id="works"
         aria-labelledby="jb-works"
-        className="relative py-[110px]"
+        className="relative bg-[#F6EBEC] py-[110px]"
       >
         <WorksWash />
         <div className="relative mx-auto max-w-[1064px] px-8">
@@ -170,7 +171,7 @@ export default function JesicaBermudesPage() {
       <section
         id="credits"
         aria-labelledby="jb-credits"
-        className="relative pb-[130px] pt-[110px]"
+        className="relative bg-[#F1EEF2] pb-[130px] pt-[110px]"
       >
         <CreditsStrokes />
         <div className="relative mx-auto max-w-[1064px] px-8">
