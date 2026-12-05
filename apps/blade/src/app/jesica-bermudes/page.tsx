@@ -13,6 +13,9 @@ import {
 import { cap, cormorant } from "./fonts";
 import { MovementHeading } from "./movement-heading";
 import { TrackRow } from "./track-row";
+import { HeroWash, PaperGrain, WorksWash } from "./washes";
+
+import "./jesica-bermudes.css";
 
 export const metadata: Metadata = {
   title: "Jesica Bermudes · Dev Team Application",
@@ -20,9 +23,12 @@ export const metadata: Metadata = {
 
 export default function JesicaBermudesPage() {
   return (
-    <div className="bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F]">
+    <div className="relative overflow-hidden bg-[#FBF8F4] font-sans text-[15px] leading-[1.65] text-[#1B1A1F]">
+      <PaperGrain />
+
       <section aria-labelledby="jb-name" className="relative pb-[120px] pt-9">
-        <div className="relative mx-auto max-w-[1000px] px-8">
+        <HeroWash />
+        <div className="relative mx-auto max-w-[1064px] px-8">
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
               <span className={cap}>Knight Hacks · Dev Team</span>
@@ -108,7 +114,7 @@ export default function JesicaBermudesPage() {
         aria-labelledby="jb-exp"
         className="relative pb-[110px] pt-10"
       >
-        <div className="mx-auto max-w-[1000px] px-8">
+        <div className="mx-auto max-w-[1064px] px-8">
           <MovementHeading
             numeral="I"
             caption="First movement"
@@ -127,7 +133,8 @@ export default function JesicaBermudesPage() {
         aria-labelledby="jb-works"
         className="relative py-[110px]"
       >
-        <div className="mx-auto max-w-[1000px] px-8">
+        <WorksWash />
+        <div className="relative mx-auto max-w-[1064px] px-8">
           <MovementHeading
             numeral="II"
             caption="Second movement"
@@ -142,7 +149,7 @@ export default function JesicaBermudesPage() {
       </section>
 
       <section aria-labelledby="jb-interlude" className="relative py-[110px]">
-        <div className="mx-auto max-w-[1000px] px-8">
+        <div className="mx-auto max-w-[1064px] px-8">
           <MovementHeading
             numeral="III"
             caption="Third movement"
@@ -161,7 +168,7 @@ export default function JesicaBermudesPage() {
         aria-labelledby="jb-credits"
         className="relative pb-[130px] pt-[110px]"
       >
-        <div className="relative mx-auto max-w-[1000px] px-8">
+        <div className="relative mx-auto max-w-[1064px] px-8">
           <h2
             id="jb-credits"
             className={cn(

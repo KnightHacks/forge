@@ -46,7 +46,10 @@ export function TrackRow({
         {track.link && (
           <a
             href={track.link.href}
-            className={cn(cap, "text-[#A3172F]! mt-3 inline-block text-[10px]")}
+            className={cn(
+              cap,
+              "text-[#A3172F]! mt-3 inline-block text-[10px] underline",
+            )}
           >
             {track.link.label}
           </a>

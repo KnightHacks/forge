@@ -1,0 +1,14 @@
+@keyframes jb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05) translate(-8px, 6px);
+  }
+}
+
+.jb-breathe {
+  animation: jb-breathe 14s ease-in-out infinite;
+  transform-origin: 50% 50%;
+}
