@@ -46,6 +46,8 @@ export function TrackRow({
         {track.link && (
           <a
             href={track.link.href}
+            target="_blank"
+            rel="noreferrer"
             className={cn(
               cap,
               "text-[#A3172F]! mt-3 inline-block text-[10px] underline",

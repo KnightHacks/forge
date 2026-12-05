@@ -38,7 +38,10 @@ export const WORKS: Track[] = [
     meta: "Django · Postgres · React",
     title: "BubbleFlow",
     body: "Full-stack inventory and production system for boba shops. An append-only PostgreSQL ledger with row-level locks and FEFO allocation, 200 concurrent orders for 100 servings, exactly 100 succeed, and a prep recommender that sizes batches from same-hour sales, stock, and a safety buffer.",
-    link: { label: "Live demo", href: "#" },
+    link: {
+      label: "Live demo",
+      href: "https://bubbleflow-v2.vercel.app/login",
+    },
   },
   {
     number: "05",
@@ -46,7 +49,10 @@ export const WORKS: Track[] = [
     title: "Parallax",
     body: "Prompt-injection defense that finds instructions hidden from humans in web pages, Gmail, PDFs, and Word files. Fine-tuned a Gemma 3 1B verifier (94.4% recall at 4.7% FPR), cut false alarms on 243 real pages from 139 to 2, and brought worst-case scans from 70s to under 1s. Built the Chrome extension and an MCP gateway.",
     tags: "Python · PyTorch · Transformers · JavaScript · MCP",
-    link: { label: "Devpost & demo video", href: "#" },
+    link: {
+      label: "Devpost & demo video",
+      href: "https://devpost.com/software/parallax-5dyewz",
+    },
   },
   {
     number: "06",
@@ -63,7 +69,10 @@ export const INTERLUDE: Track[] = [
     title: "Project Team Lead, Smart Meal Planner",
     subtitle: "Girls Who Code at UCF",
     body: "Lead a team of three on a photo-to-recipe app, defining MVP scope, running code reviews, and building the FastAPI backend with Gemini Vision and Spoonacular.",
-    link: { label: "Devpost & demo video", href: "#" },
+    link: {
+      label: "Devpost & demo video",
+      href: "https://devpost.com/software/smart-meal-planner-r5gj0i",
+    },
   },
   {
     number: "08",

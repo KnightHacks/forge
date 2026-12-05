@@ -81,7 +81,7 @@ export default function JesicaBermudesPage() {
             </p>
             <div className="flex flex-col items-start gap-3.5">
               <a
-                href="#"
+                href="/jesica-bermudes/resume.pdf"
                 className={cn(
                   cap,
                   "text-[#FBF8F4]! min-h-11 rounded-full bg-[#A3172F] px-6 py-3.5 text-[13px] tracking-[0.22em]",
@@ -94,6 +94,8 @@ export default function JesicaBermudesPage() {
                   <a
                     key={link.label}
                     href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
                     className={cn(
                       cap,
                       "hover:text-[#A3172F]! border-b border-[#1B1A1F]/35 pb-0.5 text-[13px] tracking-[0.2em]",

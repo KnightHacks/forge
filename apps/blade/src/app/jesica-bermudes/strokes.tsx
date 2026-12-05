@@ -5,7 +5,7 @@ export function HeroStrokes() {
       viewBox="0 0 1200 520"
       fill="none"
       strokeLinecap="round"
-      className="jb-sway pointer-events-none absolute -left-[60px] top-[60px] w-[1300px]"
+      className="jb-sway pointer-events-none absolute -left-[60px] top-[60px] w-[700px] sm:w-[1300px]"
     >
       <path
         className="jb-stroke"
