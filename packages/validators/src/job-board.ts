@@ -357,7 +357,11 @@ export const careerJobListingSchema = z
     postedAt: z.date().optional(),
     // Truncated, not rejected: long HTML job bodies are common on ATS boards.
     description: text()
-      .transform((value) => value.slice(0, 20_000))
+      .transform((value) => {
+        const cut = value.slice(0, 20_000);
+        // The cut can split a surrogate pair; drop the orphaned high half.
+        return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+      })
       .optional(),
     compensation: text().trim().max(200).optional(),
     locationTexts: z.array(nonBlankText(500)).max(100),

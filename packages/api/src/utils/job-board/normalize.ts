@@ -175,20 +175,24 @@ function idDigits(segment: string) {
  * many listings share. A posting URL carries an ID in some path segment, either
  * right after a posting route (`/jobs/1234/software-intern`) or as a long number
  * on its own (`/details/200512345/...`), or in an ID-named query parameter. A
- * hash route (`#/jobs/42`) counts as the path.
+ * hash route (`#/jobs/42`) is checked as well as the real path.
  */
 function identifiesPosting(url: URL) {
-  const path = url.hash.startsWith("#/")
-    ? (url.hash.slice(1).split("?")[0] ?? "")
-    : url.pathname;
-  const segments = path.split("/").filter(Boolean);
-  const pathId = segments.some((segment, index) => {
-    const digits = idDigits(segment);
-    const afterRoute =
-      index > 0 && POSTING_ROUTE.test(segments[index - 1] ?? "");
-    return (
-      (afterRoute && digits.length > 0) || digits.some((run) => run.length >= 4)
-    );
+  const paths = [url.pathname];
+  if (url.hash.startsWith("#/")) {
+    paths.push(url.hash.slice(1).split("?")[0] ?? "");
+  }
+  const pathId = paths.some((path) => {
+    const segments = path.split("/").filter(Boolean);
+    return segments.some((segment, index) => {
+      const digits = idDigits(segment);
+      const afterRoute =
+        index > 0 && POSTING_ROUTE.test(segments[index - 1] ?? "");
+      return (
+        (afterRoute && digits.length > 0) ||
+        digits.some((run) => run.length >= 4)
+      );
+    });
   });
   return (
     pathId ||

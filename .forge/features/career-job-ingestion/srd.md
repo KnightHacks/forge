@@ -165,6 +165,18 @@ characters is truncated, not rejected.
 No schema change. Uses the 0065 tables as merged. #670 also writes to
 `utils/job-board/` with different file names.
 
+Rollout: nothing calls ingestion until #652 (adapters) and #653 (polling) wire
+it in, and nothing posts until #654 claims `pending` rows. Each source's first
+successful run is the silent baseline, so enabling a source never floods
+Discord.
+
+Rollback / repair: ingestion has no flag of its own; turning off a source's
+polling (#653) stops it. A bad or empty `full` snapshot closes that source's
+observations and deactivates jobs no other source still sees. The next correct
+full run reopens them (see "A job that reappears") without reposting, since
+delivery state is left as it was. No manual data repair is needed unless a
+source stays broken, in which case disable it until its adapter is fixed.
+
 ## Discord integration
 
 None. #654 claims `pending` rows.

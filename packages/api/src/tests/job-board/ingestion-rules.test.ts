@@ -131,10 +131,14 @@ describe("job identity", () => {
       "https://careers-acme.icims.com/jobs/1234/software-intern/job",
       "https://www.amazon.jobs/en/jobs/2712345/sde-intern",
       "https://acme.taleo.net/careersection/2/jobdetail.ftl?job=12345",
+      "https://acme.com/careers#/jobs/42",
+      // The real path still counts when a hash route follows it.
+      "https://acme.com/jobs/1234#/overview",
     ]) {
       expect(keysFor(posting)[0]).toBe(`url:${posting}`);
     }
     expect(keysFor("https://acme.com/jobs/page-2")).toEqual([SOURCE_KEY]);
+    expect(keysFor("https://acme.com/careers/2026#/")).toEqual([SOURCE_KEY]);
   });
 
   it("keeps source key parts apart when they contain colons", () => {
@@ -369,6 +373,13 @@ describe("prepared listing", () => {
         sourceText: "US or Canada (Remote)",
       }),
     ]);
+  });
+
+  it("truncates a long description without splitting an emoji", () => {
+    const parsed = careerJobListingSchema.parse(
+      listing({ description: `${"a".repeat(19_999)}\ud83d\ude00 more` }),
+    );
+    expect(parsed.description).toBe("a".repeat(19_999));
   });
 
   it("rejects listings Postgres could not store", () => {
