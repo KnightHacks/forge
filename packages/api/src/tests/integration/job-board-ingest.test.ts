@@ -191,9 +191,11 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   });
 
   it("TC-010 is idempotent for an unchanged source", async () => {
-    await run(snapshot([listing()]));
+    // With a channel, so a baseline job that started queueing would show up.
+    const destinations = { internship: INTERN_CHANNEL };
+    await run(snapshot([listing()]), destinations);
     const [before] = await jobs();
-    const result = await run(snapshot([listing()]));
+    const result = await run(snapshot([listing()]), destinations);
     const [after] = await jobs();
 
     expect(result).toMatchObject({ created: 0, updated: 1, baselined: false });
@@ -291,6 +293,10 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     // job was closed later, at t40, so it stays closed.
     await full(other, [listing({ externalId: "b" })], 30);
     expect((await jobs())[0]?.active).toBe(false);
+    const reopened = (await observations()).find(
+      (row) => row.externalId === "b",
+    );
+    expect(reopened?.inactiveAt).toBeNull();
   });
 
   it("TC-038 closes a job once when two sources drop it at the same time", async () => {
@@ -390,6 +396,18 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       ]),
     );
     expect(await jobs()).toHaveLength(2);
+  });
+
+  it("closes a job whose listing no longer qualifies on a full inventory", async () => {
+    await run(board([listing()]));
+    const result = await run(
+      board([listing({ title: "Senior Software Engineer" })]),
+    );
+    expect(result).toMatchObject({
+      deactivated: 1,
+      rejected: { not_student_role: 1 },
+    });
+    expect((await jobs())[0]?.active).toBe(false);
   });
 
   it("TC-015 never closes jobs missing from a rolling feed", async () => {

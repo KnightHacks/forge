@@ -54,21 +54,32 @@ for cron. Nothing in Blade imports it.
   - `ats:greenhouse:<id>`, `ats:lever:<id>`, `ats:ashby:<id>`, `ats:workday:<tenant>:<req>` from the apply URL;
   - `url:<cleaned apply URL>`, only when the URL identifies one posting: some
     path segment has a non-year digit right after a posting route (`/jobs/1234/title`,
-    `/j/AB12CD` on Workable, `/careers/123` on BambooHR), or a non-year run of 4+
-    digits on its own, or an ID-named query parameter (`jobId`, `job`, `gh_jid`)
-    has a digit. Years and page numbers never count, so `/careers/2026`,
-    `/careers/summer-2026` and `/jobs/page-2` are landing pages. A hash route
-    (`#/jobs/42`) is kept, cleaned like the path, and counts as the path. An
-    aggregator URL is never an identity. ATS keys need the ATS's own domain (or
-    a subdomain); Greenhouse IDs must be numeric and a Workday key needs a
+    `/j/AB12CD` on Workable, `/careers/123` on BambooHR), or a whole token
+    of 6+ digits between `-`, `_`, `.` or `~` (so a ZIP code like
+    `/locations/94105` or the digits inside a GUID aren't one), or an
+    ID-named query parameter (`jobId`, `job`, `gh_jid`) has a digit. Years and
+    page numbers never count, so `/careers/2026`, `/careers/summer-2026` and
+    `/jobs/page-2` are landing pages. A hash route (`#/jobs/42`) is kept,
+    cleaned like the path, and checked along with the real path and its own
+    query (`#/jobs?jobId=42`). An aggregator URL is never a `url:` identity.
+    ATS keys need the ATS's own domain (or a subdomain), except a numeric
+    `gh_jid` query parameter (in the URL or the hash route's query):
+    Greenhouse job IDs are global, so it gives
+    `ats:greenhouse:<id>` on any host, including an employer's own careers
+    page or an aggregator link that carries it. Greenhouse IDs must be
+    numeric and a Workday key needs a
     `_<requisition>` suffix and a tenant (the first host label, or the path
     segment after `recruiting` on shared hosts; no key on `www`/`wdN` hosts
     without one). A filter parameter such as `department_id` is not a posting
     ID;
   - `source:["<provider>","<boardKey>","<externalId>"]` (JSON, so a `:` inside
     a part can't make two keys equal).
-- A new job's `identityKey` is the strongest key it has. Lookup tries every key, so
-  a later source with a stronger key still finds the job.
+- A new job's `identityKey` is the strongest key its first listing has, and it
+  never changes. Lookup matches a listing's keys against that one stored key, so
+  a later listing finds the job only if one of its keys equals it. A later
+  source with a stronger key still matches when it also carries the stored
+  (weaker) key, such as the same `url:`; otherwise it creates a second job (see
+  the known limit below).
 - Lookups compare the hash column (Node SHA-256 of the UTF-8 key, which matches
   the generated column) and also compare the raw key. A row with a matching hash
   but a different raw key is an error.
@@ -126,13 +137,17 @@ for cron. Nothing in Blade imports it.
 
 ### Track and location rejection
 
-- `not_student_role`: there's no adapter track, the title has no internship or
-  new-grad signal, or the title carries a seniority signal (senior, staff,
-  principal, director, vp, architect).
+- `not_student_role`: checked in order, first match wins. An adapter track is
+  trusted as is. Otherwise an internship signal (intern, internship, co-op)
+  gives `internship`, even with a seniority word ("Senior Design Intern"). Then
+  a seniority signal (senior, staff, principal, director, vp, architect)
+  rejects, then a new-grad signal gives `new_grad`. A title with none of these
+  is rejected.
 - `non_us`: every location is explicitly outside the U.S. Any U.S. evidence (a
   state code, state name, or "US") keeps a text in scope, so "London, KY" and
   "ON-SITE - Austin, TX" stay. A province code counts only after a comma.
-- `invalid_apply_url`: the URL has credentials or isn't http(s).
+- `invalid_apply_url`: the URL has credentials. A URL that isn't http(s) fails
+  the listing schema first, so it counts as `invalid_listing`.
 - `invalid_listing`: the listing fails the schema, or its company label has no
   ASCII letters or digits to build a company key from. The schema rejects NUL and
   lone surrogates in any stored text (including `sourceUrl`) and anywhere in
@@ -158,7 +173,9 @@ Add `careerJobSourceSnapshotSchema` and its inferred type to
 `source`, `fetchedAt`, `complete`, `inventory`, and `listings[]` with optional
 `track`, `postedAt`, `description`, and `compensation`. Listings are strict (an
 unknown field rejects that listing). A description longer than 20,000
-characters is truncated, not rejected.
+characters is truncated, not rejected (never splitting an emoji). `postedAt`
+and `fetchedAt` must fall between 2000 and 2100: a misparsed feed date would
+otherwise fail the insert, or push `lastSeenAt` past every later run.
 
 ## Data / migration / compatibility
 
@@ -176,6 +193,12 @@ observations and deactivates jobs no other source still sees. The next correct
 full run reopens them (see "A job that reappears") without reposting, since
 delivery state is left as it was. No manual data repair is needed unless a
 source stays broken, in which case disable it until its adapter is fixed.
+
+A bad first run is the exception. An empty or all-rejected first full snapshot
+still sets `baselineCompletedAt`, so the corrected run would treat every real
+listing as new and queue it as `pending`. To repair: disable the source's
+polling, set its `JobSource.baselineCompletedAt` back to null, then re-enable
+it. The next successful run becomes the silent baseline again.
 
 ## Discord integration
 

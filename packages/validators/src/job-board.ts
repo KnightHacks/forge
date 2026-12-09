@@ -320,6 +320,10 @@ const storable = (value: string) =>
   !value.includes("\0") && !LONE_SURROGATE.test(value);
 const text = () => z.string().refine(storable, STORABLE_MESSAGE);
 const nonBlankText = (max: number) => text().trim().min(1).max(max);
+// A JS Date can be far outside what timestamptz stores, and a misparsed feed
+// date (wrong unit or century) would fail the insert for the whole board.
+const feedDate = () =>
+  z.date().min(new Date("2000-01-01Z")).max(new Date("2100-01-01Z"));
 
 /**
  * Whether a value can be stored as jsonb: JSON-serializable, and no key or
@@ -354,7 +358,7 @@ export const careerJobListingSchema = z
     companyLabel: nonBlankText(200),
     title: nonBlankText(500),
     applyUrl: z.url({ protocol: /^https?$/ }).max(4_096),
-    postedAt: z.date().optional(),
+    postedAt: feedDate().optional(),
     // Truncated, not rejected: long HTML job bodies are common on ATS boards.
     description: text()
       .transform((value) => {
@@ -393,7 +397,7 @@ export const careerJobSourceSnapshotSchema = z
         label: nonBlankText(200),
       })
       .strict(),
-    fetchedAt: z.date(),
+    fetchedAt: feedDate(),
     complete: z.boolean(),
     inventory: z.enum(JOB_BOARD.JOB_SOURCE_INVENTORIES),
     listings: z.array(careerJobListingSchema),

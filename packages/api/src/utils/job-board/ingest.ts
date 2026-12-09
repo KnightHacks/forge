@@ -123,7 +123,13 @@ async function findJob(
   const condition = observation
     ? eq(Job.id, observation.jobId)
     : inArray(Job.identityHash, listing.identityKeys.map(identityHash));
-  const jobs = await tx.select().from(Job).where(condition).for("update");
+  // Lock in id order, as `closeMissing` does, so the two can't deadlock.
+  const jobs = await tx
+    .select()
+    .from(Job)
+    .where(condition)
+    .orderBy(Job.id)
+    .for("update");
   if (
     !observation &&
     jobs.some((job) => !listing.identityKeys.includes(job.identityKey))

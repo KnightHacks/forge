@@ -55,6 +55,9 @@ describe("job identity", () => {
     expect(keysFor("https://acme.com/careers?gh_jid=987")[0]).toBe(
       "ats:greenhouse:987",
     );
+    expect(keysFor("https://acme.com/careers#/jobs?gh_jid=987")[0]).toBe(
+      "ats:greenhouse:987",
+    );
     expect(keysFor("https://jobs.lever.co/acme/AB-12")[0]).toBe(
       "ats:lever:ab-12",
     );
@@ -134,11 +137,29 @@ describe("job identity", () => {
       "https://acme.com/careers#/jobs/42",
       // The real path still counts when a hash route follows it.
       "https://acme.com/jobs/1234#/overview",
+      // A hash route's own query can carry the ID.
+      "https://acme.com/careers#/jobs?jobId=42",
     ]) {
       expect(keysFor(posting)[0]).toBe(`url:${posting}`);
     }
     expect(keysFor("https://acme.com/jobs/page-2")).toEqual([SOURCE_KEY]);
     expect(keysFor("https://acme.com/careers/2026#/")).toEqual([SOURCE_KEY]);
+    // A ZIP code is a shared location page, not a posting ID.
+    expect(keysFor("https://acme.com/careers/locations/94105")).toEqual([
+      SOURCE_KEY,
+    ]);
+    // Digits inside a GUID or hex token aren't a posting number on their own.
+    expect(
+      keysFor(
+        "https://acme.com/recruiting/c0a81234-5678-9123-4567-abcdef123456/acme",
+      ),
+    ).toEqual([SOURCE_KEY]);
+    expect(keysFor("https://acme.com/students/abc-1234567-def")[0]).toBe(
+      "url:https://acme.com/students/abc-1234567-def",
+    );
+    expect(keysFor("https://acme.com/students/abc1234567def")).toEqual([
+      SOURCE_KEY,
+    ]);
   });
 
   it("keeps source key parts apart when they contain colons", () => {
@@ -170,6 +191,10 @@ describe("job identity", () => {
     expect(cleanApplyUrl("https://acme.com/careers#//jobs/42")).toBe(
       "https://acme.com/careers#/jobs/42",
     );
+    // A backslash is read as a slash, so it can't eat the first route segment.
+    expect(cleanApplyUrl("https://acme.com/careers#/\\jobs/42")).toBe(
+      "https://acme.com/careers#/jobs/42",
+    );
     expect(cleanApplyUrl("https://acme.com/careers#//")).toBe(
       "https://acme.com/careers#/",
     );
@@ -178,6 +203,10 @@ describe("job identity", () => {
     );
     expect(cleanApplyUrl("javascript:alert(1)")).toBeNull();
     expect(cleanApplyUrl("https://user:pw@acme.com/job")).toBeNull();
+    // A backslash before a bracket once parsed as a host and threw.
+    expect(cleanApplyUrl("https://acme.com/careers#/\\[")).toBe(
+      "https://acme.com/careers#/[",
+    );
   });
 
   it("prefers an employer link over an aggregator copy", () => {
@@ -293,6 +322,13 @@ describe("locations", () => {
         sourceText: "Austin, TX",
       }),
     ]);
+    const separate = prepareListing(
+      listing({ locationTexts: ["London, UK", "Austin, TX"] }),
+      source,
+    );
+    expect(separate.ok && separate.listing.locations).toEqual([
+      expect.objectContaining({ state: "TX", sourceText: "Austin, TX" }),
+    ]);
     expect(parseLocation("Albuquerque, New Mexico")).toMatchObject({
       kind: "city",
     });
@@ -373,6 +409,24 @@ describe("prepared listing", () => {
         sourceText: "US or Canada (Remote)",
       }),
     ]);
+  });
+
+  it("rejects dates Postgres can't store or that no feed could carry", () => {
+    for (const postedAt of [
+      new Date(-8.64e15),
+      new Date(8.64e15),
+      // A seconds timestamp read as milliseconds lands in January 1970.
+      new Date(1_780_000_000),
+    ]) {
+      expect(
+        careerJobListingSchema.safeParse(listing({ postedAt })).success,
+      ).toBe(false);
+    }
+    expect(
+      careerJobListingSchema.safeParse(
+        listing({ postedAt: new Date("2026-11-01") }),
+      ).success,
+    ).toBe(true);
   });
 
   it("truncates a long description without splitting an emoji", () => {

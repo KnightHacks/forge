@@ -44,9 +44,10 @@ export function cleanApplyUrl(raw: string): string | null {
   if (url.hash.startsWith("#/")) {
     // A hash route gets the same cleanup as the real path, so `#/jobs/42/`
     // and `#/jobs/42?utm_source=x` match `#/jobs/42`.
-    // Collapse leading slashes so `#//jobs` stays a path, not a host.
+    // Collapse leading slashes (a backslash counts as one) so `#//jobs` and
+    // `#/\jobs` stay a path, not a host. A path can't fail to parse.
     const route = new URL(
-      url.hash.slice(1).replace(/^\/+/, "/"),
+      url.hash.slice(1).replace(/^[/\\]+/, "/"),
       "https://hash.invalid",
     );
     cleanRoute(route);
@@ -87,6 +88,13 @@ export function preferredApplyUrl(existing: string, candidate: string) {
     : candidate;
 }
 
+/** The query of a hash route (`#/jobs?jobId=42`); empty for anything else. */
+function hashQuery(url: URL) {
+  return new URLSearchParams(
+    url.hash.startsWith("#/") ? url.hash.split("?")[1] : "",
+  );
+}
+
 /** Whether `host` is `domain` itself or one of its subdomains. */
 function onDomain(host: string, domain: string) {
   return host === domain || host.endsWith(`.${domain}`);
@@ -101,7 +109,8 @@ function atsKeys(url: URL): string[] {
   const keys: string[] = [];
 
   // Greenhouse job IDs are numeric; anything else (`/jobs/search`) is a page.
-  const ghJid = url.searchParams.get("gh_jid");
+  // A hash route (`#/jobs?gh_jid=42`) can carry it in its own query.
+  const ghJid = url.searchParams.get("gh_jid") ?? hashQuery(url).get("gh_jid");
   if (ghJid && /^\d+$/.test(ghJid)) keys.push(`ats:greenhouse:${ghJid}`);
   if (onDomain(host, "greenhouse.io") && parts.includes("jobs")) {
     const jobId = parts[parts.indexOf("jobs") + 1];
@@ -175,7 +184,10 @@ function idDigits(segment: string) {
  * many listings share. A posting URL carries an ID in some path segment, either
  * right after a posting route (`/jobs/1234/software-intern`) or as a long number
  * on its own (`/details/200512345/...`), or in an ID-named query parameter. A
- * hash route (`#/jobs/42`) is checked as well as the real path.
+ * hash route (`#/jobs/42`, `#/jobs?jobId=42`) is checked as well as the real
+ * path. A long number must be a whole token of 6+ digits (between `-`, `_`,
+ * `.` or `~`), so a ZIP code (`/locations/94105`) or the digits inside a GUID
+ * aren't read as a posting.
  */
 function identifiesPosting(url: URL) {
   const paths = [url.pathname];
@@ -190,13 +202,13 @@ function identifiesPosting(url: URL) {
         index > 0 && POSTING_ROUTE.test(segments[index - 1] ?? "");
       return (
         (afterRoute && digits.length > 0) ||
-        digits.some((run) => run.length >= 4)
+        segment.split(/[-_.~]/).some((token) => /^\d{6,}$/.test(token))
       );
     });
   });
   return (
     pathId ||
-    [...url.searchParams].some(
+    [...url.searchParams, ...hashQuery(url)].some(
       ([name, value]) => POSTING_ID_PARAM.test(name) && /[0-9]/.test(value),
     )
   );
