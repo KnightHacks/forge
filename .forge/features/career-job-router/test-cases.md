@@ -5,7 +5,8 @@ Status: Implemented. Kept to the key rules, per the small-slice testing guidance
 ## Scope
 
 Member access, privacy of applications and notes, dated history, ownership, and
-the default search filter. Preferences, digests, UI and ingestion are excluded.
+the default search filter. The alert settings follow-up covers owner-only rule CRUD, independent digest
+tracks, failed role sync and access denial for guests and users without profiles.
 
 ## Test placement plan
 

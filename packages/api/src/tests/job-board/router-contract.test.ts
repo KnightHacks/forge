@@ -8,9 +8,15 @@ vi.mock("../../utils/profile-picture/storage", () => ({
 }));
 
 describe("job board router contract", () => {
-  it("exposes job, community and own-application procedures", () => {
+  it("exposes job, community, application and alert settings procedures", () => {
     expect(Object.keys(jobBoardRouter).sort()).toEqual(
       [
+        "addAlertPreference",
+        "listAlertPreferences",
+        "listDigestSubscriptions",
+        "removeAlertPreference",
+        "setDigestSubscription",
+        "updateAlertPreference",
         "getCompany",
         "getJob",
         "listMyApplications",
