@@ -124,16 +124,6 @@ export async function handleDiscordOAuthCallback(
   }
 }
 
-export async function resolveDiscordUserId(
-  username: string,
-): Promise<string | null> {
-  const q = username.trim().toLowerCase();
-  const members = (await api.get(
-    `${Routes.guildMembersSearch(await getKnightHacksGuildId())}?query=${encodeURIComponent(q)}&limit=1`,
-  )) as APIGuildMember[];
-  return members[0]?.user.id ?? null;
-}
-
 export async function log({
   title,
   message,
