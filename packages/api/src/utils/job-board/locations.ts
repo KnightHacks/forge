@@ -59,23 +59,34 @@ const STATE_CODES_BY_NAME: Record<string, string> = {
   "district of columbia": "DC",
 };
 const STATE_CODES = new Set(Object.values(STATE_CODES_BY_NAME));
-const STATE_NAMES = Object.keys(STATE_CODES_BY_NAME).join("|");
+// Longest first, so "Charleston West Virginia" resolves to WV, not VA.
+const STATE_NAMES = Object.keys(STATE_CODES_BY_NAME).sort(
+  (a, b) => b.length - a.length,
+);
 
 const CITY_ALIASES: Record<string, { city: string; state: string }> = {
   nyc: { city: "New York", state: "NY" },
   sf: { city: "San Francisco", state: "CA" },
 };
 
-const EXPLICIT_US = new RegExp(
-  String.raw`\bUnited States\b|\bUSA\b|\bNYC\b|\bSF\b|\b(?:${STATE_NAMES})\b`,
-  "i",
-);
+// State names and codes are not here: they count only in a place slot (see
+// `parseCityState`), or "REMOTE IN CANADA" reads IN as Indiana and
+// "Canada, Washington hours" reads Washington as a state.
+const EXPLICIT_US = /\bUnited States\b|\bUSA\b|\bNYC\b|\bSF\b/i;
 // Case-sensitive: a case-insensitive `us`, `IN` or `OR` would turn prose
 // ("join us") into U.S. evidence.
 const US_ABBREVIATION = /\bUS\b|\bU\.S\.(?=\s|$|[,)\]-])/;
+// Only right after a comma ("Indianapolis, IN"): a bare code mid-text is
+// usually an all-caps word.
 const US_STATE_CODE = new RegExp(
-  String.raw`(?:,\s*|\b)(?:${[...STATE_CODES].join("|")})\b`,
+  String.raw`,\s*(?:${[...STATE_CODES].join("|")})\b`,
 );
+// "Remote (CA)" or "Remote - CA" as the whole text, with a code or a name.
+const REMOTE_IN_STATE = /^remote\s*(?:\(\s*([^()]+?)\s*\)|[-\u2013]\s*(.+))$/i;
+// A plain place name before a trailing state: letters, spaces, periods and
+// apostrophes, hyphens only inside words ("Winston-Salem NC"). A separator
+// such as " - " or "(" means the text is more than a place.
+const PLACE_NAME = /^[a-z][a-z.' ]*(?:-[a-z][a-z.' ]*)*$/i;
 const FOREIGN = new RegExp(
   String.raw`\b(?:Canada|Canadian|Toronto|Vancouver|Montreal|Calgary|Ottawa|Edmonton|Kitchener|` +
     String.raw`United Kingdom|UK|London|India|Germany|France|Ireland|Poland|Singapore|Australia|` +
@@ -83,7 +94,7 @@ const FOREIGN = new RegExp(
     String.raw`Vietnam|Philippines|Pakistan|Bangladesh|Indonesia|Malaysia|Thailand|South Korea|` +
     String.raw`New Zealand|Portugal|Romania|Ukraine|Russia|Austria|Belgium|Denmark|Finland|Norway|` +
     String.raw`Switzerland|Czechia|Czech Republic|Hungary|Greece|Turkey|United Arab Emirates|UAE|` +
-    String.raw`South Africa|Argentina|Chile|Colombia|Peru)\b`,
+    String.raw`South Africa|Argentina|Chile|Colombia|Peru|Tbilisi|Batumi|Kutaisi|Republic of Georgia)\b`,
   "i",
 );
 // Only after a comma: a bare `ON` is usually "ON-SITE", not Ontario.
@@ -119,6 +130,45 @@ function stateCode(value: string) {
   );
 }
 
+/**
+ * Georgia is also a country: "<City>, Georgia" spelled out is U.S. unless the
+ * city is a known place in the country Georgia ("Tbilisi, Georgia"). A city
+ * lookup would be stricter, but Census names Augusta, Athens and Macon as
+ * consolidated governments, so it would drop real Georgia cities.
+ */
+function verifiedPlace(city: string, stateText: string, state: string) {
+  const spelledGeorgia =
+    stateText
+      .trim()
+      .toLowerCase()
+      .replace(/\s+state$/, "") === "georgia";
+  // Together, so "Republic of" + "Georgia" is caught as well as "Tbilisi".
+  if (spelledGeorgia && FOREIGN.test(`${city} ${stateText}`)) return null;
+  return { city, state };
+}
+
+/** "Austin TX" or "Seattle Washington": a plain place name, then a state. */
+function parseSpacedPlace(value: string) {
+  const lowered = value.toLowerCase();
+  const name = STATE_NAMES.find((candidate) =>
+    lowered.endsWith(` ${candidate}`),
+  );
+  const code = /^(.+?)\s+([A-Z]{2})$/.exec(value);
+  const [city, stateText, state] = name
+    ? [
+        value.slice(0, -name.length - 1).trim(),
+        name,
+        ownValue(STATE_CODES_BY_NAME, name),
+      ]
+    : code?.[2] && STATE_CODES.has(code[2])
+      ? [code[1]?.trim(), code[2], code[2]]
+      : [];
+  // "Remote CA" or "Remote in Texas" is a work arrangement, not a place.
+  if (!city || !stateText || !state || !PLACE_NAME.test(city)) return null;
+  if (/\b(?:remote|hybrid|on-?site)\b/i.test(city)) return null;
+  return verifiedPlace(city, stateText, state);
+}
+
 /** "City, ST", "City, State", "ST", "State", or a city alias; null when none fits. */
 function parseCityState(text: string) {
   const alias = ownValue(CITY_ALIASES, text.toLowerCase());
@@ -139,18 +189,22 @@ function parseCityState(text: string) {
     if (state) return { city: parts.slice(1).join(" "), state };
   }
   if (parts.length >= 2) {
-    const state = stateCode(parts.at(-1) ?? "");
-    if (state) return { city: parts.slice(0, -1).join(" "), state };
+    const last = parts.at(-1) ?? "";
+    const state = stateCode(last);
+    if (state) return verifiedPlace(parts.slice(0, -1).join(" "), last, state);
   }
   if (parts.length === 1 && parts[0]) {
     const state = stateCode(parts[0]);
     if (state) return { city: null, state };
-    const spaced = /^(.+?)\s+([A-Z]{2})$/.exec(parts[0]);
-    if (spaced?.[1] && spaced[2] && STATE_CODES.has(spaced[2])) {
-      return { city: spaced[1], state: spaced[2] };
-    }
+    return parseSpacedPlace(parts[0]);
   }
   return null;
+}
+
+function remoteState(text: string) {
+  const match = REMOTE_IN_STATE.exec(text.trim());
+  const place = match?.[1] ?? match?.[2];
+  return place ? stateCode(place) : null;
 }
 
 function hasUsEvidence(text: string) {
@@ -158,6 +212,7 @@ function hasUsEvidence(text: string) {
     EXPLICIT_US.test(text) ||
     US_ABBREVIATION.test(text) ||
     US_STATE_CODE.test(text) ||
+    remoteState(text) !== null ||
     // "City, st" in any case: a state in the city/state slot, not prose.
     parseCityState(text) !== null
   );

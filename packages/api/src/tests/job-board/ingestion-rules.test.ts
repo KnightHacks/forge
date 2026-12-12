@@ -229,6 +229,35 @@ describe("job identity", () => {
   });
 });
 
+describe("TC-039 encoded paths", () => {
+  it("doesn't read a percent escape as a posting ID", () => {
+    // The 20 in %20 is a space, not an ID: two openings sharing this link
+    // must keep separate identities.
+    expect(keysFor("https://acme.com/jobs/Remote%20Only")).toEqual([
+      SOURCE_KEY,
+    ]);
+    expect(keysFor("https://acme.com/careers#/jobs/Remote%20Only")).toEqual([
+      SOURCE_KEY,
+    ]);
+    // An encoded digit is still a digit.
+    expect(keysFor("https://acme.com/jobs/%31234")[0]).toBe(
+      "url:https://acme.com/jobs/%31234",
+    );
+    // A decoded space separates tokens for the 6+ digit rule.
+    expect(keysFor("https://acme.com/details/Job%20123456")[0]).toBe(
+      "url:https://acme.com/details/Job%20123456",
+    );
+    // A malformed escape falls back to ignoring escapes instead of throwing.
+    expect(keysFor("https://acme.com/jobs/%E0%A4%A")).toEqual([SOURCE_KEY]);
+  });
+
+  it("takes the first numeric gh_jid from the URL or its hash route", () => {
+    expect(keysFor("https://acme.com/careers?gh_jid=#/jobs?gh_jid=42")[0]).toBe(
+      "ats:greenhouse:42",
+    );
+  });
+});
+
 describe("track and category", () => {
   it("TC-003 to TC-005 classifies track from title unless the source sets it", () => {
     expect(classifyTrack("Software Engineer Intern")).toBe("internship");
@@ -347,6 +376,72 @@ describe("locations", () => {
     }
     for (const text of ["Toronto, ON", "London, UK", "Remote - Canada"]) {
       expect(isForeignLocation(text)).toBe(true);
+    }
+  });
+});
+
+describe("TC-040 state codes and names need a place slot", () => {
+  it("rejects all-caps prose that only looks like a state code", () => {
+    for (const text of [
+      "REMOTE IN CANADA",
+      "HYBRID OR REMOTE - TORONTO",
+      "REMOTE - CANADA OK",
+      "LONDON, UK - REMOTE ME",
+      "Remote in Canada, Washington hours",
+      "Tbilisi, Georgia",
+      "Tbilisi Georgia",
+      "Republic of Georgia",
+    ]) {
+      expect(isForeignLocation(text)).toBe(true);
+      expect(
+        prepareListing(listing({ locationTexts: [text] }), source),
+      ).toEqual({ ok: false, reason: "non_us" });
+    }
+  });
+
+  it("keeps state codes and names in a city/state slot", () => {
+    // U.S. and in Indiana. (The Census names it "Indianapolis city
+    // (balance)", so it resolves to the state, not a city key.)
+    expect(isForeignLocation("Indianapolis, IN")).toBe(false);
+    expect(parseLocation("Indianapolis, IN")).toMatchObject({ state: "IN" });
+    for (const [text, state] of [
+      ["Austin TX", "TX"],
+      ["New York NY", "NY"],
+      ["Winston-Salem NC", "NC"],
+      ["Seattle Washington", "WA"],
+      ["Santa Fe New Mexico", "NM"],
+      ["Atlanta, Georgia", "GA"],
+    ] as const) {
+      expect(parseLocation(text)).toMatchObject({ kind: "city", state });
+    }
+    // Census names these consolidated governments, so they resolve to the
+    // state; they must not lose it.
+    for (const text of [
+      "Augusta, Georgia",
+      "Athens, Georgia",
+      "Macon, Georgia",
+    ]) {
+      expect(parseLocation(text)).toMatchObject({ state: "GA" });
+    }
+    expect(parseLocation("Georgia")).toMatchObject({
+      kind: "state",
+      state: "GA",
+    });
+  });
+
+  it("tags only the allowed remote shapes as U.S. remote", () => {
+    for (const text of [
+      "Remote (CA)",
+      "Remote, CA",
+      "Remote - TX",
+      "Remote \u2013 NY",
+      "Remote - Georgia",
+      "Remote, Georgia",
+    ]) {
+      expect(parseLocation(text)).toMatchObject({ kind: "remote_us" });
+    }
+    for (const text of ["CA - Remote", "Remote: CA", "Remote in Texas"]) {
+      expect(parseLocation(text)).toMatchObject({ kind: "unknown" });
     }
   });
 });

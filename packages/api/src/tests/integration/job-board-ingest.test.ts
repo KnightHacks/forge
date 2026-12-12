@@ -497,6 +497,28 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect(await client.select().from(Company)).toHaveLength(1);
   });
 
+  it("TC-039 keeps openings that share an encoded-space link apart", async () => {
+    const applyUrl = "https://acme.com/jobs/Remote%20Only";
+    const result = await run(
+      snapshot([
+        listing({ externalId: "a", applyUrl }),
+        listing({ externalId: "b", applyUrl, title: "Data Science Intern" }),
+      ]),
+    );
+    expect(result).toMatchObject({ created: 2, updated: 0 });
+    expect(await jobs()).toHaveLength(2);
+  });
+
+  it("TC-040 rejects all-caps foreign prose that looks like a state code", async () => {
+    const result = await run(
+      snapshot([
+        listing({ externalId: "ca", locationTexts: ["REMOTE IN CANADA"] }),
+        listing(),
+      ]),
+    );
+    expect(result).toMatchObject({ created: 1, rejected: { non_us: 1 } });
+  });
+
   it("counts rejected listings by reason and still ingests the rest", async () => {
     const malformed = { ...listing({ externalId: "blank" }), title: " " };
     const result = await run(

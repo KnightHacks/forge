@@ -58,15 +58,18 @@ for cron. Nothing in Blade imports it.
   - `url:<cleaned apply URL>`, only when the URL identifies one posting: some
     path segment has a non-year digit right after a posting route (`/jobs/1234/title`,
     `/j/AB12CD` on Workable, `/careers/123` on BambooHR), or a whole token
-    of 6+ digits between `-`, `_`, `.` or `~` (so a ZIP code like
+    of 6+ digits between `-`, `_`, `.`, `~` or a space (so a ZIP code like
     `/locations/94105` or the digits inside a GUID aren't one), or an
     ID-named query parameter (`jobId`, `job`, `gh_jid`) has a digit. Years and
     page numbers never count, so `/careers/2026`, `/careers/summer-2026` and
     `/jobs/page-2` are landing pages. A hash route (`#/jobs/42`) is kept,
     cleaned like the path, and checked along with the real path and its own
-    query (`#/jobs?jobId=42`). An aggregator URL is never a `url:` identity.
+    query (`#/jobs?jobId=42`). Path segments are checked decoded, so the `20`
+    of `/jobs/Remote%20Only` is not an ID (a malformed escape is ignored).
+    An aggregator URL is never a `url:` identity.
     ATS keys need the ATS's own domain (or a subdomain), except a numeric
-    `gh_jid` query parameter (in the URL or the hash route's query):
+    `gh_jid` query parameter (the first all-digit one, from the URL then the
+    hash route's query):
     Greenhouse job IDs are global, so it gives
     `ats:greenhouse:<id>` on any host, including an employer's own careers
     page or an aggregator link that carries it. Greenhouse IDs must be
@@ -146,9 +149,21 @@ for cron. Nothing in Blade imports it.
   a seniority signal (senior, staff, principal, director, vp, architect)
   rejects, then a new-grad signal gives `new_grad`. A title with none of these
   is rejected.
-- `non_us`: every location is explicitly outside the U.S. Any U.S. evidence (a
-  state code, state name, or "US") keeps a text in scope, so "London, KY" and
-  "ON-SITE - Austin, TX" stay. A province code counts only after a comma.
+- `non_us`: every location is explicitly outside the U.S. Any U.S. evidence
+  keeps a text in scope, so "London, KY" and "ON-SITE - Austin, TX" stay.
+  U.S. evidence is "United States", "USA", "US", "NYC", "SF", or a state code
+  or name in a place slot: after a comma ("Indianapolis, IN", "Seattle,
+  Washington"), as the whole text ("Florida"), after a plain place name
+  ("Austin TX", "Seattle Washington"; no separators and no remote/hybrid
+  words), or as "Remote (X)" or "Remote - X". A state code or name anywhere
+  else is prose, so "REMOTE IN CANADA" and "Canada, Washington hours" are
+  foreign. "Georgia" spelled out is U.S. unless the place with it is on the
+  foreign list: Tbilisi, Batumi, Kutaisi and "Republic of Georgia" are foreign,
+  "Augusta, Georgia" stays U.S. (a city lookup can't be used: Census names
+  Augusta, Athens and Macon as consolidated governments). A province code counts only after a comma.
+- `remote_us`: a remote text with U.S. evidence. "Remote, CA", "Remote (CA)"
+  and "Remote - CA" qualify; "CA - Remote", "Remote: CA" and "Remote in Texas"
+  stay `unknown` (kept, but not tagged).
 - `invalid_apply_url`: the URL has credentials. A URL that isn't http(s) fails
   the listing schema first, so it counts as `invalid_listing`.
 - `invalid_listing`: the listing fails the schema, or its company label has no

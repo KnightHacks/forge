@@ -110,7 +110,11 @@ function atsKeys(url: URL): string[] {
 
   // Greenhouse job IDs are numeric; anything else (`/jobs/search`) is a page.
   // A hash route (`#/jobs?gh_jid=42`) can carry it in its own query.
-  const ghJid = url.searchParams.get("gh_jid") ?? hashQuery(url).get("gh_jid");
+  // An empty outer `gh_jid=` must not hide a real one in the hash route.
+  const ghJid = [
+    url.searchParams.get("gh_jid"),
+    hashQuery(url).get("gh_jid"),
+  ].find((value) => value && /^\d+$/.test(value));
   if (ghJid && /^\d+$/.test(ghJid)) keys.push(`ats:greenhouse:${ghJid}`);
   if (onDomain(host, "greenhouse.io") && parts.includes("jobs")) {
     const jobId = parts[parts.indexOf("jobs") + 1];
@@ -172,6 +176,18 @@ const POSTING_ROUTE =
  * page number (`page-2`) never are, so `/careers/2026`, `/careers/summer-2026`
  * and `/jobs/page-2` stay landing pages.
  */
+/**
+ * A path segment as written, not as escaped: `Remote%20Only` is "Remote Only",
+ * so the `20` of a `%20` is never read as an ID. A malformed escape is dropped.
+ */
+function decodeSegment(segment: string) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment.replace(/%[0-9a-f]{2}/gi, " ");
+  }
+}
+
 function idDigits(segment: string) {
   if (/^page[-_]?\d+$/i.test(segment)) return [];
   return (segment.match(/\d+/g) ?? []).filter(
@@ -185,9 +201,9 @@ function idDigits(segment: string) {
  * right after a posting route (`/jobs/1234/software-intern`) or as a long number
  * on its own (`/details/200512345/...`), or in an ID-named query parameter. A
  * hash route (`#/jobs/42`, `#/jobs?jobId=42`) is checked as well as the real
- * path. A long number must be a whole token of 6+ digits (between `-`, `_`,
- * `.` or `~`), so a ZIP code (`/locations/94105`) or the digits inside a GUID
- * aren't read as a posting.
+ * path. Segments are checked decoded. A long number must be a whole token of
+ * 6+ digits (between `-`, `_`, `.`, `~` or a space), so a ZIP code
+ * (`/locations/94105`) or the digits inside a GUID aren't read as a posting.
  */
 function identifiesPosting(url: URL) {
   const paths = [url.pathname];
@@ -195,14 +211,14 @@ function identifiesPosting(url: URL) {
     paths.push(url.hash.slice(1).split("?")[0] ?? "");
   }
   const pathId = paths.some((path) => {
-    const segments = path.split("/").filter(Boolean);
+    const segments = path.split("/").filter(Boolean).map(decodeSegment);
     return segments.some((segment, index) => {
       const digits = idDigits(segment);
       const afterRoute =
         index > 0 && POSTING_ROUTE.test(segments[index - 1] ?? "");
       return (
         (afterRoute && digits.length > 0) ||
-        segment.split(/[-_.~]/).some((token) => /^\d{6,}$/.test(token))
+        segment.split(/[-_.~\s]/).some((token) => /^\d{6,}$/.test(token))
       );
     });
   });

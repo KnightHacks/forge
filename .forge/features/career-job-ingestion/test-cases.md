@@ -55,6 +55,8 @@ The rules and ingest flow in `@forge/api` `utils/job-board`.
 | TC-036 | Workday `wd5.myworkdaysite.com/recruiting/acme/...` and `/recruiting/beta/...` with the same requisition; `wd5.myworkdayjobs.com/...` with no tenant | Build keys             | `ats:workday:acme:…` and `ats:workday:beta:…`; no Workday key                                                     |
 | TC-037 | Job closed at t40; a delayed t30 run of a source whose observation closed at t10                                                                     | Ingest stale run       | The observation reopens, the job stays closed                                                                     |
 | TC-038 | Two full sources drop their shared job at the same time                                                                                              | Ingest concurrently    | The job closes, reported once                                                                                     |
+| TC-039 | Two listings with different external IDs share `https://acme.com/jobs/Remote%20Only`                                                                 | Ingest                 | Two jobs: the `20` of `%20` is not a posting ID                                                                   |
+| TC-040 | `REMOTE IN CANADA`, `Tbilisi, Georgia`, `Remote in Canada, Washington hours`; also `Indianapolis, IN`, `Austin TX`, `Remote (CA)`, `Remote - TX`     | Prepare listing        | The first three are `non_us`; the rest stay U.S. (`Remote (CA)` and `Remote - TX` are `remote_us`)               |
 
 ## Negative / regression cases
 
