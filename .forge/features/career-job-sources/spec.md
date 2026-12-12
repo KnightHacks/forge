@@ -54,5 +54,6 @@ delivery, and Blade work.
 
 ## Open questions
 
-- The provisional observation type still needs agreement with the owner of
-  #649 before Cron and API integrate.
+- Unsupported ATS families in the supplied watchlist need a disposition in #633
+  if they are considered current sources; this adapter slice intentionally
+  registers only providers implemented here.

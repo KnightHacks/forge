@@ -30,7 +30,7 @@ Action:
 Expected observations:
 
 - The adapter returns a complete snapshot with provider `github`, stable
-  `boardKey`, and label.
+  `boardKey`, label, and `inventory: "full"`.
 - Each listing has a stable external ID, track, company label, title, apply URL,
   optional parsed `postedAt`, source URL, source data, and original location
   text.
@@ -65,6 +65,27 @@ Expected observations:
 
 - The adapter returns a complete source snapshot, and each listing carries the
   source-specific data required by `Job` and `JobObservation`.
+- GitHub file snapshots and complete Greenhouse, Lever, and Ashby boards use
+  `inventory: "full"`; rolling sources use `inventory: "rolling"`.
+- The source identity, optional `track`, and listing fields match the agreed
+  #649 validator contract.
+
+### TC-004: Provider-specific direct ATS records are mapped
+
+Setup:
+
+- Each supported ATS provider returns a valid provider-shaped response. The
+  Workday and Oracle board keys contain their tenant/site data.
+
+Action:
+
+- Fetch the board through its registered adapter.
+
+Expected observations:
+
+- Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Oracle, ByteDance,
+  Rippling, Amazon, and Optiver map their IDs, titles, URLs, and locations.
+- Complete APIs are marked full; rolling/search-window APIs are marked rolling.
 
 ## Negative / regression cases
 
@@ -96,6 +117,9 @@ Expected observations:
 
 - The source fails explicitly; no incomplete snapshot or listing is returned as a
   successful result.
+- A nonempty provider response containing a job row without its required
+  company, title, or application URL rejects the source run instead of silently
+  returning an empty or partial successful snapshot.
 
 ### TC-NEG-003: Adapters have no unrelated side effects
 
@@ -114,4 +138,5 @@ Expected observations:
 
 ## Open questions
 
-- The snapshot/listing validator contract is pending coordination with #649.
+- No outstanding contract question. The snapshot/listing contract was checked
+  against the #649 implementation branch and the recorded approval in #633.

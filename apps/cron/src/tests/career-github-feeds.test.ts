@@ -111,6 +111,7 @@ describe("Career GitHub job feeds", () => {
         label: "Simplify internships",
       },
       complete: true,
+      inventory: "full",
       listings: [
         {
           companyLabel: "Acme",

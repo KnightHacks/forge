@@ -1,6 +1,6 @@
 # Career job source adapters Status
 
-Current phase: Implementation
+Current phase: Implementation and validation
 
 ## Decision log
 
@@ -27,13 +27,25 @@ Current phase: Implementation
   Compose and setup docs now remain unchanged from upstream.
 - 2026-11-14: This checkpoint implements only GitHub Markdown/JSON feeds.
   Jobright, direct ATS, and company API adapters are still required for #652.
+- 2026-12-08: Aligned the Cron snapshot envelope with the #649 ingestion
+  contract: `complete` describes parse completeness and `inventory` describes
+  whether absent listings may be closed. GitHub file feeds emit full
+  inventories.
+- 2026-12-09: Implemented Jobright, company API, and direct ATS adapter
+  families. Added the approved `marked` and `htmlparser2` dependencies.
+- 2026-12-11: Verified the strict snapshot/listing schema against
+  `origin/api/career-job-ingestion`. Its status records that the #652 owner
+  approved `source` identity, optional `track`, and `complete` plus `inventory`
+  in #633. Added deterministic fixtures for all 10 direct ATS providers,
+  Jobright, and IBM/Microsoft/NVIDIA.
+- 2026-12-11: Added the user-supplied 831-row CS Job Poster watchlist for this
+  coordinated in-club port. The registry resolves it to 621 unique supported
+  boards across all 10 implemented ATS providers.
 
 ## Open questions
 
-- Final approval of the Cron-to-API source snapshot/listing contract with the
-  owner of #649.
-- Jobright, direct ATS, and company API adapter implementation and verification
-  remain after the GitHub-feed slice.
+- Unsupported ATS families in the source watchlist remain excluded until their
+  adapters are implemented.
 
 ## Task list
 
@@ -41,8 +53,15 @@ Current phase: Implementation
 - [x] Approve observable test cases.
 - [x] Implement the GitHub feed registry and Markdown/JSON parsing against the
       merged schema contract.
-- [ ] Implement Jobright, direct ATS, and company API adapters.
-- [ ] Coordinate the raw observation contract with #649.
+- [x] Add inventory semantics to the snapshot envelope for #649 ingestion.
+- [x] Implement Jobright, direct ATS provider families, and IBM/Microsoft/NVIDIA
+      company API adapters.
+- [x] Add the supplied company catalog and verify its supported ATS registry
+      size (621 unique direct ATS boards).
+- [x] Verify the raw snapshot/listing contract with the #649 implementation
+      branch and its recorded approval in #633.
+- [x] Add deterministic adapter-family tests and reject returned rows missing
+      required observation fields.
 
 ## Validation / commands
 
@@ -62,6 +81,23 @@ Current phase: Implementation
 - Repository-wide `pnpm verify:precommit` and default-heap ESLint were
   interrupted by Node heap exhaustion; no further concurrent or repo-wide
   checks will be run in this environment.
+- 2026-12-08 contract update: `git diff --check` passed. The command
+  `pnpm --filter @forge/cron typecheck` could not run because installed pnpm
+  11.25.0 does not satisfy the repo's `^9.6.0` engine; `corepack` is
+  unavailable in this shell.
+- 2026-12-09: Cron TypeScript typecheck passed after building local consts
+  declarations. No tests were run during this adapter expansion.
+- 2026-12-11: Cron Vitest suite passed: 92 tests. Scoped ESLint and the Cron
+  TypeScript typecheck passed. The initial focused test run
+  exposed and fixed `__NEXT_DATA__` script-node detection and Workday relative
+  application URL resolution. Direct ATS mapping tests cover all 10 providers.
+- 2026-12-11: Initial research copy of the upstream CSV was removed while
+  permission was unclear. The user subsequently supplied the file and
+  authorized this coordinated in-club port; the approved catalog is now bundled
+  and wired into the default registry.
+- 2026-12-11: Added the user-provided CSV, RFC-style parser, default registry
+  wiring, provenance note, and tests for 831 input rows resolving to 621 direct
+  ATS boards.
 
 ## Links
 

@@ -1,5 +1,10 @@
 import { JOB_BOARD } from "@forge/consts";
 
+import type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
+import { parseMarkdownTables } from "./parsers/html";
+
+export type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
+
 type GitHubFeedFormat = "markdown" | "json";
 
 export interface GitHubJobFeed {
@@ -10,29 +15,6 @@ export interface GitHubJobFeed {
   path: string;
   track: JOB_BOARD.JobTrack;
   format: GitHubFeedFormat;
-}
-
-export interface RawCareerJobListing {
-  externalId: string;
-  track: JOB_BOARD.JobTrack;
-  companyLabel: string;
-  title: string;
-  applyUrl: string;
-  postedAt?: Date;
-  locationTexts: string[];
-  sourceUrl: string;
-  sourceData: Record<string, unknown>;
-}
-
-export interface CareerJobSourceSnapshot {
-  source: {
-    provider: "github";
-    boardKey: string;
-    label: string;
-  };
-  fetchedAt: Date;
-  complete: true;
-  listings: RawCareerJobListing[];
 }
 
 export const GITHUB_JOB_FEEDS = [
@@ -155,6 +137,8 @@ const JSON_FIELD_ALIASES = {
   title: ["title", "role", "position", "job_title", "name"],
   applyUrl: [
     "apply_url",
+    "listing_url",
+    "listingUrl",
     "application_url",
     "application_link",
     "job_url",
@@ -195,6 +179,7 @@ export async function fetchAndParseGitHubJobFeed(
     },
     fetchedAt: new Date(),
     complete: true,
+    inventory: "full",
     listings,
   };
 }
@@ -219,22 +204,9 @@ function parseMarkdownFeed(
   markdown: string,
   sourceUrl: string,
 ): RawCareerJobListing[] {
-  const lines = markdown.split(/\r?\n/);
   const listings: RawCareerJobListing[] = [];
-
-  for (let index = 0; index < lines.length - 1; index++) {
-    const headerCells = splitTableRow(lines[index] ?? "");
-    const separatorCells = splitTableRow(lines[index + 1] ?? "");
-
-    if (
-      headerCells.length < 2 ||
-      separatorCells.length !== headerCells.length ||
-      !separatorCells.every(isTableSeparator)
-    ) {
-      continue;
-    }
-
-    const headers = headerCells.map(normalizeFieldName);
+  for (const table of parseMarkdownTables(markdown)) {
+    const headers = table.headers.map(normalizeFieldName);
     if (
       findHeader(headers, COLUMN_ALIASES.company) === undefined ||
       findHeader(headers, COLUMN_ALIASES.title) === undefined
@@ -242,21 +214,36 @@ function parseMarkdownFeed(
       continue;
     }
 
-    let rowIndex = index + 2;
-    for (; rowIndex < lines.length; rowIndex++) {
-      const line = lines[rowIndex] ?? "";
-      if (!line.includes("|")) break;
-
-      const cells = splitTableRow(line);
-      if (cells.every((cell) => cell.trim().length === 0)) continue;
+    let previousCompany = "";
+    for (const cells of table.rows) {
       if (cells.length !== headers.length) {
         throw new Error(
           `GitHub feed ${feed.boardKey} contains a malformed table row.`,
         );
       }
+      const companyIndex = findHeader(headers, COLUMN_ALIASES.company);
+      if (companyIndex === undefined) {
+        throw new Error(
+          `GitHub feed ${feed.boardKey} is missing a required company column.`,
+        );
+      }
+      const rawCompany = cells[companyIndex] ?? "";
+      if (!cleanMarkdownText(rawCompany) || rawCompany.includes("↳")) {
+        if (!previousCompany) {
+          throw new Error(
+            `GitHub feed ${feed.boardKey} has a company continuation without a preceding company.`,
+          );
+        }
+        cells[companyIndex] = previousCompany;
+      } else {
+        previousCompany = cleanMarkdownText(rawCompany)
+          .replace(/[🔥⭐✓🆁]/gu, "")
+          .trim();
+        cells[companyIndex] = previousCompany;
+      }
 
       const rawFields = Object.fromEntries(
-        headerCells.map((header, cellIndex) => [
+        table.headers.map((header, cellIndex) => [
           header,
           cells[cellIndex] ?? "",
         ]),
@@ -265,11 +252,9 @@ function parseMarkdownFeed(
         listingFromMarkdownRow(feed, headers, cells, rawFields, sourceUrl),
       );
     }
-
-    index = rowIndex - 1;
   }
 
-  if (listings.length === 0 && !hasSupportedMarkdownTable(lines)) {
+  if (listings.length === 0) {
     throw new Error(`GitHub feed ${feed.boardKey} has no supported job table.`);
   }
 
@@ -287,6 +272,13 @@ function listingFromMarkdownRow(
   const rawTitle = findCell(headers, cells, COLUMN_ALIASES.title);
   const rawApplyUrl = findCell(headers, cells, COLUMN_ALIASES.applyUrl);
   const rawLocation = findCell(headers, cells, COLUMN_ALIASES.location);
+  const locationIndex = headers.findIndex((header) =>
+    (COLUMN_ALIASES.location as readonly string[]).includes(header),
+  );
+  const linksAfterLocation = cells
+    .slice(locationIndex + 1)
+    .map(linkUrl)
+    .filter((url): url is string => Boolean(url));
   const rawPostedDate = findCell(headers, cells, COLUMN_ALIASES.postedDate);
   const rawExternalId = findCell(headers, cells, COLUMN_ALIASES.externalId);
 
@@ -294,7 +286,10 @@ function listingFromMarkdownRow(
   const title = cleanMarkdownText(rawTitle);
   const postedAt = parsePostedAt(cleanMarkdownText(rawPostedDate));
   const applyUrl = safeHttpUrl(
-    linkUrl(rawApplyUrl) ?? linkUrl(rawTitle) ?? cleanMarkdownText(rawApplyUrl),
+    linkUrl(rawApplyUrl) ??
+      linksAfterLocation[0] ??
+      linkUrl(rawTitle) ??
+      cleanMarkdownText(rawApplyUrl),
   );
   if (!companyLabel) {
     throw new Error(`GitHub feed ${feed.boardKey} row is missing company.`);
@@ -328,6 +323,9 @@ function parseJsonFeed(
 ): RawCareerJobListing[] {
   const payload: unknown = JSON.parse(text);
   const records = findJsonRecords(payload);
+  if (records.length === 0) {
+    throw new Error(`GitHub feed ${feed.boardKey} has no job records.`);
+  }
 
   return records.map((record) => {
     const companyLabel = firstString(record, JSON_FIELD_ALIASES.company);
@@ -419,34 +417,6 @@ function findJsonRecordsWithin(
   return undefined;
 }
 
-function splitTableRow(line: string): string[] {
-  const trimmed = line.trim();
-  const content = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
-  const withoutTrailingPipe = content.endsWith("|")
-    ? content.slice(0, -1)
-    : content;
-  const cells: string[] = [];
-  let cell = "";
-  let escaped = false;
-
-  for (const character of withoutTrailingPipe) {
-    if (character === "|" && !escaped) {
-      cells.push(cell.trim());
-      cell = "";
-    } else {
-      cell += character;
-    }
-    escaped = character === "\\" && !escaped;
-    if (character !== "\\") escaped = false;
-  }
-  cells.push(cell.trim());
-  return cells;
-}
-
-function isTableSeparator(value: string): boolean {
-  return /^:?-{3,}:?$/.test(value.trim());
-}
-
 function normalizeFieldName(value: string): string {
   return value
     .toLowerCase()
@@ -495,22 +465,6 @@ function safeHttpUrl(value: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function hasSupportedMarkdownTable(lines: string[]): boolean {
-  for (let index = 0; index < lines.length - 1; index++) {
-    const headers = splitTableRow(lines[index] ?? "").map(normalizeFieldName);
-    const separators = splitTableRow(lines[index + 1] ?? "");
-    if (
-      separators.length === headers.length &&
-      separators.every(isTableSeparator) &&
-      findHeader(headers, COLUMN_ALIASES.company) !== undefined &&
-      findHeader(headers, COLUMN_ALIASES.title) !== undefined
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function firstValue(
