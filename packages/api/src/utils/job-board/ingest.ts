@@ -428,15 +428,25 @@ export async function ingestJobSnapshot(
     result.deactivated = await closeMissing(source.id, snapshot.fetchedAt);
   }
 
-  // Only the run that actually sets the baseline reports it.
+  // Only the run that actually sets the baseline reports it. A full inventory
+  // that accepted nothing is far likelier a broken adapter than an empty
+  // board, so it doesn't count: otherwise the corrected run would queue every
+  // posting on the board for Discord.
   const now = new Date();
-  const [baselinedSource] = await db
-    .update(JobSource)
-    .set({ baselineCompletedAt: now, lastSuccessAt: now })
-    .where(
-      and(eq(JobSource.id, source.id), isNull(JobSource.baselineCompletedAt)),
-    )
-    .returning({ id: JobSource.id });
+  const accepted = result.created + result.updated > 0;
+  const [baselinedSource] =
+    snapshot.inventory === "full" && !accepted
+      ? []
+      : await db
+          .update(JobSource)
+          .set({ baselineCompletedAt: now, lastSuccessAt: now })
+          .where(
+            and(
+              eq(JobSource.id, source.id),
+              isNull(JobSource.baselineCompletedAt),
+            ),
+          )
+          .returning({ id: JobSource.id });
   if (!baselinedSource) {
     await db
       .update(JobSource)

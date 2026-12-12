@@ -139,6 +139,24 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     });
   });
 
+  it("does not baseline a full source on a first run that accepted nothing", async () => {
+    const destinations = { internship: INTERN_CHANNEL };
+    const empty = await run(board([]), destinations);
+    const rejected = await run(
+      board([listing({ title: "Senior Software Engineer" })]),
+      destinations,
+    );
+    expect([empty.baselined, rejected.baselined]).toEqual([false, false]);
+    const [source] = await client.select().from(schema.JobSource);
+    expect(source?.baselineCompletedAt).toBeNull();
+    expect(source?.lastSuccessAt).not.toBeNull();
+
+    // The corrected run becomes the silent baseline instead of flooding Discord.
+    const corrected = await run(board([listing()]), destinations);
+    expect(corrected.baselined).toBe(true);
+    expect((await jobs())[0]).toMatchObject({ deliveryState: "suppressed" });
+  });
+
   it("TC-012/TC-013 queues new jobs after the baseline only when the track has a channel", async () => {
     await run(snapshot([]));
     await run(
@@ -211,7 +229,8 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
 
   it("TC-014/TC-016 closes jobs missing from a full inventory and reopens them silently", async () => {
     const destinations = { internship: INTERN_CHANNEL };
-    await run(board([]));
+    // An empty full run doesn't baseline; an empty rolling run still does.
+    await run(snapshot([], { source: greenhouse }));
     await run(board([listing()]), destinations);
     expect((await jobs())[0]).toMatchObject({ deliveryState: "pending" });
     // #654 posts it: the receipt must survive closing and reopening.

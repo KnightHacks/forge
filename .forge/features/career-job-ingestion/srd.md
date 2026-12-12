@@ -45,7 +45,10 @@ for cron. Nothing in Blade imports it.
    - Refresh the job's fields and add any new location rows.
 6. If `inventory = "full"`, observations missing from this run close. A job with
    no open observations goes inactive.
-7. A successful run sets `baselineCompletedAt` (if unset) and `lastSuccessAt`.
+7. A successful run sets `lastSuccessAt`, and `baselineCompletedAt` if unset.
+   A full inventory that accepted no listing (empty, or every listing
+   rejected) doesn't set the baseline: it is far likelier a broken adapter
+   than an empty board. A rolling feed baselines on any successful run.
    Attempts and errors (`lastAttemptAt`, `lastError`) belong to #653.
 
 ### Identity
@@ -194,11 +197,12 @@ full run reopens them (see "A job that reappears") without reposting, since
 delivery state is left as it was. No manual data repair is needed unless a
 source stays broken, in which case disable it until its adapter is fixed.
 
-A bad first run is the exception. An empty or all-rejected first full snapshot
-still sets `baselineCompletedAt`, so the corrected run would treat every real
-listing as new and queue it as `pending`. To repair: disable the source's
-polling, set its `JobSource.baselineCompletedAt` back to null, then re-enable
-it. The next successful run becomes the silent baseline again.
+A bad first run needs no repair either. An empty or all-rejected first full
+snapshot doesn't set `baselineCompletedAt` (step 7), so the corrected run is
+still the silent baseline. Tradeoff: a full board that really is empty stays
+unbaselined until its first non-empty run, and the postings in that run are
+not announced. If a source is ever baselined by mistake, disable its polling,
+set `JobSource.baselineCompletedAt` back to null, then re-enable it.
 
 ## Discord integration
 
