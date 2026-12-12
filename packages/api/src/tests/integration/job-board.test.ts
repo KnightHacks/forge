@@ -327,6 +327,12 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
       });
       expect(JSON.stringify(people)).not.toMatch(/Onsite next|privateNotes/);
     }
+    for (const companyQuery of ["CME", "%", "_"]) {
+      const result = await blake.listPeopleInProcess({ companyQuery });
+      expect(result.total).toBe(companyQuery === "CME" ? 1 : 0);
+      expect(result.people).toHaveLength(result.total);
+    }
+    expect((await blake.listPeopleInProcess({ company: "cme" })).total).toBe(0);
 
     const mine = await blake.listMyApplications();
     expect(mine).toMatchObject([

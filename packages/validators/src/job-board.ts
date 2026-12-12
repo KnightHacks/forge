@@ -243,6 +243,11 @@ export const applicationIdInputSchema = z
 export const peopleInProcessInputSchema = z
   .object({
     company: companyKeySchema.optional(),
+    companyQuery: z
+      .string()
+      .trim()
+      .max(JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH)
+      .optional(),
     limit: limitSchema,
     page: pageSchema,
     role: z

@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  BriefcaseBusiness,
   Building2,
   CalendarClock,
   CalendarDays,
@@ -69,6 +70,12 @@ export const memberNavigationItems = [
     icon: LayoutDashboard,
     id: "dashboard",
     label: "Dashboard",
+  },
+  {
+    href: "/member/career",
+    icon: BriefcaseBusiness,
+    id: "career",
+    label: "Career",
   },
 ] as const;
 
@@ -323,10 +330,14 @@ export function isAdminNavigationActive(id: string, pathname: string) {
   if (id === "roles") return pathname.startsWith("/admin/roles");
   if (id === "logs") return pathname.startsWith("/admin/logs");
   if (id === "settings") return pathname.startsWith("/member/settings");
+  const career =
+    pathname === "/member/career" || pathname.startsWith("/member/career/");
+  if (id === "career") return career;
   if (id === "dashboard") {
     return (
       !pathname.startsWith("/admin/") &&
-      !pathname.startsWith("/member/settings")
+      !pathname.startsWith("/member/settings") &&
+      !career
     );
   }
   return false;

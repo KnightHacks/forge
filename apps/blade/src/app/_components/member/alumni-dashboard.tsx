@@ -322,6 +322,14 @@ export function AlumniDashboard({
                   ? `${dashboard.career.historyCount} saved experience${dashboard.career.historyCount === 1 ? "" : "s"}`
                   : "Tell the community where your career has taken you."}
             </p>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="mt-3 min-h-11 w-full"
+            >
+              <Link href="/member/career">Open Career</Link>
+            </Button>
             <Button asChild size="sm" className="mt-3 min-h-10 w-full gap-2">
               <Link href="/member/settings#career">
                 Update career history

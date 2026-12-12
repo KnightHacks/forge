@@ -2,12 +2,13 @@ import { TRPCError } from "@trpc/server";
 
 import type { AlertPreferenceInput } from "@forge/validators";
 import { JOB_BOARD } from "@forge/consts";
-import { and, eq } from "@forge/db";
+import { and, eq, inArray, or } from "@forge/db";
 import { JobAlertPreference } from "@forge/db/schemas/job-board";
+import { Company } from "@forge/db/schemas/knight-hacks";
 import { normalizeCompanyName } from "@forge/validators";
 
 import type { WriteDb } from "../db";
-import { hasUsCity } from "../career/us-cities";
+import { getUsCity, hasUsCity } from "../career/us-cities";
 import { isUniqueViolation } from "../db";
 
 const preferenceColumns = {
@@ -70,6 +71,52 @@ export function listAlertPreferences(db: WriteDb, memberId: string) {
     .from(JobAlertPreference)
     .where(eq(JobAlertPreference.memberId, memberId))
     .orderBy(JobAlertPreference.createdAt, JobAlertPreference.id);
+}
+
+/** Attach readable names to saved targets without exposing directory-only entries. */
+export async function listAlertPreferenceViews(
+  db: WriteDb,
+  memberId: string,
+  userId: string,
+) {
+  const preferences = await listAlertPreferences(db, memberId);
+  const companyKeys = [
+    ...new Set(
+      preferences
+        .filter((row) => row.kind === "company" && row.customValue === null)
+        .map((row) => row.targetKey),
+    ),
+  ];
+  const companies = companyKeys.length
+    ? await db
+        .select({
+          key: Company.normalizedDisplayName,
+          label: Company.displayName,
+        })
+        .from(Company)
+        .where(
+          and(
+            inArray(Company.normalizedDisplayName, companyKeys),
+            or(
+              eq(Company.reviewState, "approved"),
+              eq(Company.createdByUserId, userId),
+            ),
+          ),
+        )
+    : [];
+  const companyLabels = new Map(
+    companies.map(({ key, label }) => [key, label]),
+  );
+
+  return preferences.map((row) => {
+    const label =
+      row.kind === "company"
+        ? companyLabels.get(row.targetKey)
+        : row.targetKey === "remote_us"
+          ? "Remote (U.S.)"
+          : getUsCity(row.targetKey)?.label;
+    return { ...row, label: row.customValue ?? label ?? row.targetKey };
+  });
 }
 
 export async function addAlertPreference(
