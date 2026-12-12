@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Plus } from "lucide-react";
 
@@ -9,6 +9,8 @@ import { JOB_BOARD } from "@forge/consts";
 import { Badge } from "@forge/ui/badge";
 import { Button } from "@forge/ui/button";
 
+import type { ApplicationDialogActions } from "./career-application-dialog";
+import type { DialogResult } from "./use-application-mutations";
 import {
   ApplicationDialog,
   SaveListingDialog,
@@ -26,6 +28,7 @@ export function CareerApplications({
   const params = useSearchParams();
   const selected = params.get("selected");
   const application = applications.find((row) => row.id === selected);
+  const unavailable = selected && selected !== "new" && !application;
   const addButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const refreshAfterClose = useRef(false);
@@ -35,6 +38,11 @@ export function CareerApplications({
     const url = new URL(window.location.href);
     const entry: unknown = window.history.state;
     if (id) {
+      // Closing the next dialog returns here. A stale ID would block the refresh.
+      if (unavailable) {
+        url.searchParams.delete("selected");
+        window.history.replaceState(null, "", url);
+      }
       url.searchParams.set("selected", id);
       window.history.pushState({ careerDialog: id }, "", url);
     } else if (
@@ -52,9 +60,19 @@ export function CareerApplications({
     }
   }
 
-  function onSaved() {
+  function onResult(result: DialogResult) {
+    // Back can close the originating dialog before the mutation finishes.
+    // A late response must never navigate away from a newer draft.
+    if (
+      result === "closed" ||
+      new URL(window.location.href).searchParams.get("selected") !== selected
+    ) {
+      startTransition(() => router.refresh());
+      return;
+    }
     refreshAfterClose.current = true;
-    select(null);
+    // Leave an unavailable application's notes open for copying until dismissed.
+    if (result === "saved") select(null);
   }
 
   useEffect(() => {
@@ -72,6 +90,7 @@ export function CareerApplications({
   const saveListingButton = (
     <Button
       className="min-h-11"
+      disabled={refreshing}
       ref={addButton}
       onClick={(event) => {
         opener.current = event.currentTarget;
@@ -154,6 +173,7 @@ export function CareerApplications({
                   size="sm"
                   className="col-start-2 row-start-1 min-h-11 min-w-14 justify-self-end sm:col-start-3 sm:row-start-auto"
                   aria-label={`Edit ${row.job.title} at ${row.job.companyLabel}`}
+                  disabled={refreshing}
                   onClick={(event) => {
                     opener.current = event.currentTarget;
                     select(row.id);
@@ -171,27 +191,44 @@ export function CareerApplications({
         <SaveListingDialog
           trackedJobIds={applications.map((row) => row.job.id)}
           onClose={() => select(null)}
-          onSaved={onSaved}
+          onResult={onResult}
           restoreFocus={restoreFocus}
         />
       )}
-      {application && (
-        <ApplicationDialog
-          key={application.id}
+      {selected && selected !== "new" && (
+        <SelectedApplication
+          key={selected}
           application={application}
           onClose={() => select(null)}
-          onSaved={onSaved}
+          onResult={onResult}
           restoreFocus={restoreFocus}
         />
       )}
-      {selected && selected !== "new" && !application && (
-        <p
-          role="status"
-          className="border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-6"
-        >
-          This application is no longer available.
-        </p>
-      )}
     </section>
+  );
+}
+
+function SelectedApplication({
+  application,
+  ...actions
+}: ApplicationDialogActions & {
+  application: CareerApplication | undefined;
+}) {
+  // A late removal can arrive after Back and a second open of the same row.
+  // Keep that editor mounted for copying notes, but never reopen a dead link.
+  const [opened] = useState(application);
+  const row = application ?? opened;
+  if (!row) {
+    return (
+      <p
+        role="status"
+        className="border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-6"
+      >
+        This application is no longer available.
+      </p>
+    );
+  }
+  return (
+    <ApplicationDialog {...actions} application={row} removed={!application} />
   );
 }

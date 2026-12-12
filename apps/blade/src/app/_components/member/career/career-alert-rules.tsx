@@ -22,6 +22,10 @@ import { CareerAlertTargetPicker } from "./career-alert-target-picker";
 
 type AlertRule = RouterOutputs["jobBoard"]["listAlertPreferences"][number];
 
+function ruleDescription(rule: AlertRule) {
+  return rule.customValue === null ? rule.label : `${rule.label} · Custom text`;
+}
+
 type RuleView =
   | { mode: "list" | "add" }
   | { mode: "edit" | "remove"; rule: AlertRule };
@@ -84,7 +88,7 @@ export function CareerAlertRules() {
         <p className="break-words text-sm text-muted-foreground">
           You’ll stop getting{" "}
           {JOB_BOARD.JOB_TRACK_LABELS[rule.track].toLowerCase()} pings for{" "}
-          {rule.label}.
+          {ruleDescription(rule)}.
         </p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button
@@ -161,6 +165,7 @@ export function CareerAlertRules() {
                 <p className="text-sm text-muted-foreground">
                   {rule.kind === "company" ? "Company" : "Location"} ·{" "}
                   {JOB_BOARD.JOB_TRACK_LABELS[rule.track]}
+                  {rule.customValue !== null && " · Custom text"}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1">
@@ -169,7 +174,7 @@ export function CareerAlertRules() {
                   variant="outline"
                   size="sm"
                   className="min-h-11 text-sm"
-                  aria-label={`Edit ${rule.label} ${JOB_BOARD.JOB_TRACK_LABELS[rule.track]} alert`}
+                  aria-label={`Edit ${ruleDescription(rule)} ${JOB_BOARD.JOB_TRACK_LABELS[rule.track]} alert`}
                   onClick={() => setView({ mode: "edit", rule })}
                 >
                   Edit
@@ -179,7 +184,7 @@ export function CareerAlertRules() {
                   variant="ghost"
                   size="sm"
                   className="min-h-11 text-sm"
-                  aria-label={`Remove ${rule.label} ${JOB_BOARD.JOB_TRACK_LABELS[rule.track]} alert`}
+                  aria-label={`Remove ${ruleDescription(rule)} ${JOB_BOARD.JOB_TRACK_LABELS[rule.track]} alert`}
                   onClick={() => setView({ mode: "remove", rule })}
                 >
                   Remove

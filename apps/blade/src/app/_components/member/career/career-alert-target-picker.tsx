@@ -16,6 +16,12 @@ import {
 import { api } from "~/trpc/react";
 
 const DIRECTORY_QUERY_MAX_LENGTH = 80;
+const REMOTE_US_LABEL = "Remote (U.S.)";
+
+function remoteSearchKey(value: string) {
+  // Keep the letters in U.S. together when normalizing punctuation.
+  return normalizeCompanyName(value.replaceAll(".", ""));
+}
 
 export interface AlertTargetChoice {
   label: string;
@@ -61,12 +67,11 @@ export function CareerAlertTargetPicker({
   const lookup = company ? companies : cities;
   const choices: AlertTargetChoice[] = [];
 
-  if (
-    !selected &&
-    !company &&
-    (!term || "remote us".includes(term.toLowerCase()))
-  ) {
-    choices.push({ label: "Remote (U.S.)", target: { kind: "remote_us" } });
+  if (!selected && !company) {
+    const key = remoteSearchKey(term);
+    if (!term || (key && remoteSearchKey(REMOTE_US_LABEL).includes(key))) {
+      choices.push({ label: REMOTE_US_LABEL, target: { kind: "remote_us" } });
+    }
   }
   if (ready && company && companies.data) {
     choices.push(
@@ -82,7 +87,7 @@ export function CareerAlertTargetPicker({
   if (ready && !company && cities.data) {
     choices.push(
       ...cities.data.map((city) => ({
-        label: city.label,
+        label: city.distinctLabel ?? city.label,
         target: { kind: "option", value: city.key } as const,
       })),
     );
@@ -100,6 +105,7 @@ export function CareerAlertTargetPicker({
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">
             {company ? "Company" : "Location"}
+            {selected.target.kind === "other" && " · Custom text"}
           </p>
           <p className="break-words font-medium">{selected.label}</p>
         </div>
@@ -144,9 +150,15 @@ export function CareerAlertTargetPicker({
             Searching…
           </p>
         )}
+      {term.length >= 2 && !custom.success && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {custom.error.issues[0]?.message}
+        </p>
+      )}
       {ready && lookup.isError && (
         <p role="status" className="text-sm text-muted-foreground">
-          Search is unavailable. You can still choose Other.
+          Search is unavailable.
+          {custom.success && " You can still choose Other."}
         </p>
       )}
       {choices.length > 0 && (
@@ -155,7 +167,13 @@ export function CareerAlertTargetPicker({
           className="max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border bg-background/60"
         >
           {choices.map((choice) => (
-            <li key={choice.label}>
+            <li
+              key={
+                choice.target.kind === "option"
+                  ? `option:${choice.target.value}`
+                  : choice.target.kind
+              }
+            >
               <button
                 type="button"
                 disabled={disabled}

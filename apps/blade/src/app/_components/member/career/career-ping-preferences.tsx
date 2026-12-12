@@ -21,10 +21,35 @@ import { toast } from "@forge/ui/toast";
 import { api } from "~/trpc/react";
 import { CareerAlertRules } from "./career-alert-rules";
 
+type SyncWarnings = Partial<Record<JOB_BOARD.JobTrack, boolean>>;
+
 export function CareerPingPreferences() {
   const title = useRef<HTMLHeadingElement>(null);
+  const open = useRef(false);
+  // The dialog contents unmount on Escape, even if Discord is still syncing.
+  const [unsynced, setUnsynced] = useState<SyncWarnings>({});
+  const utils = api.useUtils();
+  const save = api.jobBoard.setDigestSubscription.useMutation({
+    async onSuccess(result, { track }) {
+      await utils.jobBoard.listDigestSubscriptions.invalidate();
+      setUnsynced((current) => ({ ...current, [track]: !result.roleSynced }));
+      if (result.roleSynced) toast.success("Digest preference saved.");
+      else if (!open.current) {
+        toast.warning(
+          `${JOB_BOARD.JOB_TRACK_LABELS[track]} digest saved. Discord role sync is unavailable.`,
+        );
+      }
+    },
+    onError(error) {
+      toast.error(error.message);
+    },
+  });
   return (
-    <Dialog>
+    <Dialog
+      onOpenChange={(value) => {
+        open.current = value;
+      }}
+    >
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="min-h-11">
           <Bell className="size-4" aria-hidden="true" />
@@ -47,29 +72,27 @@ export function CareerPingPreferences() {
           </DialogDescription>
         </DialogHeader>
         <CareerAlertRules />
-        <CareerDigestPreferences />
+        <CareerDigestPreferences
+          unsynced={unsynced}
+          pending={save.isPending}
+          onToggle={(track, enabled) => save.mutate({ track, enabled })}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CareerDigestPreferences() {
+function CareerDigestPreferences({
+  unsynced,
+  pending,
+  onToggle,
+}: {
+  unsynced: SyncWarnings;
+  pending: boolean;
+  onToggle: (track: JOB_BOARD.JobTrack, enabled: boolean) => void;
+}) {
   const id = useId();
-  const [unsynced, setUnsynced] = useState<
-    Partial<Record<JOB_BOARD.JobTrack, boolean>>
-  >({});
-  const utils = api.useUtils();
   const subscriptions = api.jobBoard.listDigestSubscriptions.useQuery();
-  const save = api.jobBoard.setDigestSubscription.useMutation({
-    async onSuccess(result, { track }) {
-      await utils.jobBoard.listDigestSubscriptions.invalidate();
-      setUnsynced((current) => ({ ...current, [track]: !result.roleSynced }));
-      if (result.roleSynced) toast.success("Digest preference saved.");
-    },
-    onError(error) {
-      toast.error(error.message);
-    },
-  });
 
   return (
     <section
@@ -130,11 +153,11 @@ function CareerDigestPreferences() {
               <Switch
                 id={`${id}-${track}`}
                 checked={subscriptions.data[track]}
-                disabled={save.isPending}
+                disabled={pending}
                 aria-describedby={
                   unsynced[track] ? `${id}-${track}-status` : undefined
                 }
-                onCheckedChange={(enabled) => save.mutate({ track, enabled })}
+                onCheckedChange={(enabled) => onToggle(track, enabled)}
               />
             </div>
           ))}

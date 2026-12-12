@@ -1,85 +1,60 @@
 import type { Page } from "playwright/test";
 import { expect, test } from "playwright/test";
 
-import { eq, inArray } from "@forge/db";
+import { inArray } from "@forge/db";
 import { db } from "@forge/db/client";
-import { User } from "@forge/db/schemas/auth";
-import { Job, JobApplication } from "@forge/db/schemas/job-board";
-import { Company, Member } from "@forge/db/schemas/knight-hacks";
+import { Job, JobApplication, JobLocation } from "@forge/db/schemas/job-board";
+
+import {
+  careerMemberId,
+  careerPath,
+  company,
+  createCareerListing,
+  createCareerMember,
+  deleteCareerMember,
+  hideDevIndicator,
+  pauseWrite,
+  signInAs,
+} from "./member-career-fixture";
 
 const ownerId = "ca656000-0000-4000-8000-000000000001";
 const viewerId = "ca656000-0000-4000-8000-000000000002";
 const jobId = "ca656000-0000-4000-8000-000000000003";
-const companyId = "ca656000-0000-4000-8000-000000000004";
+const secondJobId = "ca656000-0000-4000-8000-000000000006";
 const pagedJobIds = Array.from(
   { length: 11 },
   (_, index) =>
     `ca656000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
 );
-const userIds = [ownerId, viewerId];
 const title = "Platform Engineering Intern";
-const company = "Acorn Career Fixtures";
 const note = "Review the private interview prep notes";
-const careerPath = "/member/career";
-const hideDevIndicator = "nextjs-portal { display: none !important; }";
 
 async function cleanFixtures() {
-  const jobIds = [jobId, ...pagedJobIds];
+  const jobIds = [jobId, secondJobId, ...pagedJobIds];
   await db.delete(JobApplication).where(inArray(JobApplication.jobId, jobIds));
   await db.delete(Job).where(inArray(Job.id, jobIds));
-  await db.delete(Company).where(eq(Company.id, companyId));
-  await db.delete(Member).where(inArray(Member.userId, userIds));
-  await db.delete(User).where(inArray(User.id, userIds));
+  await deleteCareerMember(ownerId);
+  await deleteCareerMember(viewerId);
 }
 
-async function signInAs(page: Page, id: string, callbackURL: string) {
-  const params = new URLSearchParams({ userId: id, callbackURL });
-  await page.goto(`/api/e2e/signin?${params}`);
+async function saveFixtureListing(page: Page) {
+  await page.getByRole("button", { name: "Save a listing" }).click();
+  const picker = page.getByRole("dialog", { name: "Save a listing" });
+  await expect(
+    picker.getByRole("list", { name: "Recent listings" }),
+  ).toBeVisible();
+  await picker.getByLabel("Company or role").fill(company);
+  await picker
+    .getByRole("button", { name: `Save ${title} at ${company}` })
+    .click();
+  await expect(picker).toHaveCount(0);
 }
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   await cleanFixtures();
-  await db.insert(User).values([
-    { id: ownerId, name: "Avery Career", discordUserId: "career-test-avery" },
-    {
-      id: viewerId,
-      name: "Morgan Career",
-      discordUserId: "career-test-morgan",
-    },
-  ]);
-  await db.insert(Member).values(
-    [
-      { userId: ownerId, firstName: "Avery" },
-      { userId: viewerId, firstName: "Morgan" },
-    ].map(({ userId, firstName }) => ({
-      age: 21,
-      discordUser: `${firstName.toLowerCase()}_career_fixture`,
-      dob: "2003-01-01",
-      email: `${firstName.toLowerCase()}-career-fixture@example.test`,
-      firstName,
-      gradDate: "2027-05-01",
-      lastName: "Career",
-      levelOfStudy: "Undergraduate University (3+ year)" as const,
-      school: "University of Central Florida" as const,
-      shirtSize: "M" as const,
-      userId,
-    })),
-  );
-  await db.insert(Company).values({
-    id: companyId,
-    displayName: company,
-    normalizedDisplayName: "acorn career fixtures",
-    reviewState: "approved",
-  });
-  await db.insert(Job).values({
-    id: jobId,
-    title,
-    track: "internship",
-    companyLabel: company,
-    companyKey: "acorn career fixtures",
-    applyUrl: "https://example.test/career-fixture",
-    identityKey: "fixture:blade-career:656",
-  });
+  await createCareerMember(ownerId, "Avery");
+  await createCareerMember(viewerId, "Morgan");
+  await createCareerListing(jobId, title, "internship");
 });
 
 test.afterAll(cleanFixtures);
@@ -96,17 +71,7 @@ test("tracks an application and respects visibility for another member", async (
     page.getByRole("heading", { name: "Career", exact: true }),
   ).toBeVisible();
 
-  const saveListing = page.getByRole("button", { name: "Save a listing" });
-  await saveListing.click();
-  const picker = page.getByRole("dialog", { name: "Save a listing" });
-  await expect(
-    picker.getByRole("list", { name: "Recent listings" }),
-  ).toBeVisible();
-  await picker.getByLabel("Company or role").fill(company);
-  await picker
-    .getByRole("button", { name: `Save ${title} at ${company}` })
-    .click();
-  await expect(picker).toHaveCount(0);
+  await saveFixtureListing(page);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   const viewer = await browser.newPage({
@@ -248,11 +213,7 @@ test("can save the eleventh listing and close the picker without trapping Back",
   page,
 }, testInfo) => {
   const companyLabel = "Career Pagination Fixture";
-  const [member] = await db
-    .select({ id: Member.id })
-    .from(Member)
-    .where(eq(Member.userId, ownerId));
-  if (!member) throw new Error("Missing application owner fixture");
+  const memberId = await careerMemberId(ownerId);
   await db.insert(Job).values(
     pagedJobIds.map((id, index) => ({
       id,
@@ -267,9 +228,7 @@ test("can save the eleventh listing and close the picker without trapping Back",
   );
   await db
     .insert(JobApplication)
-    .values(
-      pagedJobIds.slice(0, 10).map((jobId) => ({ jobId, memberId: member.id })),
-    );
+    .values(pagedJobIds.slice(0, 10).map((jobId) => ({ jobId, memberId })));
 
   await signInAs(page, ownerId, "/member/dashboard");
   const openCareer = page.getByRole("link", { name: "Open Career" });
@@ -327,143 +286,235 @@ test("can save the eleventh listing and close the picker without trapping Back",
   await expect(openPicker).toBeVisible();
 });
 
-test("manages ping targets and digests across reloads", async ({
+test("refreshes the tracker after saving from a deleted application link", async ({
+  page,
+}) => {
+  const deletedId = "ca656000-0000-4000-8000-000000000005";
+  await signInAs(page, viewerId, "/member/dashboard");
+  await page.goto(`${careerPath}?tab=applications&selected=${deletedId}`);
+  const missing = page.getByText("This application is no longer available.");
+  await expect(missing).toBeVisible();
+
+  await saveFixtureListing(page);
+  await expect(
+    page.getByRole("button", { name: `Edit ${title} at ${company}` }),
+  ).toBeVisible();
+  await expect(missing).toHaveCount(0);
+  await expect(page).toHaveURL(`${careerPath}?tab=applications`);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/member\/dashboard$/);
+});
+
+test("locks the submitted privacy choice and notes during an update", async ({
+  page,
+  browser,
+}) => {
+  await db
+    .insert(JobApplication)
+    .values({ jobId, memberId: await careerMemberId(ownerId) });
+  await signInAs(page, ownerId, careerPath);
+  await page
+    .getByRole("button", { name: `Edit ${title} at ${company}` })
+    .click();
+  const editor = page.getByRole("dialog", { name: title });
+  await editor.getByLabel("Stage").selectOption("interviewing");
+  const privacy = editor.getByLabel("Keep this application private");
+  await privacy.check();
+  await editor.getByLabel("Private notes").fill(note);
+  const write = await pauseWrite(page, "updateApplication");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await write.started;
+  try {
+    for (const field of [
+      "Stage",
+      "Round",
+      "Interview label",
+      "Private notes",
+      "Keep this application private",
+    ]) {
+      await expect(editor.getByLabel(field)).toBeDisabled();
+    }
+    await expect(privacy).toBeChecked();
+  } finally {
+    write.release();
+  }
+  await expect(page.getByText("Private", { exact: true })).toBeVisible();
+  const viewer = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    await signInAs(viewer, viewerId, `${careerPath}?tab=people`);
+    await expect(
+      viewer.getByRole("region", { name: "People in Process" }),
+    ).toBeVisible();
+    await expect(viewer.getByText(title)).toHaveCount(0);
+  } finally {
+    await viewer.close();
+  }
+  await page
+    .getByRole("button", { name: `Edit ${title} at ${company}` })
+    .click();
+  await expect(editor.getByLabel("Private notes")).toHaveValue(note);
+});
+
+test("refreshes after Back during a pending listing save", async ({ page }) => {
+  await signInAs(page, ownerId, careerPath);
+  await page.getByRole("button", { name: "Save a listing" }).click();
+  const picker = page.getByRole("dialog", { name: "Save a listing" });
+  await picker.getByLabel("Company or role").fill(company);
+  const button = picker.getByRole("button", {
+    name: `Save ${title} at ${company}`,
+  });
+  await expect(button).toBeVisible();
+  const write = await pauseWrite(page, "saveApplication");
+  await button.click();
+  await write.started;
+  await page.goBack();
+  await expect(picker).toHaveCount(0);
+  write.release();
+  await expect(
+    page.getByRole("button", { name: `Edit ${title} at ${company}` }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(careerPath);
+});
+
+for (const secondTitle of ["Hardware Engineer", title]) {
+  test(`a late success preserves a newer draft for ${secondTitle}`, async ({
+    page,
+  }) => {
+    if (secondTitle !== title)
+      await createCareerListing(secondJobId, secondTitle, "new_grad");
+    const memberId = await careerMemberId(ownerId);
+    await db
+      .insert(JobApplication)
+      .values({ jobId, memberId, visibility: "private" });
+    if (secondTitle !== title)
+      await db.insert(JobApplication).values({ jobId: secondJobId, memberId });
+    await signInAs(page, ownerId, careerPath);
+    await page
+      .getByRole("button", { name: `Edit ${title} at ${company}` })
+      .click();
+    const editor = page.getByRole("dialog", { name: title });
+    await editor.getByLabel("Stage").selectOption("applied");
+    await editor.getByLabel("Keep this application private").uncheck();
+    const write = await pauseWrite(page, "updateApplication");
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await write.started;
+    await page.goBack();
+    await expect(editor).toHaveCount(0);
+    await page
+      .getByRole("button", { name: `Edit ${secondTitle} at ${company}` })
+      .click();
+    const next = page.getByRole("dialog", { name: secondTitle });
+    await next.getByLabel("Private notes").fill(note);
+    write.release();
+    // Wait until the tracker has received the first edit behind the open dialog.
+    await expect(
+      page
+        .getByRole("listitem", { includeHidden: true })
+        .filter({ hasText: title })
+        .getByText("Applied", { exact: true }),
+    ).toBeVisible();
+    await expect(next.getByLabel("Private notes")).toHaveValue(note);
+    if (secondTitle === title) {
+      await expect(next.getByLabel("Stage")).toHaveValue("applied");
+      await expect(
+        next.getByLabel("Keep this application private"),
+      ).not.toBeChecked();
+    }
+    await next.getByRole("button", { name: "Save changes" }).click();
+    await expect(next).toHaveCount(0);
+    await expect(page).toHaveURL(careerPath);
+    await page
+      .getByRole("button", { name: `Edit ${secondTitle} at ${company}` })
+      .click();
+    await expect(next.getByLabel("Private notes")).toHaveValue(note);
+    await expect(next.getByLabel("Stage")).toHaveValue(
+      secondTitle === title ? "applied" : "saved",
+    );
+  });
+}
+
+test("a late removal leaves a reopened draft available to copy", async ({
+  page,
+}) => {
+  await db
+    .insert(JobApplication)
+    .values({ jobId, memberId: await careerMemberId(ownerId) });
+  await signInAs(page, ownerId, careerPath);
+  const edit = page.getByRole("button", {
+    name: `Edit ${title} at ${company}`,
+  });
+  await edit.click();
+  const editor = page.getByRole("dialog", { name: title });
+  await editor.getByRole("button", { name: "Remove application" }).click();
+  const write = await pauseWrite(page, "removeApplication");
+  await editor.getByRole("button", { name: "Confirm removal" }).click();
+  await write.started;
+  await page.goBack();
+  await expect(editor).toHaveCount(0);
+  await edit.click();
+  await editor.getByLabel("Private notes").fill(note);
+  write.release();
+  await expect(editor.getByText(/no longer available/)).toBeVisible();
+  await expect(editor.getByLabel("Private notes")).toHaveValue(note);
+  await editor.getByRole("button", { name: "Close editor" }).click();
+  await expect(page.getByText("No saved applications")).toBeVisible();
+});
+
+test("a deletion in another tab preserves a failed draft until dismissal and allows saving again", async ({
+  page,
+  context,
+}) => {
+  await db
+    .insert(JobApplication)
+    .values({ jobId, memberId: await careerMemberId(ownerId) });
+  await signInAs(page, ownerId, careerPath);
+  await page
+    .getByRole("button", { name: `Edit ${title} at ${company}` })
+    .click();
+  const editor = page.getByRole("dialog", { name: title });
+  await editor.getByLabel("Private notes").fill(note);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByRole("button", { name: "Remove application" }).click();
+  await other.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(other.getByText("No saved applications")).toBeVisible();
+  await other.close();
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor.getByText(/no longer available/)).toBeVisible();
+  await expect(editor.getByLabel("Private notes")).toHaveValue(note);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("No saved applications")).toBeVisible();
+  await saveFixtureListing(page);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});
+
+test("distinguishes listings with the same company and title by track and location", async ({
   page,
 }, testInfo) => {
+  await createCareerListing(secondJobId, title, "new_grad");
+  await db.insert(JobLocation).values({
+    jobId: secondJobId,
+    kind: "remote_us",
+    sourceText: "Remote - US",
+  });
   await signInAs(page, ownerId, careerPath);
-  const openPreferences = page.getByRole("button", {
-    name: "Ping preferences",
-    exact: true,
-  });
-  const preferences = page.getByRole("dialog", { name: "Ping preferences" });
-  const addAlert = preferences.getByRole("button", {
-    name: "Add alert",
-    exact: true,
-  });
-  const saveAlert = preferences.getByRole("button", {
-    name: "Save alert",
-    exact: true,
-  });
-  const ruleList = preferences.getByRole("list", { name: "Saved alert rules" });
-  await openPreferences.click();
-  await addAlert.click();
-  await preferences.getByLabel("Search companies").fill(company);
-  const choices = preferences.getByRole("list", {
-    name: "Alert target choices",
-  });
-  await choices.getByRole("button", { name: company, exact: true }).waitFor();
-  await expect(choices.getByRole("button").last()).toHaveText(
-    `Other: “${company}”`,
-  );
-  await choices.getByRole("button", { name: company, exact: true }).click();
-  await saveAlert.click();
-  await expect(ruleList.getByText(company, { exact: true })).toBeVisible();
-
-  await addAlert.click();
-  await preferences.getByLabel("Alert type").selectOption("location");
-  await preferences.getByLabel("Job track").selectOption("new_grad");
-  await preferences.getByLabel("Search locations").fill("Orlando");
-  await choices
-    .getByRole("button", { name: "Orlando, FL", exact: true })
-    .click();
-  await saveAlert.click();
+  await page.getByRole("button", { name: "Save a listing" }).click();
+  const picker = page.getByRole("dialog", { name: "Save a listing" });
+  await picker.getByLabel("Company or role").fill(company);
   await expect(
-    ruleList.getByText("Orlando, FL", { exact: true }),
+    picker.getByRole("button", {
+      name: `Save ${title} at ${company} · Internship`,
+    }),
   ).toBeVisible();
-
-  await page.reload();
-  await openPreferences.click();
-  await expect(ruleList.getByText(company, { exact: true })).toBeVisible();
-  await expect(
-    ruleList.getByText("Orlando, FL", { exact: true }),
-  ).toBeVisible();
-
-  const customCompany = "Independent Game Studio";
-  const customLocation = "Greater Space Coast";
-  await ruleList
-    .getByRole("button", { name: `Edit ${company} Internship alert` })
-    .click();
-  await preferences
-    .getByRole("button", { name: "Change", exact: true })
-    .click();
-  await preferences.getByLabel("Search companies").fill(customCompany);
-  await choices
-    .getByRole("button", { name: `Other: “${customCompany}”`, exact: true })
-    .click();
-  await saveAlert.click();
-  await expect(
-    ruleList.getByText(customCompany, { exact: true }),
-  ).toBeVisible();
-
-  await ruleList
-    .getByRole("button", { name: "Edit Orlando, FL New grad alert" })
-    .click();
-  await preferences
-    .getByRole("button", { name: "Change", exact: true })
-    .click();
-  await preferences.getByLabel("Search locations").fill(customLocation);
-  await choices
-    .getByRole("button", { name: `Other: “${customLocation}”`, exact: true })
-    .click();
-  await saveAlert.click();
-  await expect(
-    ruleList.getByText(customLocation, { exact: true }),
-  ).toBeVisible();
-
-  const internshipDigest = preferences.getByRole("switch", {
-    name: "Internship digest",
+  const graduate = picker.getByRole("button", {
+    name: `Save ${title} at ${company} · New grad · Remote - US`,
   });
-  const newGradDigest = preferences.getByRole("switch", {
-    name: "New grad digest",
-  });
-  await internshipDigest.click();
-  await expect(internshipDigest).toBeChecked();
-  await expect(newGradDigest).not.toBeChecked();
-  await expect(
-    preferences.getByText(
-      "Preference saved. Discord role sync is unavailable.",
-    ),
-  ).toBeVisible();
-  await newGradDigest.click();
-  await expect(newGradDigest).toBeChecked();
-  await internshipDigest.click();
-  await expect(internshipDigest).not.toBeChecked();
-
-  await page.reload();
-  await openPreferences.click();
-  await expect(
-    ruleList.getByText(customCompany, { exact: true }),
-  ).toBeVisible();
-  await expect(
-    ruleList.getByText(customLocation, { exact: true }),
-  ).toBeVisible();
-  await expect(internshipDigest).not.toBeChecked();
-  await expect(newGradDigest).toBeChecked();
-  await page.screenshot({
-    animations: "disabled",
-    style: hideDevIndicator,
-    path: testInfo.outputPath("career-ping-preferences-desktop.png"),
-  });
+  await expect(graduate).toBeVisible();
   await page.setViewportSize({ width: 320, height: 780 });
-  await expect(preferences).toBeVisible();
-  expect(
-    (await preferences.boundingBox())?.width ?? Infinity,
-  ).toBeLessThanOrEqual(320);
   await page.screenshot({
-    animations: "disabled",
+    path: testInfo.outputPath("career-matching-listings-mobile.png"),
     style: hideDevIndicator,
-    path: testInfo.outputPath("career-ping-preferences-mobile.png"),
   });
-
-  for (const label of [customCompany, customLocation]) {
-    const row = ruleList.getByRole("listitem").filter({ hasText: label });
-    await row.getByRole("button", { name: /^Remove / }).click();
-    await preferences
-      .getByRole("button", { name: "Remove alert", exact: true })
-      .click();
-    await expect(row).toHaveCount(0);
-  }
-  await expect(
-    preferences.getByText("Add a company or location to get pinged"),
-  ).toBeVisible();
+  await graduate.click();
+  await expect(page.getByText(`${company} · New grad`)).toBeVisible();
 });

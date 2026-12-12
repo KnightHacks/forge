@@ -11,14 +11,13 @@ import { Badge } from "@forge/ui/badge";
 import { Button } from "@forge/ui/button";
 import { Input } from "@forge/ui/input";
 import { Label } from "@forge/ui/label";
-import { applicationStageSchema } from "@forge/validators";
 
 import type { getPeopleFilters } from "./params";
 import {
   RouteTransitionLink,
   useNavigationRouter,
 } from "~/app/_components/shared/route-transition-link";
-import { peopleHref } from "./params";
+import { getPeopleStage, peopleHref } from "./params";
 
 type PeopleFilters = ReturnType<typeof getPeopleFilters>;
 type PeopleResult = RouterOutputs["jobBoard"]["listPeopleInProcess"];
@@ -46,7 +45,6 @@ export function CareerPeople({
     const form = new FormData(event.currentTarget);
     const company = form.get("company");
     const role = form.get("role");
-    const stage = applicationStageSchema.safeParse(form.get("stage"));
     if (filtersOpen) filtersToggle.current?.focus();
     setFiltersOpen(false);
     router.push(
@@ -54,7 +52,7 @@ export function CareerPeople({
         ...filters,
         companyQuery: typeof company === "string" ? company.trim() : undefined,
         role: typeof role === "string" ? role.trim() : undefined,
-        stage: stage.success ? stage.data : undefined,
+        stage: getPeopleStage(form.get("stage")),
         page: 1,
       }),
       { scroll: false },

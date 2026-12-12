@@ -7,7 +7,7 @@ import type { SelectCompany } from "@forge/db/schemas/knight-hacks";
 import { eq, inArray } from "@forge/db";
 import { User } from "@forge/db/schemas/auth";
 import { Job, JobAlertPreference } from "@forge/db/schemas/job-board";
-import { Member } from "@forge/db/schemas/knight-hacks";
+import { Company, Member } from "@forge/db/schemas/knight-hacks";
 import {
   discordSnowflakeSchema,
   normalizeCompanyName,
@@ -67,15 +67,34 @@ export function matchAlertMemberIds(
 
 /** Resolve notification recipients for one job without sending any messages. */
 export async function findAlertRecipientsForJob(db: WriteDb, jobId: string) {
+  const companyColumns = {
+    normalizedDisplayName: true,
+    reviewState: true,
+    mergedIntoCompanyId: true,
+  } as const;
   const job = await db.query.Job.findFirst({
     where: eq(Job.id, jobId),
     columns: { companyKey: true, track: true },
     with: {
-      company: { columns: { normalizedDisplayName: true, reviewState: true } },
+      company: { columns: companyColumns },
       locations: { columns: { kind: true, cityKey: true, sourceText: true } },
     },
   });
   if (!job) return [];
+
+  // Moderation moves employment records, but old jobs keep their original link.
+  let company = job.company;
+  const visited = new Set<string>();
+  while (company?.reviewState === "merged" && company.mergedIntoCompanyId) {
+    const destination: string = company.mergedIntoCompanyId;
+    if (visited.has(destination)) break;
+    visited.add(destination);
+    company =
+      (await db.query.Company.findFirst({
+        where: eq(Company.id, destination),
+        columns: companyColumns,
+      })) ?? null;
+  }
 
   const preferences = await db
     .select({
@@ -87,7 +106,11 @@ export async function findAlertRecipientsForJob(db: WriteDb, jobId: string) {
     })
     .from(JobAlertPreference)
     .where(eq(JobAlertPreference.track, job.track));
-  const memberIds = matchAlertMemberIds(job, job.locations, preferences);
+  const memberIds = matchAlertMemberIds(
+    { ...job, company },
+    job.locations,
+    preferences,
+  );
   if (memberIds.length === 0) return [];
 
   const users = await db

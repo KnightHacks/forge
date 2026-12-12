@@ -39,6 +39,16 @@ const customValueSchema = z
   .max(
     JOB_BOARD.MAX_ALERT_CUSTOM_VALUE_LENGTH,
     `Use ${JOB_BOARD.MAX_ALERT_CUSTOM_VALUE_LENGTH} characters or fewer.`,
+  )
+  .refine(
+    (text) => normalizeCompanyName(text).length > 0,
+    "Include a letter from A to Z or a number.",
+  )
+  .refine(
+    (text) =>
+      normalizeCompanyName(text).length <=
+      JOB_BOARD.MAX_ALERT_CUSTOM_VALUE_LENGTH,
+    "Use a shorter alert target.",
   );
 
 /**
@@ -69,7 +79,10 @@ export const locationTargetSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("other"),
-      text: customValueSchema.min(2, "Enter a location."),
+      text: customValueSchema.refine(
+        (text) => text.length >= 2,
+        "Enter a location.",
+      ),
     })
     .strict(),
 ]);

@@ -61,3 +61,27 @@ including companies without a separate directory entry.
   its linked approved company.
 - Three Career browser tests, 30 job-board API tests, and 32 job-board
   validator tests passed.
+
+## Regression checks
+
+- Searching for `Remote (U.S.)` or `Remote - US` offers the built-in option.
+  The Playwright test checks the stored key because a custom alert can have
+  the same label.
+- Opening a dialog from a deleted application link clears the stale ID from
+  the tracker history entry. After saving, the row appears without a reload
+  and Back returns to the previous page.
+- Both cases failed before the fixes. All five Career Playwright tests passed
+  after the fixes, along with 30 job-board API tests and 32 validator tests.
+
+## Pre-push review
+
+- Added coverage for delayed responses, privacy changes, drafts across Back
+  and deletion in another tab. The listing picker shows track and location.
+- Custom rules and same-name cities now have distinct labels. Validation,
+  ranking, company merges, digest warnings and community links have regression
+  coverage.
+- The picker still searches active jobs. A listing that closes between the
+  search and save follows the existing API behavior pending a product decision.
+- All 14 Career Playwright tests passed in Chromium, along with 50 API,
+  61 validator and 106 Blade tests. The Discord sync failure case ran without
+  contacting Discord. `pnpm verify:precommit` passed.

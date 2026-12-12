@@ -128,6 +128,21 @@ describe("alert targets", () => {
     ).toBe(false);
   });
 
+  it.each(["...", "東京", "ﬃ".repeat(41)])(
+    "rejects custom targets with unusable normalized keys %s",
+    (text) => {
+      for (const kind of ["company", "location"]) {
+        expect(
+          alertPreferenceCreateInputSchema.safeParse({
+            kind,
+            track: "internship",
+            target: { kind: "other", text },
+          }).success,
+        ).toBe(false);
+      }
+    },
+  );
+
   it("pairs each preference kind with its own target shape", () => {
     expect(
       alertPreferenceCreateInputSchema.safeParse({

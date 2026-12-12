@@ -18,15 +18,19 @@ import {
 import { Input } from "@forge/ui/input";
 import { Label } from "@forge/ui/label";
 import { Textarea } from "@forge/ui/textarea";
-import { toast } from "@forge/ui/toast";
 import { applicationStageSchema, stageAllowsRound } from "@forge/validators";
 
 import type { CareerApplication } from "./career-applications";
+import type { DialogResult } from "./use-application-mutations";
 import { api } from "~/trpc/react";
+import {
+  useApplicationMutations,
+  useSaveListing,
+} from "./use-application-mutations";
 
-interface ApplicationDialogActions {
+export interface ApplicationDialogActions {
   onClose: () => void;
-  onSaved: () => void;
+  onResult: (result: DialogResult) => void;
   restoreFocus: () => void;
 }
 
@@ -77,7 +81,7 @@ function TrackerDialog({
 
 export function SaveListingDialog({
   onClose,
-  onSaved,
+  onResult,
   restoreFocus,
   trackedJobIds,
 }: ApplicationDialogActions & { trackedJobIds: string[] }) {
@@ -110,15 +114,7 @@ export function SaveListingDialog({
     },
     { enabled },
   );
-  const save = api.jobBoard.saveApplication.useMutation({
-    onSuccess() {
-      toast.success("Listing saved.");
-      onSaved();
-    },
-    onError(error) {
-      toast.error(error.message);
-    },
-  });
+  const save = useSaveListing(onResult);
 
   return (
     <TrackerDialog
@@ -139,6 +135,7 @@ export function SaveListingDialog({
             id={searchId}
             className="min-h-11 pl-9"
             placeholder="Search listings"
+            disabled={save.isPending}
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
@@ -191,6 +188,11 @@ export function SaveListingDialog({
             >
               {results.data.jobs.map((job) => {
                 const tracked = trackedJobIds.includes(job.id);
+                const details = [
+                  job.companyLabel,
+                  JOB_BOARD.JOB_TRACK_LABELS[job.track],
+                  ...job.locations.map((location) => location.sourceText),
+                ].join(" · ");
                 return (
                   <li
                     key={job.id}
@@ -201,7 +203,7 @@ export function SaveListingDialog({
                         {job.title}
                       </p>
                       <p className="break-words text-sm text-muted-foreground">
-                        {job.companyLabel}
+                        {details}
                       </p>
                     </div>
                     {tracked ? (
@@ -214,7 +216,7 @@ export function SaveListingDialog({
                         variant="outline"
                         type="button"
                         disabled={save.isPending}
-                        aria-label={`Save ${job.title} at ${job.companyLabel}`}
+                        aria-label={`Save ${job.title} at ${details}`}
                         onClick={() => save.mutate({ jobId: job.id })}
                       >
                         Save
@@ -270,37 +272,12 @@ function getApplicationDraft(application: CareerApplication) {
   };
 }
 
-export function ApplicationDialog({
-  application,
-  onClose,
-  onSaved,
-  restoreFocus,
-}: ApplicationDialogActions & {
-  application: CareerApplication;
-}) {
-  const id = useId();
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [original] = useState(() => getApplicationDraft(application));
-  const [draft, setDraft] = useState(original);
-  const update = api.jobBoard.updateApplication.useMutation({
-    onSuccess() {
-      toast.success("Application updated.");
-      onSaved();
-    },
-    onError(error) {
-      toast.error(error.message);
-    },
-  });
-  const remove = api.jobBoard.removeApplication.useMutation({
-    onSuccess() {
-      toast.success("Application removed.");
-      onSaved();
-    },
-    onError(error) {
-      toast.error(error.message);
-    },
-  });
-  const pending = update.isPending || remove.isPending;
+type ApplicationDraft = ReturnType<typeof getApplicationDraft>;
+
+function getApplicationChanges(
+  original: ApplicationDraft,
+  draft: ApplicationDraft,
+) {
   const canSetRound = stageAllowsRound(draft.stage);
   const changes: Omit<ApplicationUpdateInput, "applicationId"> = {};
   if (draft.stage !== original.stage) changes.stage = draft.stage;
@@ -315,11 +292,38 @@ export function ApplicationDialog({
     changes.privateNotes = draft.notes.trim() || null;
   if (draft.isPrivate !== original.isPrivate)
     changes.visibility = draft.isPrivate ? "private" : "community";
+  return { canSetRound, changes };
+}
+
+export function ApplicationDialog({
+  application,
+  removed,
+  onClose,
+  onResult,
+  restoreFocus,
+}: ApplicationDialogActions & {
+  application: CareerApplication;
+  removed: boolean;
+}) {
+  const id = useId();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  // Reconcile untouched fields (especially privacy) after a late save.
+  const original = getApplicationDraft(application);
+  const [edits, setEdits] = useState<Partial<ApplicationDraft>>({});
+  const draft = { ...original, ...edits };
+  const {
+    update,
+    remove,
+    pending,
+    missing: notFound,
+  } = useApplicationMutations(onResult);
+  const missing = removed || notFound;
+  const { canSetRound, changes } = getApplicationChanges(original, draft);
   const hasChanges = Object.keys(changes).length > 0;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || confirmRemove || !hasChanges) return;
+    if (pending || missing || confirmRemove || !hasChanges) return;
     update.mutate({ applicationId: application.id, ...changes });
   }
 
@@ -331,7 +335,7 @@ export function ApplicationDialog({
       onClose={onClose}
       restoreFocus={restoreFocus}
     >
-      {confirmRemove ? (
+      {confirmRemove && !missing ? (
         <>
           <p className="text-sm text-muted-foreground">
             Remove this application and its saved progress and notes?
@@ -359,15 +363,22 @@ export function ApplicationDialog({
         </>
       ) : (
         <form className="space-y-4" onSubmit={submit}>
+          {missing && (
+            <p role="alert" className="text-sm">
+              This application is no longer available. Copy any notes you want
+              to keep before closing.
+            </p>
+          )}
           <div className="space-y-2">
             <Label htmlFor={`${id}-stage`}>Stage</Label>
             <select
               id={`${id}-stage`}
+              disabled={pending || missing}
               value={draft.stage}
               className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onChange={(event) => {
                 const stage = applicationStageSchema.parse(event.target.value);
-                setDraft({ ...draft, stage });
+                setEdits({ ...edits, stage });
               }}
             >
               {JOB_BOARD.APPLICATION_STAGES.map((value) => (
@@ -383,6 +394,7 @@ export function ApplicationDialog({
                 <Label htmlFor={`${id}-round`}>Round</Label>
                 <Input
                   id={`${id}-round`}
+                  disabled={pending || missing}
                   className="min-h-11"
                   type="number"
                   min={1}
@@ -390,7 +402,7 @@ export function ApplicationDialog({
                   step={1}
                   value={draft.round}
                   onChange={(event) =>
-                    setDraft({ ...draft, round: event.target.value })
+                    setEdits({ ...edits, round: event.target.value })
                   }
                 />
               </div>
@@ -398,11 +410,12 @@ export function ApplicationDialog({
                 <Label htmlFor={`${id}-label`}>Interview label</Label>
                 <Input
                   id={`${id}-label`}
+                  disabled={pending || missing}
                   className="min-h-11"
                   value={draft.interviewLabel}
                   maxLength={JOB_BOARD.MAX_APPLICATION_INTERVIEW_LABEL_LENGTH}
                   onChange={(event) =>
-                    setDraft({ ...draft, interviewLabel: event.target.value })
+                    setEdits({ ...edits, interviewLabel: event.target.value })
                   }
                 />
               </div>
@@ -412,11 +425,12 @@ export function ApplicationDialog({
             <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
+                disabled={pending || missing}
                 className="size-4 accent-primary"
                 aria-describedby={`${id}-visibility`}
                 checked={draft.isPrivate}
                 onChange={(event) =>
-                  setDraft({ ...draft, isPrivate: event.target.checked })
+                  setEdits({ ...edits, isPrivate: event.target.checked })
                 }
               />
               Keep this application private
@@ -432,11 +446,13 @@ export function ApplicationDialog({
             <Label htmlFor={`${id}-notes`}>Private notes</Label>
             <Textarea
               id={`${id}-notes`}
+              disabled={pending}
+              readOnly={missing}
               value={draft.notes}
               aria-describedby={`${id}-notes-help`}
               maxLength={JOB_BOARD.MAX_APPLICATION_NOTES_LENGTH}
               onChange={(event) =>
-                setDraft({ ...draft, notes: event.target.value })
+                setEdits({ ...edits, notes: event.target.value })
               }
             />
             <p
@@ -446,24 +462,32 @@ export function ApplicationDialog({
               Only you can see these notes.
             </p>
           </div>
-          <DialogFooter className="gap-2 sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11"
-              disabled={pending}
-              onClick={() => setConfirmRemove(true)}
-            >
-              Remove application
-            </Button>
-            <Button
-              type="submit"
-              className="min-h-11"
-              disabled={pending || !hasChanges}
-            >
-              {update.isPending ? "Saving…" : "Save changes"}
-            </Button>
-          </DialogFooter>
+          {missing ? (
+            <DialogFooter>
+              <Button type="button" className="min-h-11" onClick={onClose}>
+                Close editor
+              </Button>
+            </DialogFooter>
+          ) : (
+            <DialogFooter className="gap-2 sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                disabled={pending}
+                onClick={() => setConfirmRemove(true)}
+              >
+                Remove application
+              </Button>
+              <Button
+                type="submit"
+                className="min-h-11"
+                disabled={pending || !hasChanges}
+              >
+                {update.isPending ? "Saving…" : "Save changes"}
+              </Button>
+            </DialogFooter>
+          )}
         </form>
       )}
     </TrackerDialog>

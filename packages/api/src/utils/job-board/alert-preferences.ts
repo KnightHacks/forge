@@ -109,12 +109,13 @@ export async function listAlertPreferenceViews(
   );
 
   return preferences.map((row) => {
+    const city = row.kind === "location" ? getUsCity(row.targetKey) : null;
     const label =
       row.kind === "company"
         ? companyLabels.get(row.targetKey)
         : row.targetKey === "remote_us"
           ? "Remote (U.S.)"
-          : getUsCity(row.targetKey)?.label;
+          : (city?.distinctLabel ?? city?.label);
     return { ...row, label: row.customValue ?? label ?? row.targetKey };
   });
 }

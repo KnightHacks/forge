@@ -10,7 +10,7 @@ import {
 
 import type { db as DatabaseClient } from "@forge/db/client";
 import type { DisposableDatabase } from "@forge/db/testing";
-import { sql } from "@forge/db";
+import { eq, sql } from "@forge/db";
 import {
   Job,
   JobAlertPreference,
@@ -42,6 +42,69 @@ const orlando = {
   kind: "location",
   target: { kind: "option", value: "12-53000" },
 } as const;
+
+async function directoryFixture(
+  db: typeof DatabaseClient,
+  owner: string,
+  other: string,
+  link: "direct" | "merged" | "rejected" | "cycle",
+) {
+  const alias = `Acme ${link}`;
+  const displayName = alias + " Incorporated";
+  const normalizedDisplayName = displayName.toLowerCase();
+  const [company] = await db
+    .insert(Company)
+    .values({
+      displayName,
+      normalizedDisplayName,
+      aliases: [alias],
+      reviewState: link === "rejected" ? "rejected" : "approved",
+    })
+    .returning({ id: Company.id });
+  if (!company) throw new Error("Missing company fixture");
+  let linkedId = company.id;
+  if (link !== "direct") {
+    const [merged] = await db
+      .insert(Company)
+      .values({
+        displayName: alias,
+        normalizedDisplayName: alias.toLowerCase(),
+        reviewState: "merged",
+        mergedIntoCompanyId: company.id,
+      })
+      .returning({ id: Company.id });
+    if (!merged) throw new Error("Missing merged company");
+    linkedId = merged.id;
+    if (link === "cycle") {
+      await db
+        .update(Company)
+        .set({ reviewState: "merged", mergedIntoCompanyId: linkedId })
+        .where(eq(Company.id, company.id));
+    }
+  }
+  const [job] = await db
+    .insert(Job)
+    .values({
+      identityKey: `career-alert-${alias}`,
+      companyId: linkedId,
+      companyLabel: alias,
+      companyKey: alias.toLowerCase(),
+      title: "Platform Intern",
+      track: "internship",
+      applyUrl: `https://example.test/jobs/${link}`,
+    })
+    .returning({ id: Job.id });
+  if (!job) throw new Error("Missing alias job fixture");
+  await addAlertPreference(db, owner, {
+    ...google,
+    target: { kind: "option", value: normalizedDisplayName },
+  });
+  await addAlertPreference(db, other, {
+    ...google,
+    target: { kind: "other", text: alias },
+  });
+  return job.id;
+}
 
 describe.runIf(canRunDatabaseTests())(
   "Career alert preferences on disposable PostgreSQL",
@@ -179,43 +242,20 @@ describe.runIf(canRunDatabaseTests())(
       expect(await listAlertPreferences(db, owner)).toEqual([]);
     });
 
-    it("matches a directory selection to a listing linked through a company alias", async () => {
-      const [company] = await db
-        .insert(Company)
-        .values({
-          displayName: "Acme Incorporated",
-          normalizedDisplayName: "acme incorporated",
-          aliases: ["Acme"],
-          reviewState: "approved",
-        })
-        .returning({ id: Company.id });
-      if (!company) throw new Error("Missing company fixture");
-      const [job] = await db
-        .insert(Job)
-        .values({
-          identityKey: "career-alert-alias",
-          companyId: company.id,
-          companyKey: "acme",
-          companyLabel: "Acme",
-          title: "Platform Intern",
-          track: "internship",
-          applyUrl: "https://example.test/alias-job",
-        })
-        .returning({ id: Job.id });
-      if (!job) throw new Error("Missing alias job fixture");
-      await addAlertPreference(db, owner, {
-        ...google,
-        target: { kind: "option", value: "acme incorporated" },
-      });
-      await addAlertPreference(db, other, {
-        ...google,
-        target: { kind: "other", text: "Acme" },
-      });
-      expect(await findAlertRecipientsForJob(db, job.id)).toEqual([
-        "111111111111111111",
-        "222222222222222222",
-      ]);
-    });
+    const source = "111111111111111111";
+    const directory = "222222222222222222";
+    it.each([
+      { link: "direct", expected: [source, directory] },
+      { link: "merged", expected: [source, directory] },
+      { link: "rejected", expected: [source] },
+      { link: "cycle", expected: [source] },
+    ] as const)(
+      "matches the source and only an approved directory destination ($link)",
+      async ({ link, expected }) => {
+        const jobId = await directoryFixture(db, owner, other, link);
+        expect(await findAlertRecipientsForJob(db, jobId)).toEqual(expected);
+      },
+    );
 
     it("returns each valid Discord user ID once in stable order (M3)", async () => {
       const duplicate = await insertJobBoardTestMember(
