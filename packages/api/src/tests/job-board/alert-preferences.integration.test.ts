@@ -16,6 +16,7 @@ import {
   JobAlertPreference,
   JobLocation,
 } from "@forge/db/schemas/job-board";
+import { Company } from "@forge/db/schemas/knight-hacks";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
@@ -176,6 +177,44 @@ describe.runIf(canRunDatabaseTests())(
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }
       expect(await listAlertPreferences(db, owner)).toEqual([]);
+    });
+
+    it("matches a directory selection to a listing linked through a company alias", async () => {
+      const [company] = await db
+        .insert(Company)
+        .values({
+          displayName: "Acme Incorporated",
+          normalizedDisplayName: "acme incorporated",
+          aliases: ["Acme"],
+          reviewState: "approved",
+        })
+        .returning({ id: Company.id });
+      if (!company) throw new Error("Missing company fixture");
+      const [job] = await db
+        .insert(Job)
+        .values({
+          identityKey: "career-alert-alias",
+          companyId: company.id,
+          companyKey: "acme",
+          companyLabel: "Acme",
+          title: "Platform Intern",
+          track: "internship",
+          applyUrl: "https://example.test/alias-job",
+        })
+        .returning({ id: Job.id });
+      if (!job) throw new Error("Missing alias job fixture");
+      await addAlertPreference(db, owner, {
+        ...google,
+        target: { kind: "option", value: "acme incorporated" },
+      });
+      await addAlertPreference(db, other, {
+        ...google,
+        target: { kind: "other", text: "Acme" },
+      });
+      expect(await findAlertRecipientsForJob(db, job.id)).toEqual([
+        "111111111111111111",
+        "222222222222222222",
+      ]);
     });
 
     it("returns each valid Discord user ID once in stable order (M3)", async () => {

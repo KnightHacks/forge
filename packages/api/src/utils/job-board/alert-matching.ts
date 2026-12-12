@@ -3,6 +3,7 @@ import type {
   SelectJobAlertPreference,
   SelectJobLocation,
 } from "@forge/db/schemas/job-board";
+import type { SelectCompany } from "@forge/db/schemas/knight-hacks";
 import { eq, inArray } from "@forge/db";
 import { User } from "@forge/db/schemas/auth";
 import { Job, JobAlertPreference } from "@forge/db/schemas/job-board";
@@ -14,7 +15,9 @@ import {
 
 import type { WriteDb } from "../db";
 
-type AlertJob = Pick<SelectJob, "companyKey" | "track">;
+type AlertJob = Pick<SelectJob, "companyKey" | "track"> & {
+  company?: Pick<SelectCompany, "normalizedDisplayName" | "reviewState"> | null;
+};
 type AlertLocation = Pick<SelectJobLocation, "kind" | "cityKey" | "sourceText">;
 type AlertPreference = Pick<
   SelectJobAlertPreference,
@@ -27,6 +30,11 @@ export function matchAlertMemberIds(
   locations: readonly AlertLocation[],
   preferences: readonly AlertPreference[],
 ): string[] {
+  // Ingestion retains the source's company key even when an alias links the job to a directory entry.
+  const directoryKey =
+    job.company?.reviewState === "approved"
+      ? job.company.normalizedDisplayName
+      : undefined;
   const locationKeys = new Set<string>();
   for (const { kind, cityKey } of locations) {
     if (kind === "city" && cityKey) locationKeys.add(cityKey);
@@ -44,7 +52,8 @@ export function matchAlertMemberIds(
     if (track !== job.track || memberIds.has(memberId)) continue;
 
     if (kind === "company") {
-      if (job.companyKey === targetKey) memberIds.add(memberId);
+      if (job.companyKey === targetKey || directoryKey === targetKey)
+        memberIds.add(memberId);
     } else if (customValue === null) {
       if (locationKeys.has(targetKey)) memberIds.add(memberId);
     } else if (
@@ -62,6 +71,7 @@ export async function findAlertRecipientsForJob(db: WriteDb, jobId: string) {
     where: eq(Job.id, jobId),
     columns: { companyKey: true, track: true },
     with: {
+      company: { columns: { normalizedDisplayName: true, reviewState: true } },
       locations: { columns: { kind: true, cityKey: true, sourceText: true } },
     },
   });
