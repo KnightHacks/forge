@@ -28,7 +28,7 @@ function cellValue(cell: HtmlNode) {
       if (href) {
         if (!label) return `[${href}](${href})`;
         const leadingWhitespace = /^\s*/.exec(rawLabel)?.[0] ?? "";
-        const trailingWhitespace = /\s*$/.exec(rawLabel)?.[0] ?? "";
+        const trailingWhitespace = rawLabel.slice(rawLabel.trimEnd().length);
         return `${leadingWhitespace}[${label}](${href})${trailingWhitespace}`;
       }
     }

@@ -41,13 +41,16 @@ describe("Career GitHub job feeds", () => {
       parseHtmlTables(
         "<table><tr><th>Location</th><th>Role</th></tr>" +
           "<tr><td>Seattle<br>Remote</td>" +
-          '<td>Software<a href="https://jobs.example/1"> Engineer</a></td></tr></table>',
+          '<td>Software<a href="https://jobs.example/1"> Engineer </a>Manager</td></tr></table>',
       ),
     ).toEqual([
       {
         headers: ["Location", "Role"],
         rows: [
-          ["Seattle\nRemote", "Software [Engineer](https://jobs.example/1)"],
+          [
+            "Seattle\nRemote",
+            "Software [Engineer](https://jobs.example/1) Manager",
+          ],
         ],
       },
     ]);
