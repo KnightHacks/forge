@@ -14,19 +14,26 @@ export interface HtmlLink {
   href: string;
   text: string;
   context: string;
+  paragraphs: string[];
 }
 
 type HtmlNode = ReturnType<typeof parseDocument>["children"][number];
 
 function cellValue(cell: HtmlNode) {
-  const text = DomUtils.getText(cell).trim();
-  const links = DomUtils.findAll(isNamedTag("a"), [cell]).flatMap((anchor) => {
-    const href = anchor.attribs.href;
-    if (!href) return [];
-    const label = DomUtils.getText(anchor).trim();
-    return [`[${label || href}](${href})`];
-  });
-  return links.length > 0 ? links.join(" ") : text;
+  let text = DomUtils.getText(cell);
+  const links = DomUtils.findAll(isNamedTag("a"), [cell]);
+  for (const link of links) {
+    const href = link.attribs.href;
+    if (!href) continue;
+    const label = DomUtils.getText(link).trim();
+    const markdownLink = `[${label || href}](${href})`;
+    if (label && text.includes(label)) {
+      text = text.replace(label, markdownLink);
+    } else {
+      text += ` ${markdownLink}`;
+    }
+  }
+  return text.trim();
 }
 
 /** Parse Markdown and inline HTML tables through the same HTML table walker. */
@@ -70,6 +77,7 @@ export function parseHtmlLinks(html: string): HtmlLink[] {
       if (!href) return [];
       let parent = anchor.parent;
       let context = DomUtils.getText(anchor).trim();
+      let paragraphs: string[] = [];
       while (parent && "name" in parent) {
         if (
           parent.name === "div" &&
@@ -77,11 +85,16 @@ export function parseHtmlLinks(html: string): HtmlLink[] {
           (parent.attribs.class ?? "").split(/\s+/).includes("group")
         ) {
           context = DomUtils.getText(parent).trim();
+          paragraphs = DomUtils.findAll(isNamedTag("p"), [parent])
+            .map((paragraph) => DomUtils.getText(paragraph).trim())
+            .filter(Boolean);
           break;
         }
         parent = parent.parent;
       }
-      return [{ href, text: DomUtils.getText(anchor).trim(), context }];
+      return [
+        { href, text: DomUtils.getText(anchor).trim(), context, paragraphs },
+      ];
     },
   );
 }

@@ -320,12 +320,13 @@ const ATS_CASES: {
         listingRecord({
           id: "sr-1",
           name: "SmartRecruiters Intern",
-          ref: "https://jobs.example/sr-1",
+          postingUrl: "https://jobs.example/sr-1",
         }),
       ],
     },
     expectedId: "sr-1",
     expectedInventory: "rolling",
+    expectedUrl: "https://jobs.example/sr-1",
   },
   {
     provider: "workday",
@@ -339,7 +340,7 @@ const ATS_CASES: {
     },
     expectedId: "wd-1",
     expectedInventory: "rolling",
-    expectedUrl: "https://acme.wd5.myworkdayjobs.com/job/1",
+    expectedUrl: "https://acme.wd5.myworkdayjobs.com/Campus/job/1",
   },
   {
     provider: "oracle",
@@ -370,11 +371,14 @@ const ATS_CASES: {
   {
     provider: "rippling",
     token: "acme",
-    payload: {
-      results: [
-        { hits: [listingRecord({ id: undefined, objectID: "rippling-1" })] },
-      ],
-    },
+    payload: [
+      {
+        uuid: "rippling-1",
+        name: "Rippling Intern",
+        url: "https://ats.rippling.com/rippling/jobs/rippling-1",
+        workLocation: { label: "San Francisco, CA" },
+      },
+    ],
     expectedId: "rippling-1",
     expectedInventory: "rolling",
   },
@@ -391,7 +395,7 @@ const ATS_CASES: {
   {
     provider: "optiver",
     token: "https://optiver.com/working-at-optiver/career-opportunities/",
-    html: '<div class="group"><span>Austin, TX</span><a href="/join-us/jobs/software-intern">Software Engineer Intern</a></div>',
+    html: '<div class="group"><a href="/join-us/jobs/">All jobs</a><a href="/join-us/jobs/software-intern">Software Engineer Intern</a><p>Shanghai, China · Hybrid</p></div>',
     expectedId: "https://optiver.com/join-us/jobs/software-intern",
     expectedInventory: "rolling",
   },

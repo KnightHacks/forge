@@ -30,14 +30,18 @@ export function textValue(value: unknown): string {
     return value.map(textValue).filter(Boolean).join(", ");
   }
   if (isRecord(value)) {
-    return firstString(value, [
+    const fullLocation = firstString(value, [
       "fullLocation",
       "displayName",
       "name",
       "label",
       "location",
-      "city",
     ]);
+    if (fullLocation) return fullLocation;
+    return ["city", "region", "state", "country"]
+      .map((key) => firstString(value, [key]))
+      .filter(Boolean)
+      .join(", ");
   }
   return "";
 }

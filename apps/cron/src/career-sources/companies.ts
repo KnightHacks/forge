@@ -10,7 +10,6 @@ import { firstString, isRecord } from "./parsers/html";
 const IBM_URL = "https://www-api.ibm.com/search/api/v2";
 const MICROSOFT_URL = "https://apply.careers.microsoft.com/api/pcsx/search";
 const NVIDIA_URL = "https://jobs.nvidia.com/api/pcsx/search";
-const PAGE_SIZE = 20;
 const MAX_RESULTS = 200;
 
 function requiredList(
@@ -37,6 +36,9 @@ function companyListing(
   }
   const record = {
     ...raw,
+    ...(raw.postedTs === undefined
+      ? {}
+      : { postedTs: timestampMilliseconds(raw.postedTs) }),
     companyLabel,
     title: firstString(raw, ["title", "name", "jobTitle"]),
     applyUrl,
@@ -46,6 +48,15 @@ function companyListing(
   return listing
     ? { ...listing, sourceData: raw, locationTexts: locationTexts(record) }
     : undefined;
+}
+
+function timestampMilliseconds(value: unknown) {
+  if (typeof value !== "number" && typeof value !== "string") return value;
+  const timestamp = Number(value);
+  if (!Number.isFinite(timestamp)) return value;
+  return Math.abs(timestamp) < 1_000_000_000_000
+    ? timestamp * 1_000
+    : timestamp;
 }
 
 function readIBM(payload: unknown) {
@@ -126,7 +137,14 @@ const ibmSource: JobSourceAdapter = {
     });
     const { hits } = readIBM(payload);
     const listings = hits.flatMap((hit) => {
-      const source = isRecord(hit._source) ? hit._source : hit;
+      const source = isRecord(hit._source)
+        ? {
+            ...hit._source,
+            ...(firstString(hit, ["_id"])
+              ? { _id: firstString(hit, ["_id"]) }
+              : {}),
+          }
+        : hit;
       const listing = companyListing(
         source,
         "IBM",
@@ -164,7 +182,7 @@ const microsoftSource: JobSourceAdapter = {
   async fetch(http) {
     const listings: RawCareerJobListing[] = [];
     for (const seniority of ["Intern", "Recent Graduate"]) {
-      for (let start = 0; start < MAX_RESULTS; start += PAGE_SIZE) {
+      for (let start = 0; start < MAX_RESULTS; ) {
         const query = new URLSearchParams({
           domain: "microsoft.com",
           query: "",
@@ -197,7 +215,9 @@ const microsoftSource: JobSourceAdapter = {
           }
           listings.push(listing);
         }
-        if (start + PAGE_SIZE >= count || positions.length === 0) break;
+        start += positions.length;
+        if (start >= count || start >= MAX_RESULTS || positions.length === 0)
+          break;
       }
     }
     return makeSnapshot(
@@ -267,7 +287,7 @@ const nvidiaSource: JobSourceAdapter = {
         if (id && seen.has(id)) continue;
         if (id) seen.add(id);
         freshOnPage++;
-        const timestamp = Number(position.postedTs);
+        const timestamp = Number(timestampMilliseconds(position.postedTs));
         if (Number.isFinite(timestamp)) {
           if (timestamp > previousTimestamp) {
             throw new Error("NVIDIA results are not sorted newest first.");

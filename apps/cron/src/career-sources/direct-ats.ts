@@ -272,7 +272,7 @@ function requestUrl(board: DirectAtsBoard) {
     case "bytedance":
       return "https://jobs.bytedance.com/api/v1/public/supplier/search/job/posts";
     case "rippling":
-      return "https://6fnax3tbef-dsn.algolia.net/1/indexes/*/queries";
+      return "https://api.rippling.com/platform/api/ats/v1/board/rippling/jobs";
     case "amazon":
       return "https://www.amazon.jobs/en/search.json";
   }
@@ -285,6 +285,12 @@ function rowsForProvider(
   if (provider === "lever") {
     if (!Array.isArray(payload) || !payload.every(isRecord))
       throw new Error("Lever payload must be an array.");
+    return payload;
+  }
+  if (provider === "rippling") {
+    if (!Array.isArray(payload) || !payload.every(isRecord)) {
+      throw new Error("Rippling payload must be an array.");
+    }
     return payload;
   }
   if (provider === "optiver") throw new Error("Optiver uses its HTML parser.");
@@ -313,14 +319,6 @@ function rowsForProvider(
     case "bytedance":
       rows = isRecord(payload.data) ? payload.data.job_post_list : undefined;
       break;
-    case "rippling": {
-      const results = payload.results;
-      rows =
-        Array.isArray(results) && isRecord(results[0])
-          ? results[0].hits
-          : undefined;
-      break;
-    }
     case "amazon":
       rows = payload.jobs;
       break;
@@ -340,15 +338,20 @@ function normalizeAtsItem(
     item.city_info ??
     item.locations ??
     item.PrimaryLocation ??
-    item.locationText;
+    item.locationsText ??
+    item.locationText ??
+    (isRecord(item.categories)
+      ? (item.categories.allLocations ?? item.categories.location)
+      : undefined) ??
+    item.workLocation;
   let applicationUrl = firstString(item, [
     "absolute_url",
     "hostedUrl",
     "jobUrl",
     "applyUrl",
     "jobAdUrl",
+    "postingUrl",
     "url",
-    "ref",
     "externalUrl",
   ]);
   if (board.provider === "bytedance") {
@@ -361,12 +364,37 @@ function normalizeAtsItem(
   } else if (board.provider === "workday") {
     const path = firstString(item, ["externalPath"]);
     if (path) {
-      const { host } = JSON.parse(board.token) as { host: string };
-      applicationUrl = new URL(path, `https://${host}`).href;
+      const { host, site } = JSON.parse(board.token) as {
+        host: string;
+        site: string;
+      };
+      const pathWithLeadingSlash = path.startsWith("/") ? path : `/${path}`;
+      const sitePrefix = `/${site}`;
+      const publicPath =
+        pathWithLeadingSlash === sitePrefix ||
+        pathWithLeadingSlash.startsWith(`${sitePrefix}/`)
+          ? pathWithLeadingSlash
+          : `${sitePrefix}${pathWithLeadingSlash}`;
+      applicationUrl = new URL(publicPath, `https://${host}`).href;
     }
   } else if (board.provider === "oracle") {
     const link = firstString(item, ["ExternalUrl", "externalUrl"]);
+    const { host, site } = JSON.parse(board.token) as {
+      host: string;
+      site: string;
+    };
+    const id = firstString(item, [
+      "Id",
+      "id",
+      "RequisitionId",
+      "requisitionId",
+    ]);
     if (link) applicationUrl = new URL(link, board.careersUrl).href;
+    else if (id) {
+      applicationUrl =
+        `https://${host}/hcmUI/CandidateExperience/en/sites/` +
+        `${encodeURIComponent(site)}/job/${encodeURIComponent(id)}`;
+    }
   }
   const rawRecord = {
     ...item,
@@ -376,6 +404,7 @@ function normalizeAtsItem(
     location,
     externalId: firstString(item, [
       "id",
+      "uuid",
       "jobId",
       "objectID",
       "externalId",
@@ -403,15 +432,11 @@ function parseOptiver(html: string, board: DirectAtsBoard) {
   for (const link of parseHtmlLinks(html)) {
     if (!link.href.includes("/join-us/jobs/")) continue;
     const url = new URL(link.href, board.careersUrl).href;
+    const path = new URL(url).pathname.replace(/\/+$/, "");
+    if (path === "/join-us/jobs") continue;
     const title = link.text.replace(/\s+/g, " ").trim();
     if (!title || unique.has(url)) continue;
-    const firstWord = link.context.split(/\s+/)[0]?.replace(/[.,]/g, "") ?? "";
-    const location =
-      firstWord.toLowerCase() === "austin"
-        ? "Austin, TX"
-        : firstWord.toLowerCase() === "chicago"
-          ? "Chicago, IL"
-          : firstWord;
+    const location = link.paragraphs[0] ?? "";
     const listing = mapJobListing(
       {
         id: url,
@@ -459,15 +484,6 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
           offset: 0,
           job_category_id_list: [],
         });
-      } else if (board.provider === "rippling") {
-        payload = await http.postJson(requestUrl(board), {
-          requests: [
-            {
-              indexName: "careers_en-US_production",
-              params: "query=&hitsPerPage=100&page=0",
-            },
-          ],
-        });
       } else if (board.provider === "amazon") {
         payload = await http.getJson(
           `${requestUrl(board)}?offset=0&result_limit=100&sort=recent`,
@@ -478,16 +494,61 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
           headers: { Accept: "application/json" },
         });
       }
-      const rows = rowsForProvider(payload, board.provider);
-      const listings = rows.map((row) => {
-        const listing = normalizeAtsItem(row, board);
-        if (!listing) {
-          throw new Error(
-            `${board.provider} returned a listing missing required job fields.`,
-          );
+      let rows = rowsForProvider(payload, board.provider);
+      if (board.provider === "rippling") {
+        const grouped = new Map<string, Record<string, unknown>>();
+        for (const row of rows) {
+          const id = firstString(row, ["uuid", "id", "objectID"]);
+          const key = id || JSON.stringify(row);
+          const existing = grouped.get(key);
+          const location = row.workLocation ?? row.location;
+          if (!existing) {
+            grouped.set(key, { ...row, locations: location ? [location] : [] });
+          } else if (location) {
+            const locations: unknown[] = Array.isArray(existing.locations)
+              ? existing.locations
+              : [];
+            if (
+              !locations.some(
+                (candidate) =>
+                  JSON.stringify(candidate) === JSON.stringify(location),
+              )
+            ) {
+              existing.locations = [...locations, location];
+            }
+          }
         }
-        return listing;
-      });
+        rows = [...grouped.values()];
+      }
+      const listings = await Promise.all(
+        rows.map(async (row) => {
+          let resolvedRow = row;
+          if (
+            board.provider === "smartrecruiters" &&
+            !firstString(row, ["applyUrl", "postingUrl", "url", "externalUrl"])
+          ) {
+            const ref = firstString(row, ["ref"]);
+            if (ref) {
+              const details: unknown = await http.getJson(ref, {
+                headers: { Accept: "application/json" },
+              });
+              if (!isRecord(details)) {
+                throw new Error(
+                  "SmartRecruiters posting details must be an object.",
+                );
+              }
+              resolvedRow = { ...row, ...details };
+            }
+          }
+          const listing = normalizeAtsItem(resolvedRow, board);
+          if (!listing) {
+            throw new Error(
+              `${board.provider} returned a listing missing required job fields.`,
+            );
+          }
+          return listing;
+        }),
+      );
       const inventory = ["greenhouse", "lever", "ashby"].includes(
         board.provider,
       )

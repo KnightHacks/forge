@@ -275,8 +275,9 @@ function listingFromMarkdownRow(
   const locationIndex = headers.findIndex((header) =>
     (COLUMN_ALIASES.location as readonly string[]).includes(header),
   );
-  const linksAfterLocation = cells
-    .slice(locationIndex + 1)
+  const linksAfterLocation = (
+    locationIndex < 0 ? [] : cells.slice(locationIndex + 1)
+  )
     .map(linkUrl)
     .filter((url): url is string => Boolean(url));
   const rawPostedDate = findCell(headers, cells, COLUMN_ALIASES.postedDate);

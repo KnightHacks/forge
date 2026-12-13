@@ -20,7 +20,7 @@ export function createJobSourceHttp(
   wait: (milliseconds: number) => Promise<void> = (milliseconds) =>
     new Promise((resolve) => setTimeout(resolve, milliseconds)),
 ): JobSourceHttp {
-  async function request(url: string, init: RequestInit = {}) {
+  async function requestText(url: string, init: RequestInit = {}) {
     for (let attempt = 0; ; attempt++) {
       try {
         const headers = new Headers(init.headers);
@@ -44,7 +44,7 @@ export function createJobSourceHttp(
           await wait(retryDelay);
           continue;
         }
-        return response;
+        return await response.text();
       } catch (error) {
         const retryable =
           !(error instanceof JobSourceFetchError) || error.retryable;
@@ -64,24 +64,21 @@ export function createJobSourceHttp(
 
   return {
     async getText(url, init) {
-      return (await request(url, init)).text();
+      return requestText(url, init);
     },
     async getJson(url, init) {
-      const text = await (await request(url, init)).text();
-      return JSON.parse(text) as unknown;
+      return JSON.parse(await requestText(url, init)) as unknown;
     },
     async postJson(url, body, init = {}) {
       const headers = new Headers(init.headers);
       headers.set("Accept", "application/json");
       headers.set("Content-Type", "application/json");
-      const text = await (
-        await request(url, {
-          ...init,
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-        })
-      ).text();
+      const text = await requestText(url, {
+        ...init,
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
       return JSON.parse(text) as unknown;
     },
   };
