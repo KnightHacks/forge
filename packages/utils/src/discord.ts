@@ -41,6 +41,31 @@ export async function removeRoleFromMember(
   );
 }
 
+/** Traverse guild member pages and propagate incomplete reads to callers. */
+export async function* listGuildMemberPages(guildId: string) {
+  const limit = 1000;
+  let after: string | undefined;
+  while (true) {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (after) params.set("after", after);
+    const members = (await api.get(
+      `${Routes.guildMembers(guildId)}?${params.toString()}`,
+    )) as APIGuildMember[];
+
+    if (members.length < limit) {
+      yield members;
+      return;
+    }
+
+    const next = members.at(-1)?.user.id;
+    if (!next || (after && BigInt(next) <= BigInt(after))) {
+      throw new Error("Discord guild member pagination did not advance.");
+    }
+    yield members;
+    after = next;
+  }
+}
+
 async function addMemberToServer(
   discordUserId: string,
   accessToken: string,
@@ -97,16 +122,6 @@ export async function handleDiscordOAuthCallback(
       error instanceof Error ? error.message : "Unknown error",
     );
   }
-}
-
-export async function resolveDiscordUserId(
-  username: string,
-): Promise<string | null> {
-  const q = username.trim().toLowerCase();
-  const members = (await api.get(
-    `${Routes.guildMembersSearch(await getKnightHacksGuildId())}?query=${encodeURIComponent(q)}&limit=1`,
-  )) as APIGuildMember[];
-  return members[0]?.user.id ?? null;
 }
 
 export async function log({

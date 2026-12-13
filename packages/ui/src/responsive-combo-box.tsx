@@ -349,6 +349,7 @@ function ItemList<T>({
   return (
     <Command shouldFilter={false}>
       <CommandInput
+        className="min-w-0 text-base md:text-sm"
         placeholder={inputPlaceholder}
         value={inputValue}
         onValueChange={(nextValue) => {

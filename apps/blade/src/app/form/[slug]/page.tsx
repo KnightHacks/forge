@@ -32,7 +32,15 @@ export default async function FormPage({
   const { responseId } = await searchParams;
   const session = await auth();
 
-  if (!session) redirect("/");
+  if (!session) {
+    const formPath = `/form/${encodeURIComponent(slug)}`;
+    const callbackURL = responseId
+      ? `${formPath}?responseId=${encodeURIComponent(responseId)}`
+      : formPath;
+    redirect(
+      `/api/auth/signin?provider=discord&callbackURL=${encodeURIComponent(callbackURL)}`,
+    );
+  }
   const effectivePermissions = await api.roles.getPermissions();
 
   if (slug !== MEMBER_SIGNUP_FORM_SLUG) {
