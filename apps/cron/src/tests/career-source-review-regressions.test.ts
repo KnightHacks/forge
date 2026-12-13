@@ -335,41 +335,47 @@ describe("company API review regressions", () => {
   });
 
   it("converts NVIDIA seconds before checking the rolling cutoff", async () => {
-    const nvidia = COMPANY_JOB_SOURCES.find(
-      (source) => source.id === "company-api:nvidia",
-    );
-    if (!nvidia) throw new Error("Missing NVIDIA source fixture.");
-    const yesterdayNoon = new Date();
-    yesterdayNoon.setUTCHours(12, 0, 0, 0);
-    yesterdayNoon.setUTCDate(yesterdayNoon.getUTCDate() - 1);
-    const timestampSeconds = Math.floor(yesterdayNoon.getTime() / 1_000);
-    const makePositions = (start: number, count: number) =>
-      Array.from({ length: count }, (_, index) => {
-        const id = `nv-${start + index}`;
-        return {
-          atsJobId: id,
-          title: `Engineer ${id}`,
-          positionUrl: `https://jobs.example/${id}`,
-          postedTs: timestampSeconds,
-        };
-      });
-    const getJson = vi
-      .fn()
-      .mockResolvedValueOnce({
-        status: 200,
-        data: { count: 21, positions: makePositions(0, 20) },
-      })
-      .mockResolvedValueOnce({
-        status: 200,
-        data: { count: 21, positions: makePositions(20, 1) },
-      });
-    const snapshot = await nvidia.fetch(mockHttp({ getJson }));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-12T12:00:00.000Z"));
+    try {
+      const nvidia = COMPANY_JOB_SOURCES.find(
+        (source) => source.id === "company-api:nvidia",
+      );
+      if (!nvidia) throw new Error("Missing NVIDIA source fixture.");
+      const yesterdayNoon = new Date();
+      yesterdayNoon.setUTCHours(12, 0, 0, 0);
+      yesterdayNoon.setUTCDate(yesterdayNoon.getUTCDate() - 1);
+      const timestampSeconds = Math.floor(yesterdayNoon.getTime() / 1_000);
+      const makePositions = (start: number, count: number) =>
+        Array.from({ length: count }, (_, index) => {
+          const id = `nv-${start + index}`;
+          return {
+            atsJobId: id,
+            title: `Engineer ${id}`,
+            positionUrl: `https://jobs.example/${id}`,
+            postedTs: timestampSeconds,
+          };
+        });
+      const getJson = vi
+        .fn()
+        .mockResolvedValueOnce({
+          status: 200,
+          data: { count: 21, positions: makePositions(0, 20) },
+        })
+        .mockResolvedValueOnce({
+          status: 200,
+          data: { count: 21, positions: makePositions(20, 1) },
+        });
+      const snapshot = await nvidia.fetch(mockHttp({ getJson }));
 
-    expect(snapshot.listings).toHaveLength(21);
-    expect(snapshot.listings[0]?.postedAt?.getTime()).toBe(
-      timestampSeconds * 1_000,
-    );
-    expect(getJson).toHaveBeenCalledTimes(2);
+      expect(snapshot.listings).toHaveLength(21);
+      expect(snapshot.listings[0]?.postedAt?.getTime()).toBe(
+        timestampSeconds * 1_000,
+      );
+      expect(getJson).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejects an empty NVIDIA page before its reported total", async () => {

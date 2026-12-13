@@ -5,6 +5,7 @@ import {
   GITHUB_JOB_FEEDS,
   parseGitHubJobFeed,
 } from "../career-sources/github-feeds";
+import { parseHtmlTables } from "../career-sources/parsers/html";
 
 const markdownFeed = GITHUB_JOB_FEEDS.find(
   (feed) => feed.boardKey === "simplify_internships",
@@ -18,6 +19,23 @@ if (!markdownFeed || !jsonFeed) {
 }
 
 describe("Career GitHub job feeds", () => {
+  it("serializes each HTML table link in document order", () => {
+    expect(
+      parseHtmlTables(
+        "<table><tr><th>Role</th><th>Application</th></tr>" +
+          "<tr><td>Software Engineer <a href='/role'>Apply</a></td>" +
+          "<td><a href='/one'>Apply</a> <a href='/two'>Apply</a></td></tr></table>",
+      ),
+    ).toEqual([
+      {
+        headers: ["Role", "Application"],
+        rows: [
+          ["Software Engineer [Apply](/role)", "[Apply](/one) [Apply](/two)"],
+        ],
+      },
+    ]);
+  });
+
   it("TC-001 parses Markdown rows into schema-aligned listings", () => {
     const jobs = parseGitHubJobFeed(
       markdownFeed,

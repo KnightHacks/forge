@@ -20,20 +20,19 @@ export interface HtmlLink {
 type HtmlNode = ReturnType<typeof parseDocument>["children"][number];
 
 function cellValue(cell: HtmlNode) {
-  let text = DomUtils.getText(cell);
-  const links = DomUtils.findAll(isNamedTag("a"), [cell]);
-  for (const link of links) {
-    const href = link.attribs.href;
-    if (!href) continue;
-    const label = DomUtils.getText(link).trim();
-    const markdownLink = `[${label || href}](${href})`;
-    if (label && text.includes(label)) {
-      text = text.replace(label, markdownLink);
-    } else {
-      text += ` ${markdownLink}`;
+  const serialize = (node: HtmlNode): string => {
+    if ("name" in node && node.name === "a" && "attribs" in node) {
+      const href = node.attribs.href;
+      const label = DomUtils.getText(node).trim();
+      if (href) return `[${label || href}](${href})`;
     }
-  }
-  return text.trim();
+    if ("children" in node && Array.isArray(node.children)) {
+      return node.children.map((child) => serialize(child)).join("");
+    }
+    return DomUtils.getText(node);
+  };
+
+  return serialize(cell).trim();
 }
 
 /** Parse Markdown and inline HTML tables through the same HTML table walker. */
