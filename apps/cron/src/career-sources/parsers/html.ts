@@ -23,8 +23,17 @@ function cellValue(cell: HtmlNode) {
   const serialize = (node: HtmlNode): string => {
     if ("name" in node && node.name === "a" && "attribs" in node) {
       const href = node.attribs.href;
-      const label = DomUtils.getText(node).trim();
-      if (href) return `[${label || href}](${href})`;
+      const rawLabel = DomUtils.getText(node);
+      const label = rawLabel.trim();
+      if (href) {
+        if (!label) return `[${href}](${href})`;
+        const leadingWhitespace = /^\s*/.exec(rawLabel)?.[0] ?? "";
+        const trailingWhitespace = /\s*$/.exec(rawLabel)?.[0] ?? "";
+        return `${leadingWhitespace}[${label}](${href})${trailingWhitespace}`;
+      }
+    }
+    if ("name" in node && node.name === "br") {
+      return "\n";
     }
     if ("children" in node && Array.isArray(node.children)) {
       return node.children.map((child) => serialize(child)).join("");

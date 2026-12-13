@@ -36,6 +36,23 @@ describe("Career GitHub job feeds", () => {
     ]);
   });
 
+  it("preserves line breaks and whitespace around anchor labels", () => {
+    expect(
+      parseHtmlTables(
+        "<table><tr><th>Location</th><th>Role</th></tr>" +
+          "<tr><td>Seattle<br>Remote</td>" +
+          '<td>Software<a href="https://jobs.example/1"> Engineer</a></td></tr></table>',
+      ),
+    ).toEqual([
+      {
+        headers: ["Location", "Role"],
+        rows: [
+          ["Seattle\nRemote", "Software [Engineer](https://jobs.example/1)"],
+        ],
+      },
+    ]);
+  });
+
   it("TC-001 parses Markdown rows into schema-aligned listings", () => {
     const jobs = parseGitHubJobFeed(
       markdownFeed,
