@@ -126,9 +126,7 @@ function mapJobrightCards(cards: unknown[], degraded: boolean) {
   const listings = [];
   const seen = new Set<string>();
   for (const card of cards) {
-    if (!isRecord(card)) {
-      throw new Error("Jobright returned a malformed job card.");
-    }
+    if (!isRecord(card)) continue;
     const job = isRecord(card.jobResult) ? card.jobResult : card;
     const company = isRecord(card.companyResult) ? card.companyResult : {};
     const record = {
@@ -139,9 +137,7 @@ function mapJobrightCards(cards: unknown[], degraded: boolean) {
     const listing = mapJobListing(record, {
       sourceUrl: "https://jobright.ai",
     });
-    if (!listing) {
-      throw new Error("Jobright returned a card missing required job fields.");
-    }
+    if (!listing) continue;
     if (seen.has(listing.externalId)) continue;
     seen.add(listing.externalId);
     listings.push({

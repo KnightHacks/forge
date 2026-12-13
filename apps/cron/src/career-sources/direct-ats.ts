@@ -38,6 +38,8 @@ export interface DirectAtsSeedRow {
   active?: string | boolean;
 }
 
+const SMARTRECRUITERS_DETAIL_BATCH_SIZE = 5;
+
 const CURATED_BOARDS: readonly DirectAtsBoard[] = [
   {
     companyLabel: "Anduril",
@@ -427,6 +429,59 @@ function normalizeAtsItem(
   return { ...listing, sourceData: item };
 }
 
+async function smartRecruitersListings(
+  rows: Record<string, unknown>[],
+  board: DirectAtsBoard,
+  http: JobSourceHttp,
+): Promise<RawCareerJobListing[]> {
+  const listings: RawCareerJobListing[] = [];
+  for (
+    let offset = 0;
+    offset < rows.length;
+    offset += SMARTRECRUITERS_DETAIL_BATCH_SIZE
+  ) {
+    const batch = rows.slice(
+      offset,
+      offset + SMARTRECRUITERS_DETAIL_BATCH_SIZE,
+    );
+    const resolvedRows = await Promise.allSettled(
+      batch.map(async (row) => {
+        if (
+          firstString(row, ["applyUrl", "postingUrl", "url", "externalUrl"])
+        ) {
+          return row;
+        }
+        const ref = firstString(row, ["ref"]);
+        if (!ref) return row;
+        const details: unknown = await http.getJson(ref, {
+          headers: { Accept: "application/json" },
+        });
+        if (!isRecord(details)) {
+          throw new Error("SmartRecruiters posting details must be an object.");
+        }
+        return { ...row, ...details };
+      }),
+    );
+
+    for (const result of resolvedRows) {
+      // Keep a single failed posting detail request from discarding valid rows
+      // returned by the board. The batch size bounds concurrent requests.
+      if (result.status === "rejected") continue;
+      const listing = normalizeAtsItem(result.value, board);
+      if (!listing) {
+        throw new Error(
+          "SmartRecruiters returned a listing missing required job fields.",
+        );
+      }
+      listings.push(listing);
+    }
+  }
+  if (rows.length > 0 && listings.length === 0) {
+    throw new Error("SmartRecruiters returned no usable postings.");
+  }
+  return listings;
+}
+
 function parseOptiver(html: string, board: DirectAtsBoard) {
   const unique = new Map<string, RawCareerJobListing>();
   for (const link of parseHtmlLinks(html)) {
@@ -520,35 +575,18 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
         }
         rows = [...grouped.values()];
       }
-      const listings = await Promise.all(
-        rows.map(async (row) => {
-          let resolvedRow = row;
-          if (
-            board.provider === "smartrecruiters" &&
-            !firstString(row, ["applyUrl", "postingUrl", "url", "externalUrl"])
-          ) {
-            const ref = firstString(row, ["ref"]);
-            if (ref) {
-              const details: unknown = await http.getJson(ref, {
-                headers: { Accept: "application/json" },
-              });
-              if (!isRecord(details)) {
+      const listings =
+        board.provider === "smartrecruiters"
+          ? await smartRecruitersListings(rows, board, http)
+          : rows.map((row) => {
+              const listing = normalizeAtsItem(row, board);
+              if (!listing) {
                 throw new Error(
-                  "SmartRecruiters posting details must be an object.",
+                  `${board.provider} returned a listing missing required job fields.`,
                 );
               }
-              resolvedRow = { ...row, ...details };
-            }
-          }
-          const listing = normalizeAtsItem(resolvedRow, board);
-          if (!listing) {
-            throw new Error(
-              `${board.provider} returned a listing missing required job fields.`,
-            );
-          }
-          return listing;
-        }),
-      );
+              return listing;
+            });
       const inventory = ["greenhouse", "lever", "ashby"].includes(
         board.provider,
       )

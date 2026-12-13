@@ -155,6 +155,49 @@ describe("CodeRabbit source adapter regressions", () => {
     );
   });
 
+  it("bounds SmartRecruiters detail requests and skips failed postings", async () => {
+    const detailCount = 8;
+    let activeDetails = 0;
+    let maxActiveDetails = 0;
+    const getJson = vi.fn<JobSourceHttp["getJson"]>(async (url) => {
+      const requestUrl = String(url);
+      if (requestUrl.includes("?limit=100")) {
+        return {
+          content: Array.from({ length: detailCount }, (_, index) => ({
+            id: `sr-${index}`,
+            name: `Engineer ${index}`,
+            ref: `https://api.smartrecruiters.com/v1/companies/acme/postings/sr-${index}`,
+          })),
+        };
+      }
+
+      activeDetails += 1;
+      maxActiveDetails = Math.max(maxActiveDetails, activeDetails);
+      try {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (requestUrl.endsWith("/sr-0")) {
+          throw new Error("HTTP 429");
+        }
+        return {
+          postingUrl: `https://jobs.smartrecruiters.com/acme/${requestUrl.split("/").at(-1)}`,
+        };
+      } finally {
+        activeDetails -= 1;
+      }
+    });
+
+    const snapshot = await createDirectAtsSource(
+      board("smartrecruiters"),
+    ).fetch(mockHttp({ getJson }));
+
+    expect(snapshot.listings).toHaveLength(detailCount - 1);
+    expect(snapshot.listings.map(({ externalId }) => externalId)).not.toContain(
+      "sr-0",
+    );
+    expect(maxActiveDetails).toBeGreaterThan(1);
+    expect(maxActiveDetails).toBeLessThanOrEqual(5);
+  });
+
   it("constructs an Oracle candidate URL when the API omits it", async () => {
     const source = createDirectAtsSource(
       board(

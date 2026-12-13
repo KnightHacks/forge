@@ -106,6 +106,30 @@ describe("Career Jobright source", () => {
     expect(getText).toHaveBeenCalledOnce();
   });
 
+  it("skips malformed Jobright cards while retaining valid cards", async () => {
+    const http = mockHttp({
+      postJson: vi.fn(
+        resolved({
+          success: true,
+          result: {
+            jobList: [
+              { jobResult: { title: "Incomplete" } },
+              {
+                jobResult: listingRecord({ jobId: "jr-valid" }),
+                companyResult: { companyName: "Acme" },
+              },
+            ],
+          },
+        }),
+      ),
+    });
+
+    const snapshot = await jobrightSource.fetch(http);
+
+    expect(snapshot.listings).toHaveLength(1);
+    expect(snapshot.listings[0]?.externalId).toBe("jr-valid");
+  });
+
   it("rejects an unusable visitor and fallback response", async () => {
     const http = mockHttp({
       postJson: vi.fn(resolved({ success: true, result: { jobList: [] } })),
@@ -135,7 +159,7 @@ describe("Career Jobright source", () => {
     });
 
     await expect(jobrightSource.fetch(http)).rejects.toThrow(
-      "missing required job fields",
+      "none had the required listing fields",
     );
   });
 });

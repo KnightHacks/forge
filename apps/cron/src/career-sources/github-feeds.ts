@@ -205,6 +205,8 @@ function parseMarkdownFeed(
   sourceUrl: string,
 ): RawCareerJobListing[] {
   const listings: RawCareerJobListing[] = [];
+  let hasSupportedTable = false;
+  let skippedClosedRows = 0;
   for (const table of parseMarkdownTables(markdown)) {
     const headers = table.headers.map(normalizeFieldName);
     if (
@@ -213,6 +215,7 @@ function parseMarkdownFeed(
     ) {
       continue;
     }
+    hasSupportedTable = true;
 
     let previousCompany = "";
     for (const cells of table.rows) {
@@ -248,14 +251,23 @@ function parseMarkdownFeed(
           cells[cellIndex] ?? "",
         ]),
       );
-      listings.push(
-        listingFromMarkdownRow(feed, headers, cells, rawFields, sourceUrl),
+      const listing = listingFromMarkdownRow(
+        feed,
+        headers,
+        cells,
+        rawFields,
+        sourceUrl,
       );
+      if (listing) listings.push(listing);
+      else skippedClosedRows += 1;
     }
   }
 
-  if (listings.length === 0) {
+  if (!hasSupportedTable) {
     throw new Error(`GitHub feed ${feed.boardKey} has no supported job table.`);
+  }
+  if (listings.length === 0 && skippedClosedRows === 0) {
+    throw new Error(`GitHub feed ${feed.boardKey} has no ingestible job rows.`);
   }
 
   return listings;
@@ -267,7 +279,7 @@ function listingFromMarkdownRow(
   cells: string[],
   sourceData: Record<string, unknown>,
   sourceUrl: string,
-): RawCareerJobListing {
+): RawCareerJobListing | undefined {
   const rawCompany = findCell(headers, cells, COLUMN_ALIASES.company);
   const rawTitle = findCell(headers, cells, COLUMN_ALIASES.title);
   const rawApplyUrl = findCell(headers, cells, COLUMN_ALIASES.applyUrl);
@@ -298,6 +310,9 @@ function listingFromMarkdownRow(
   if (!title) {
     throw new Error(`GitHub feed ${feed.boardKey} row is missing title.`);
   }
+  // Simplify keeps closed rows in the feed with a lock icon in place of the
+  // application link. They are not ingestible listings, so skip them.
+  if (!applyUrl && /🔒|🔐/u.test(rawApplyUrl)) return undefined;
   if (!applyUrl) {
     throw new Error(
       `GitHub feed ${feed.boardKey} row is missing an application URL.`,
@@ -312,7 +327,10 @@ function listingFromMarkdownRow(
     applyUrl,
     sourceUrl,
     ...(postedAt ? { postedAt } : {}),
-    locationTexts: rawLocation.trim() ? [rawLocation.trim()] : [],
+    locationTexts: rawLocation
+      .split(/\r?\n/)
+      .map((location) => location.trim())
+      .filter(Boolean),
     sourceData,
   };
 }

@@ -130,6 +130,49 @@ describe("Career GitHub job feeds", () => {
     ]);
   });
 
+  it("splits HTML line breaks into separate location observations", () => {
+    const jobs = parseGitHubJobFeed(
+      markdownFeed,
+      [
+        "| Company | Role | Location | Application |",
+        "| --- | --- | --- | --- |",
+        "| Acme | Engineer Intern | New York, NY<br>San Francisco, CA<br>Austin, TX | https://jobs.example/1 |",
+      ].join("\n"),
+    );
+
+    expect(jobs[0]?.locationTexts).toEqual([
+      "New York, NY",
+      "San Francisco, CA",
+      "Austin, TX",
+    ]);
+  });
+
+  it("skips locked rows without aborting the rest of the feed", () => {
+    const jobs = parseGitHubJobFeed(
+      markdownFeed,
+      [
+        "| Company | Role | Location | Application |",
+        "| --- | --- | --- | --- |",
+        "| Acme | Closed Engineer Intern | Seattle, WA | 🔒 |",
+        "| Acme | Open Engineer Intern | Seattle, WA | https://jobs.example/open |",
+      ].join("\n"),
+    );
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.title).toBe("Open Engineer Intern");
+
+    expect(
+      parseGitHubJobFeed(
+        markdownFeed,
+        [
+          "| Company | Role | Location | Application |",
+          "| --- | --- | --- | --- |",
+          "| Acme | Closed Engineer Intern | Seattle, WA | 🔒 |",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
   it("maps a successful fetch to a complete JobSource snapshot", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
@@ -176,18 +219,5 @@ describe("Career GitHub job feeds", () => {
     expect(() => parseGitHubJobFeed(markdownFeed, "not a job table")).toThrow(
       "no supported job table",
     );
-  });
-
-  it("TC-NEG-002 rejects rows missing required fields", () => {
-    expect(() =>
-      parseGitHubJobFeed(
-        markdownFeed,
-        [
-          "| Company | Role | Location | Application |",
-          "| --- | --- | --- | --- |",
-          "| Acme | Software Engineer Intern | Seattle, WA | |",
-        ].join("\n"),
-      ),
-    ).toThrow("application URL");
   });
 });

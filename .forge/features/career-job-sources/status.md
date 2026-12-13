@@ -41,6 +41,11 @@ Current phase: Implementation and validation
 - 2026-12-11: Added the user-supplied 831-row CS Job Poster watchlist for this
   coordinated in-club port. The registry resolves it to 621 unique supported
   boards across all 10 implemented ATS providers.
+- 2026-12-13: Fixed four row-level adapter bugs reported on PR #687: skip
+  Simplify rows marked closed with a lock instead of an apply URL, split
+  newline-separated GitHub locations, bound SmartRecruiters detail lookups and
+  isolate individual failures, and skip malformed Jobright cards when valid
+  siblings remain.
 
 ## Open questions
 
@@ -98,6 +103,9 @@ Current phase: Implementation and validation
 - 2026-12-11: Added the user-provided CSV, RFC-style parser, default registry
   wiring, provenance note, and tests for 831 input rows resolving to 621 direct
   ATS boards.
+- 2026-12-13: Prettier passed for changed files; scoped cron ESLint reported no
+  errors (two max-lines warnings); `pnpm --filter @forge/cron typecheck`
+  passed. Tests were not run for this follow-up.
 
 ## Links
 

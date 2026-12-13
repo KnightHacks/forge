@@ -45,8 +45,12 @@ These fields match `careerJobSourceSnapshotSchema` and
 `careerJobListingSchema` in `@forge/validators` on the #649 branch. The API
 validates each listing independently and records invalid-listing rejections;
 Cron does not gate a complete snapshot on the strict whole-snapshot schema.
-Cron still fails the source run when its response is malformed or a returned
-job row lacks required observation fields.
+Cron fails the source run when the source response itself is malformed or
+required row data such as company/title is missing. Source-specific row
+exceptions are isolated: Markdown feed rows with a lock marker instead of an
+application URL, failed SmartRecruiters detail lookups, and malformed Jobright
+cards are skipped without discarding valid sibling listings. SmartRecruiters
+detail lookups are bounded to five concurrent requests.
 
 These fields align with `JobSource`, `Job`, and `JobObservation` in the merged
 `@forge/db` schema. The API owns company/title/location normalization,
@@ -64,9 +68,10 @@ None. These are Cron-internal adapters, not tRPC procedures or REST endpoints.
 ## Validation
 
 Adapters must validate source responses and required observation fields before
-returning records. A malformed response, missing required data, or unsuccessful
-HTTP response must reject that source run rather than produce incomplete
-observations or silent partial success.
+returning records. A malformed top-level response or missing required company
+or title must reject that source run. The source-specific row exceptions above
+skip only the affected row so a locked feed entry, one failed details endpoint,
+or one malformed card cannot discard valid sibling listings.
 
 Keep the source's posted-date and location text separate from any later API-side
 normalization.
