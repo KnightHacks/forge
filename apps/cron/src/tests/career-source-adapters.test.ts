@@ -512,6 +512,50 @@ describe("Career direct ATS sources", () => {
       ),
     ).rejects.toThrow("missing required job fields");
   });
+
+  it("logs a failed SmartRecruiters detail request and keeps valid postings", async () => {
+    const board: DirectAtsBoard = {
+      provider: "smartrecruiters",
+      token: "acme",
+      companyLabel: "Acme",
+      careersUrl: "https://jobs.smartrecruiters.com/acme",
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const getJson = vi
+      .fn()
+      .mockResolvedValueOnce({
+        content: [
+          {
+            id: "failed-posting",
+            ref: "https://api.example/posting/failed",
+          },
+          listingRecord({
+            id: "valid-posting",
+            postingUrl: "https://jobs.example/valid-posting",
+          }),
+        ],
+      })
+      .mockRejectedValueOnce(new Error("HTTP 429"));
+
+    try {
+      const snapshot = await createDirectAtsSource(board).fetch(
+        mockHttp({
+          getJson,
+        }),
+      );
+
+      expect(snapshot.listings).toHaveLength(1);
+      expect(snapshot.listings[0]?.externalId).toBe("valid-posting");
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("https://api.example/posting/failed"),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("Error: HTTP 429"),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe("Career source HTTP policy", () => {

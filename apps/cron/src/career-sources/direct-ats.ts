@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { logger } from "@forge/utils";
+
 import type {
   CareerJobSourceSnapshot,
   JobSourceAdapter,
@@ -463,10 +465,22 @@ async function smartRecruitersListings(
       }),
     );
 
-    for (const result of resolvedRows) {
+    for (const [index, result] of resolvedRows.entries()) {
       // Keep a single failed posting detail request from discarding valid rows
       // returned by the board. The batch size bounds concurrent requests.
-      if (result.status === "rejected") continue;
+      if (result.status === "rejected") {
+        const row = batch[index];
+        if (!row) continue;
+        const postingRef = firstString(row, ["ref", "id", "uuid"]);
+        const reason =
+          result.reason instanceof Error
+            ? `${result.reason.name}: ${result.reason.message}`
+            : String(result.reason);
+        logger.warn(
+          `SmartRecruiters detail request failed for ${board.companyLabel} (${postingRef || "unknown posting"}): ${reason}`,
+        );
+        continue;
+      }
       const listing = normalizeAtsItem(result.value, board);
       if (!listing) {
         throw new Error(
