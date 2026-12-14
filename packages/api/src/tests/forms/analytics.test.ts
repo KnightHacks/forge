@@ -188,4 +188,31 @@ describe("generic form analytics", () => {
       ],
     });
   });
+
+  it("labels a renamed option with its newest name and keeps one combined count", () => {
+    const response = (id: string, label: string) => {
+      const answer = { kind: "option", label, value: "workshops" };
+      return {
+        answers: { [ids.checkbox]: [answer], [ids.choice]: answer },
+        id,
+        snapshot: snapshot(),
+      };
+    };
+    const analytics = summarizeFormResponses({
+      definition,
+      // Newest first, as `listPlatformResponses` supplies them.
+      responses: [
+        response("response-newest", "Workshops"),
+        response("response-oldest", "Worksops"),
+      ],
+    });
+
+    const renamed = [{ count: 2, label: "Workshops", value: "workshops" }];
+    expect(analytics.byQuestion[ids.choice]).toMatchObject({
+      categories: renamed,
+    });
+    expect(analytics.byQuestion[ids.checkbox]).toMatchObject({
+      selections: renamed,
+    });
+  });
 });

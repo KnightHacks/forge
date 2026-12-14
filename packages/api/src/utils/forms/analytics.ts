@@ -87,7 +87,9 @@ function choiceSummary(values: readonly unknown[]) {
       const current = categories.get(key);
       categories.set(key, {
         count: (current?.count ?? 0) + 1,
-        label: answer.label,
+        // Responses arrive newest first, so the first label seen is the latest
+        // name for an option that was renamed after people had answered.
+        label: current?.label ?? answer.label,
         value: answer.value,
       });
     } else if (isOtherAnswer(answer)) {
@@ -121,7 +123,7 @@ function checkboxSummary(values: readonly unknown[]) {
       const current = selections.get(selection.value);
       selections.set(selection.value, {
         count: (current?.count ?? 0) + 1,
-        label: selection.label,
+        label: current?.label ?? selection.label,
         value: selection.value,
       });
     }
