@@ -406,6 +406,18 @@ function normalizeAtsItem(
     title: firstString(item, ["title", "Title", "text", "name"]),
     applyUrl: applicationUrl,
     location,
+    ...(board.provider === "ashby"
+      ? {
+          locationTexts: [
+            location,
+            ...(Array.isArray(item.secondaryLocations)
+              ? item.secondaryLocations
+                  .filter(isRecord)
+                  .map((secondaryLocation) => secondaryLocation.location)
+              : []),
+          ].filter((value) => value !== undefined && value !== null),
+        }
+      : {}),
     externalId: firstString(item, [
       "id",
       "uuid",

@@ -457,6 +457,35 @@ describe("Career direct ATS sources", () => {
     },
   );
 
+  it("includes Ashby secondary locations and preserves the source payload", async () => {
+    const board: DirectAtsBoard = {
+      provider: "ashby",
+      token: "acme",
+      companyLabel: "Acme",
+      careersUrl: "https://jobs.ashbyhq.com/acme",
+    };
+    const ashbyJob = listingRecord({
+      id: "ashby-multiple-locations",
+      title: "Software Engineer Intern",
+      jobUrl: "https://jobs.example/ashby-multiple-locations",
+      location: "London, UK",
+      secondaryLocations: [
+        { location: "San Francisco, CA" },
+        { location: "Austin, TX" },
+      ],
+    });
+    const snapshot = await createDirectAtsSource(board).fetch(
+      mockHttp({ getJson: vi.fn(resolved({ jobs: [ashbyJob] })) }),
+    );
+
+    expect(snapshot.listings[0]?.locationTexts).toEqual([
+      "London, UK",
+      "San Francisco, CA",
+      "Austin, TX",
+    ]);
+    expect(snapshot.listings[0]?.sourceData).toBe(ashbyJob);
+  });
+
   it("deduplicates supported seed boards and ignores inactive or unsupported rows", () => {
     const boards = buildDirectAtsBoards([
       {
