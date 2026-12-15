@@ -54,7 +54,8 @@ export async function listPlatformResponses(
     })
     .from(FormResponse)
     .innerJoin(Member, eq(FormResponse.userId, Member.userId))
-    .where(eq(FormResponse.form, form.id));
+    .where(eq(FormResponse.form, form.id))
+    .orderBy(desc(FormResponse.createdAt), desc(FormResponse.id));
   const definition = normalizeStoredFormDefinition(form.id, form.formData);
   const responses = rows.map((row) => {
     const normalized = normalizeStoredFormResponse({
@@ -345,7 +346,8 @@ export async function exportPlatformResponses(
     })
     .from(FormResponse)
     .innerJoin(Member, eq(FormResponse.userId, Member.userId))
-    .where(eq(FormResponse.form, form.id));
+    .where(eq(FormResponse.form, form.id))
+    .orderBy(desc(FormResponse.createdAt), desc(FormResponse.id));
   const definition = normalizeStoredFormDefinition(form.id, form.formData);
   const csv = serializeFormResponsesCsv({
     definition,
