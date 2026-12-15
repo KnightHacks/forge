@@ -1,4 +1,8 @@
 export {
+  runJobDeliveryCycle,
+  runJobDigestCycle,
+} from "./utils/job-board/delivery";
+export {
   ingestJobSnapshot,
   JobSourceLeaseLostError,
 } from "./utils/job-board/ingest";

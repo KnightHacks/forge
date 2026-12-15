@@ -1,0 +1,656 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import type { db } from "@forge/db/client";
+import type * as JobBoardSchema from "@forge/db/schemas/job-board";
+import type { DisposableDatabase } from "@forge/db/testing";
+import { eq, sql } from "@forge/db";
+import { User } from "@forge/db/schemas/auth";
+import { Member } from "@forge/db/schemas/knight-hacks";
+import {
+  canRunDatabaseTests,
+  provisionDisposableDatabase,
+} from "@forge/db/testing";
+
+import type * as AlertMatching from "../../utils/job-board/alert-matching";
+import type * as Delivery from "../../utils/job-board/delivery";
+import { insertJobBoardTestMember } from "../job-board/member-fixture";
+
+const mode = vi.hoisted(() => ({
+  nodeEnv: "production",
+  failRecipients: false,
+}));
+vi.mock("../../env", () => ({
+  env: {},
+  isBladeE2E: false,
+  get nodeEnv() {
+    return mode.nodeEnv;
+  },
+}));
+vi.mock("../../utils/job-board/alert-matching", async (importOriginal) => {
+  const actual = await importOriginal<typeof AlertMatching>();
+  return {
+    ...actual,
+    findAlertRecipientsForJob: (
+      ...args: Parameters<typeof actual.findAlertRecipientsForJob>
+    ) =>
+      mode.failRecipients
+        ? Promise.reject(new Error("connection reset"))
+        : actual.findAlertRecipientsForJob(...args),
+  };
+});
+
+const CHANNEL = "111111111111111111";
+const NEW_GRAD_CHANNEL = "222222222222222222";
+const GUILD = "999999999999999999";
+const ROLE = "444444444444444444";
+// 10:00 Eastern, Friday 2026-11-20.
+const NOW = new Date("2026-11-20T15:00:00Z");
+const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+/** Times read the cycle's clock, which moves a few real milliseconds. */
+function expectJustAfter(value: Date | null | undefined, date: Date) {
+  const gap = (value?.getTime() ?? Number.NaN) - date.getTime();
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(1_000);
+}
+
+type Body = Parameters<Delivery.JobDeliveryGateway["post"]>[1];
+
+/** A channel that keeps what was posted, so recovery can read it back. */
+function fakeDiscord() {
+  const messages: (Delivery.ChannelMessage & { body: Body })[] = [];
+  let nextId = 1_000_000_000_000_000_000n;
+  const record = (body: Body) => {
+    const id = String(nextId++);
+    messages.push({
+      id,
+      body,
+      content: body.content ?? "",
+      author: { bot: true },
+      embeds: (body.embeds ?? []).map((embed) => ({
+        ...(embed.footer ? { footer: { text: embed.footer.text } } : {}),
+      })),
+    });
+    return { id };
+  };
+  const gateway = {
+    post: vi.fn((_channelId: string, body: Body) =>
+      Promise.resolve(record(body)),
+    ),
+    listMessagesAfter: vi.fn(() => Promise.resolve([...messages])),
+    guildId: vi.fn(() => Promise.resolve(GUILD)),
+    channelId: vi.fn((track: string) =>
+      Promise.resolve(track === "internship" ? CHANNEL : NEW_GRAD_CHANNEL),
+    ),
+    digestRoleId: vi.fn(() => Promise.resolve(ROLE)),
+  };
+  return { gateway, messages, record };
+}
+
+const httpError = (status: number) =>
+  Object.assign(new Error(`HTTP ${status}`), { status });
+
+describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
+  let client: typeof db;
+  let schema: typeof JobBoardSchema;
+  let database: DisposableDatabase;
+  let delivery: typeof Delivery;
+  let serial = 0;
+
+  async function insertJob(
+    overrides: Partial<typeof JobBoardSchema.Job.$inferInsert> = {},
+  ) {
+    serial++;
+    const seen = new Date(NOW.getTime() - 60 * 60_000);
+    const [job] = await client
+      .insert(schema.Job)
+      .values({
+        identityKey: `url:https://acme.com/jobs/${serial}`,
+        companyLabel: "Acme",
+        companyKey: "acme",
+        title: `Software Engineer Intern ${serial}`,
+        track: "internship",
+        applyUrl: `https://acme.com/jobs/${serial}`,
+        deliveryState: "pending",
+        deliveryTrack: "internship",
+        discordChannelId: CHANNEL,
+        firstSeenAt: seen,
+        lastSeenAt: seen,
+        ...overrides,
+      })
+      .returning();
+    if (!job) throw new Error("Could not create the job fixture.");
+    await client
+      .insert(schema.JobLocation)
+      .values({ jobId: job.id, sourceText: "Orlando, FL", kind: "unknown" });
+    return job;
+  }
+
+  async function subscribe(count: number) {
+    const ids: string[] = [];
+    for (let index = 0; index < count; index++) {
+      const discordUserId = String(300_000_000_000_000_000n + BigInt(index));
+      const memberId = await insertJobBoardTestMember(client, discordUserId);
+      await client.insert(schema.JobAlertPreference).values({
+        memberId,
+        track: "internship",
+        kind: "company",
+        targetKey: "acme",
+      });
+      ids.push(discordUserId);
+    }
+    return ids;
+  }
+
+  const reload = async (id: string) => {
+    const [job] = await client
+      .select()
+      .from(schema.Job)
+      .where(eq(schema.Job.id, id));
+    return job;
+  };
+
+  beforeAll(async () => {
+    database = await provisionDisposableDatabase("forge_job_delivery");
+    vi.stubEnv("DATABASE_URL", database.url);
+    ({ db: client } = await import("@forge/db/client"));
+    schema = await import("@forge/db/schemas/job-board");
+    delivery = await import("../../utils/job-board/delivery");
+  }, 120_000);
+
+  beforeEach(async () => {
+    mode.nodeEnv = "production";
+    mode.failRecipients = false;
+    vi.restoreAllMocks();
+    await client.execute(
+      sql`TRUNCATE ${schema.JobDigest}, ${schema.JobAlertPreference}, ${schema.JobLocation}, ${schema.Job}, ${Member}, ${User} CASCADE`,
+    );
+  });
+
+  afterAll(async () => {
+    await client.$client.end().catch(() => undefined);
+    await database.drop();
+    vi.unstubAllEnvs();
+  });
+
+  describe("job posts", () => {
+    it("posts a pending job once with a stable nonce and marker", async () => {
+      const job = await insertJob();
+      const { gateway } = fakeDiscord();
+
+      const first = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      const second = await delivery.runJobDeliveryCycle({
+        now: later(5),
+        gateway,
+      });
+
+      expect(first.sent).toBe(1);
+      expect(second.sent).toBe(0);
+      expect(gateway.post).toHaveBeenCalledTimes(1);
+      const [channelId, body] = gateway.post.mock.calls[0] ?? [];
+      const key = `job:${job.id}:0`;
+      expect(channelId).toBe(CHANNEL);
+      expect(body).toMatchObject({
+        nonce: delivery.deliveryNonce(key),
+        enforce_nonce: true,
+        allowed_mentions: { parse: [], users: [] },
+      });
+      expect(body?.nonce?.toString().length).toBeLessThanOrEqual(25);
+      expect(body?.embeds?.[0]?.footer?.text).toContain(
+        delivery.deliveryMarker(key),
+      );
+      const row = await reload(job.id);
+      expect(row).toMatchObject({
+        deliveryState: "sent",
+        deliveryClaimToken: null,
+        deliveryError: null,
+      });
+      expectJustAfter(row?.deliveredAt, NOW);
+    });
+
+    it("sends once when two workers run at the same time", async () => {
+      await insertJob();
+      const { gateway } = fakeDiscord();
+      await Promise.all([
+        delivery.runJobDeliveryCycle({ now: NOW, gateway }),
+        delivery.runJobDeliveryCycle({ now: NOW, gateway }),
+      ]);
+      expect(gateway.post).toHaveBeenCalledTimes(1);
+    });
+
+    it("pings every matched member once, spilling into follow-ups", async () => {
+      const recipients = await subscribe(200);
+      const job = await insertJob();
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(messages).toHaveLength(3);
+      const pinged = messages.flatMap(
+        (message) => message.body.allowed_mentions?.users ?? [],
+      );
+      expect(pinged.sort()).toEqual([...recipients].sort());
+      for (const message of messages) {
+        const users = message.body.allowed_mentions?.users ?? [];
+        expect(users.length).toBeLessThanOrEqual(100);
+        expect(message.content.length).toBeLessThanOrEqual(2000);
+      }
+      expect(messages[2]?.content).toContain(
+        delivery.deliveryMarker(`job:${job.id}:2`),
+      );
+      expect((await reload(job.id))?.discordMessageId).toBe(messages[0]?.id);
+    });
+
+    it("never mentions anyone outside production", async () => {
+      mode.nodeEnv = "development";
+      await subscribe(3);
+      await insertJob();
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(messages).toHaveLength(1);
+      expect(JSON.stringify(messages[0]?.body)).not.toMatch(/<@/);
+      expect(messages[0]?.body.allowed_mentions).toEqual({
+        parse: [],
+        users: [],
+      });
+    });
+
+    it.each([
+      [
+        "closed",
+        { active: false, inactiveAt: NOW },
+        "Closed before it was posted.",
+      ],
+      [
+        "older than 48 hours",
+        {
+          firstSeenAt: new Date(NOW.getTime() - 49 * 3_600_000),
+          lastSeenAt: NOW,
+        },
+        "More than 48 hours old",
+      ],
+    ])("suppresses a job that is %s", async (_name, overrides, reason) => {
+      const job = await insertJob(overrides);
+      const { gateway } = fakeDiscord();
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(result.suppressed).toBe(1);
+      expect(gateway.post).not.toHaveBeenCalled();
+      const row = await reload(job.id);
+      expect(row?.deliveryState).toBe("suppressed");
+      expect(row?.deliveryError).toContain(reason);
+    });
+
+    it("suppresses the same company and title posted in the last 30 days", async () => {
+      const original = await insertJob({ title: "Software Engineer, Intern" });
+      const { gateway } = fakeDiscord();
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      const repost = await insertJob({
+        title: "software engineer - intern",
+        identityKey: "url:https://jobs.example.com/acme/1",
+      });
+      const result = await delivery.runJobDeliveryCycle({
+        now: later(1),
+        gateway,
+      });
+
+      expect(result.suppressed).toBe(1);
+      expect(gateway.post).toHaveBeenCalledTimes(1);
+      expect((await reload(repost.id))?.deliveryError).toContain(original.id);
+    });
+  });
+
+  describe("retries and recovery", () => {
+    it("gives later jobs a lease from the real clock in a slow cycle", async () => {
+      await insertJob();
+      // Seen a minute later, so it is always claimed second.
+      const second = await insertJob({
+        firstSeenAt: new Date(NOW.getTime() - 59 * 60_000),
+        lastSeenAt: new Date(NOW.getTime() - 59 * 60_000),
+      });
+      const { gateway, record } = fakeDiscord();
+      // Each post takes 90 seconds of real time, longer than the lease.
+      const realNow = Date.now.bind(Date);
+      let elapsed = 0;
+      const clock = vi
+        .spyOn(Date, "now")
+        .mockImplementation(() => realNow() + elapsed);
+      let leaseDuringSecondPost: Date | null | undefined;
+      gateway.post.mockImplementation(async (_channelId, body) => {
+        if (gateway.post.mock.calls.length === 2) {
+          leaseDuringSecondPost = (await reload(second.id))
+            ?.deliveryLeaseExpiresAt;
+        }
+        elapsed += 90_000;
+        return record(body);
+      });
+
+      try {
+        const result = await delivery.runJobDeliveryCycle({
+          now: NOW,
+          gateway,
+        });
+        expect(result.sent).toBe(2);
+      } finally {
+        clock.mockRestore();
+      }
+
+      // The second claim happened 90 seconds in, so its lease runs past that.
+      expect(leaseDuringSecondPost?.getTime()).toBeGreaterThan(
+        later(1.5).getTime(),
+      );
+      expect(
+        (await reload(second.id))?.deliveredAt?.getTime(),
+      ).toBeGreaterThanOrEqual(later(3).getTime());
+    });
+
+    it("rechecks a fresh claim that failed before posting", async () => {
+      const job = await insertJob();
+      const { gateway } = fakeDiscord();
+      mode.failRecipients = true;
+
+      const first = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(first.retrying).toBe(1);
+      expect(await reload(job.id)).toMatchObject({
+        deliveryState: "pending",
+        deliveryClaimToken: null,
+        deliveryError: "connection reset",
+      });
+
+      // It closes before the retry: the retry must suppress, not post.
+      mode.failRecipients = false;
+      await client
+        .update(schema.Job)
+        .set({ active: false, inactiveAt: later(1) })
+        .where(eq(schema.Job.id, job.id));
+      const retry = await delivery.runJobDeliveryCycle({
+        now: later(5),
+        gateway,
+      });
+
+      expect(retry.suppressed).toBe(1);
+      expect(gateway.post).not.toHaveBeenCalled();
+    });
+
+    it("retries a refused post later and gives up after eight attempts", async () => {
+      const job = await insertJob();
+      const { gateway } = fakeDiscord();
+      gateway.post.mockRejectedValue(httpError(403));
+
+      const first = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      expect(first.retrying).toBe(1);
+      const refused = await reload(job.id);
+      expect(refused).toMatchObject({
+        deliveryState: "pending",
+        deliveryAttempts: 1,
+        deliveryError: "HTTP 403",
+      });
+      expectJustAfter(
+        refused?.deliveryNextAttemptAt,
+        new Date(NOW.getTime() + 30_000),
+      );
+
+      for (let attempt = 2; attempt <= 8; attempt++) {
+        await delivery.runJobDeliveryCycle({
+          now: later(attempt * 60),
+          gateway,
+        });
+      }
+      expect((await reload(job.id))?.deliveryState).toBe("uncertain");
+      expect(gateway.post).toHaveBeenCalledTimes(8);
+    });
+
+    it("resends with the same nonce when an unknown outcome left no message", async () => {
+      const job = await insertJob();
+      const { gateway, record } = fakeDiscord();
+      gateway.post.mockRejectedValueOnce(httpError(503));
+
+      expect(
+        (await delivery.runJobDeliveryCycle({ now: NOW, gateway })).retrying,
+      ).toBe(1);
+      expect((await reload(job.id))?.deliveryState).toBe("sending");
+      // Still claimed until the backoff lease ends.
+      expect(
+        (await delivery.runJobDeliveryCycle({ now: later(0.25), gateway }))
+          .sent,
+      ).toBe(0);
+
+      gateway.post.mockImplementation((_channelId, body) =>
+        Promise.resolve(record(body)),
+      );
+      expect(
+        (await delivery.runJobDeliveryCycle({ now: later(1), gateway })).sent,
+      ).toBe(1);
+      const nonces = gateway.post.mock.calls.map(([, body]) => body.nonce);
+      expect(nonces).toHaveLength(2);
+      expect(new Set(nonces).size).toBe(1);
+      expect(gateway.listMessagesAfter).toHaveBeenCalledWith(
+        CHANNEL,
+        expect.any(String),
+      );
+    });
+
+    it("records a message found in history instead of posting again", async () => {
+      const job = await insertJob();
+      const { gateway, record } = fakeDiscord();
+      // Discord posts it, then the response is lost.
+      gateway.post.mockImplementationOnce((_channelId, body) => {
+        record(body);
+        return Promise.reject(new Error("socket hang up"));
+      });
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      const result = await delivery.runJobDeliveryCycle({
+        now: later(1),
+        gateway,
+      });
+
+      expect(result.sent).toBe(1);
+      expect(gateway.post).toHaveBeenCalledTimes(1);
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("resumes from the missing follow-up after a crash midway", async () => {
+      await subscribe(170);
+      const job = await insertJob();
+      const { gateway, messages, record } = fakeDiscord();
+      gateway.post
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockRejectedValueOnce(httpError(502));
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      expect(messages).toHaveLength(1);
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect(messages.map((message) => message.body.nonce)).toEqual(
+        [0, 1, 2].map((part) =>
+          delivery.deliveryNonce(`job:${job.id}:${part}`),
+        ),
+      );
+      expect(await reload(job.id)).toMatchObject({
+        deliveryState: "sent",
+        discordMessageId: messages[0]?.id,
+      });
+    });
+
+    it("marks the job uncertain when history is too long to check", async () => {
+      const job = await insertJob();
+      const { gateway } = fakeDiscord();
+      gateway.post.mockRejectedValueOnce(new Error("timeout"));
+      let id = 2_000_000_000_000_000_000n;
+      gateway.listMessagesAfter.mockImplementation(() =>
+        Promise.resolve(
+          Array.from({ length: 100 }, () => ({
+            id: String(id++),
+            content: "chatter",
+            author: { bot: false },
+            embeds: [],
+            body: {},
+          })),
+        ),
+      );
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      const result = await delivery.runJobDeliveryCycle({
+        now: later(1),
+        gateway,
+      });
+
+      expect(result.uncertain).toBe(1);
+      expect(gateway.post).toHaveBeenCalledTimes(1);
+      expect((await reload(job.id))?.deliveryState).toBe("uncertain");
+    });
+
+    it("does not let a worker that lost its claim record the result", async () => {
+      const job = await insertJob();
+      const { gateway, record } = fakeDiscord();
+      gateway.post.mockImplementationOnce(async (_channelId, body) => {
+        // Another worker recovers the row while this send is in flight.
+        await client
+          .update(schema.Job)
+          .set({ deliveryClaimToken: crypto.randomUUID() })
+          .where(eq(schema.Job.id, job.id));
+        return record(body);
+      });
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(result.lost).toBe(1);
+      expect(await reload(job.id)).toMatchObject({
+        deliveryState: "sending",
+        discordMessageId: null,
+      });
+    });
+  });
+
+  describe("daily digest", () => {
+    // 4:30 PM Eastern on 2026-11-20 (EST, UTC-5).
+    const AFTER_DIGEST = new Date("2026-11-20T21:30:00Z");
+    const SCHEDULED = new Date("2026-11-20T21:00:00Z");
+
+    it("finds the latest 4 PM Eastern across daylight saving time", () => {
+      expect(delivery.digestSchedule(NOW)).toEqual({
+        dateKey: "2026-11-19",
+        scheduledAt: new Date("2026-11-19T21:00:00Z"),
+        windowStart: new Date("2026-11-18T21:00:00Z"),
+      });
+      // Daylight time ends 2026-11-01: the window spans 25 hours.
+      expect(delivery.digestSchedule(new Date("2026-11-01T22:00:00Z"))).toEqual(
+        {
+          dateKey: "2026-11-01",
+          scheduledAt: new Date("2026-11-01T21:00:00Z"),
+          windowStart: new Date("2026-10-31T20:00:00Z"),
+        },
+      );
+    });
+
+    async function sentJob(deliveredAt: Date, title: string) {
+      const job = await insertJob({ title });
+      await client
+        .update(schema.Job)
+        .set({
+          deliveryState: "sent",
+          discordMessageId: String(5_000_000_000_000_000_000n + BigInt(serial)),
+          deliveredAt,
+        })
+        .where(eq(schema.Job.id, job.id));
+      return job;
+    }
+
+    it("sends one brief per track per day, pinging the synced role", async () => {
+      await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
+      await sentJob(new Date("2026-11-19T20:00:00Z"), "Before window");
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+      await delivery.runJobDigestCycle({ now: later(400), gateway });
+
+      const digests = await client.select().from(schema.JobDigest);
+      expect(digests).toHaveLength(2);
+      expect(
+        Object.fromEntries(
+          digests.map((row) => [row.track, row.deliveryState]),
+        ),
+      ).toEqual({ internship: "sent", new_grad: "suppressed" });
+      expect(digests[0]?.scheduledAt).toEqual(SCHEDULED);
+
+      expect(messages).toHaveLength(1);
+      const body = messages[0]?.body;
+      expect(body?.content).toBe(`<@&${ROLE}>`);
+      expect(body?.allowed_mentions).toEqual({ parse: [], roles: [ROLE] });
+      expect(body?.embeds?.[0]?.description).toContain("Inside window");
+      expect(body?.embeds?.[0]?.description).not.toContain("Before window");
+      expect(body?.embeds?.[0]?.description).toContain(
+        `https://discord.com/channels/${GUILD}/${CHANNEL}/`,
+      );
+      expect(gateway.digestRoleId).toHaveBeenCalledWith("internship");
+    });
+
+    it("waits two minutes past 4 PM so late job posts make the brief", async () => {
+      // Stamped one second before 4 PM by a send still finishing.
+      await sentJob(new Date("2026-11-20T20:59:59Z"), "Last second");
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDigestCycle({
+        now: new Date("2026-11-20T21:01:00Z"),
+        gateway,
+      });
+      expect(
+        (await client.select().from(schema.JobDigest)).filter(
+          (row) => row.scheduledAt.getTime() === SCHEDULED.getTime(),
+        ),
+      ).toHaveLength(0);
+
+      await delivery.runJobDigestCycle({
+        now: new Date("2026-11-20T21:02:00Z"),
+        gateway,
+      });
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.body.embeds?.[0]?.description).toContain(
+        "Last second",
+      );
+    });
+
+    it("still posts the brief when the role sync fails", async () => {
+      await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
+      const { gateway, messages } = fakeDiscord();
+      gateway.digestRoleId.mockRejectedValue(new Error("missing permission"));
+
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.body.content).toBeUndefined();
+      expect(messages[0]?.body.allowed_mentions).toEqual({
+        parse: [],
+        roles: [],
+      });
+    });
+
+    it("lists twelve jobs and counts the rest", async () => {
+      for (let index = 0; index < 15; index++) {
+        await sentJob(new Date("2026-11-20T14:00:00Z"), `Role ${index}`);
+      }
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+
+      const description = messages[0]?.body.embeds?.[0]?.description ?? "";
+      expect(description.match(/^• /gm)).toHaveLength(12);
+      expect(description).toContain("+ 3 more");
+    });
+  });
+});
