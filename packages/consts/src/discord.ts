@@ -85,14 +85,16 @@ export const CONFIG_KEY_CONSUMERS = {
   ],
   log_channel: ["Blade admin action log embeds"],
   recruiting_channel: ["Recruiting notifications posted by form callbacks"],
-  career_internship_channel: [],
-  career_new_grad_channel: [],
+  career_internship_channel: ["Internship daily digests"],
+  career_new_grad_channel: ["New-grad daily digests"],
   career_source_health_channel: [],
   career_internship_digest_role: [
     "Internship digest subscriptions and role repair",
+    "Internship daily digest role ping",
   ],
   career_new_grad_digest_role: [
     "New-grad digest subscriptions and role repair",
+    "New-grad daily digest role ping",
   ],
   alumni_role: ["Nightly alumni grant/revoke cron"],
   officer_role: [],

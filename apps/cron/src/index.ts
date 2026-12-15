@@ -1,6 +1,7 @@
 import { alumniAssign } from "./crons/alumni-assign";
 import { capybara, cat, duck, goat } from "./crons/animals";
 import { backupFilteredDb } from "./crons/backup-filtered-db";
+import { careerDelivery } from "./crons/career-delivery";
 import { discordArchive } from "./crons/discord-archive";
 import { emailDelivery } from "./crons/email-delivery";
 import { eventPublication } from "./crons/event-publication";
@@ -38,5 +39,6 @@ issueReminders.schedule();
 issueAttachmentCleanup.schedule();
 formCallbacks.schedule();
 formAttachmentCleanup.schedule();
+careerDelivery.schedule();
 emailDelivery.schedule();
 eventPublication.schedule();
