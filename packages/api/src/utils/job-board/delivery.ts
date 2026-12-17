@@ -39,6 +39,7 @@ const HISTORY_PAGES = 10;
 const DIGEST_HOUR = 16;
 const DIGEST_GRACE_MS = 2 * 60_000;
 const DIGEST_VISIBLE_JOBS = 12;
+const DESCRIPTION_LIMIT = 4096;
 const DISCORD_EPOCH = 1_420_070_400_000n;
 
 type Track = JOB_BOARD.JobTrack;
@@ -62,8 +63,10 @@ export interface JobDeliveryGateway {
   ) => Promise<ChannelMessage[]>;
   guildId: () => Promise<string>;
   channelId: (track: Track) => Promise<string>;
-  /** Syncs the digest role with members' opt-ins, then returns its id. */
-  digestRoleId: (track: Track) => Promise<string>;
+  /** Syncs the digest role with members' opt-ins; returns the role it checked. */
+  syncDigestRole: (
+    track: Track,
+  ) => Promise<{ roleId: string; revokeFailed: number }>;
 }
 
 const discordGateway: JobDeliveryGateway = {
@@ -80,12 +83,7 @@ const discordGateway: JobDeliveryGateway = {
     track === "internship"
       ? getDiscordConfigId("career_internship_channel")
       : getDiscordConfigId("career_new_grad_channel"),
-  async digestRoleId(track) {
-    await reconcileDigestRole(db, track);
-    return track === "internship"
-      ? getDiscordConfigId("career_internship_digest_role")
-      : getDiscordConfigId("career_new_grad_digest_role");
-  },
+  syncDigestRole: (track) => reconcileDigestRole(db, track),
 };
 
 /** One message to send, with the marker recovery looks for in history. */
@@ -786,17 +784,27 @@ export function digestEmbed({
     month: "short",
     day: "numeric",
   }).format(scheduledAt);
-  const lines = jobs.slice(0, DIGEST_VISIBLE_JOBS).map((job) => {
+  const header = `**${jobs.length} new ${label.toLowerCase()} role${jobs.length === 1 ? "" : "s"}** since the last brief\n`;
+  const more = (count: number) => `*+ ${count} more in this channel.*`;
+  // Escaping can double a title's length, so rows are added only while the
+  // description, plus room for the "+N more" line, fits Discord's limit.
+  const budget = DESCRIPTION_LIMIT - more(jobs.length).length - 1;
+  const lines: string[] = [];
+  let length = header.length;
+  for (const job of jobs.slice(0, DIGEST_VISIBLE_JOBS)) {
     const text = escapeMarkdown(
       `${clip(job.companyLabel, 60)} — ${clip(job.title, 110)}`,
     );
-    return `• [${text}](https://discord.com/channels/${guildId}/${channelId}/${job.discordMessageId})`;
-  });
-  const hidden = jobs.length - DIGEST_VISIBLE_JOBS;
-  if (hidden > 0) lines.push(`*+ ${hidden} more in this channel.*`);
+    const line = `• [${text}](https://discord.com/channels/${guildId}/${channelId}/${job.discordMessageId})`;
+    if (length + 1 + line.length > budget) break;
+    lines.push(line);
+    length += 1 + line.length;
+  }
+  const hidden = jobs.length - lines.length;
+  if (hidden > 0) lines.push(more(hidden));
   return {
     title: `${label} Daily Brief — ${day}`,
-    description: `**${jobs.length} new ${label.toLowerCase()} role${jobs.length === 1 ? "" : "s"}** since the last brief\n\n${lines.join("\n")}`,
+    description: `${header}\n${lines.join("\n")}`,
     footer: { text: `Knight Hacks Careers · ${deliveryMarker(key)}` },
   };
 }
@@ -867,7 +875,15 @@ async function deliverDigest(
   let roleId: string | null = null;
   if (isProduction()) {
     try {
-      roleId = await gateway.digestRoleId(digest.track);
+      const sync = await gateway.syncDigestRole(digest.track);
+      if (sync.revokeFailed === 0) {
+        roleId = sync.roleId;
+      } else {
+        // Someone who opted out may still hold the role; don't ping it.
+        logger.warn(
+          `Career digest skipped the ${digest.track} ping: ${sync.revokeFailed} opt-outs still hold the role.`,
+        );
+      }
     } catch (error) {
       // The brief still goes out; it just doesn't ping the role.
       logger.error(`Career digest role sync failed for ${digest.track}`, error);

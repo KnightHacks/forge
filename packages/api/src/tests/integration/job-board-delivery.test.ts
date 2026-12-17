@@ -65,13 +65,18 @@ type Body = Parameters<Delivery.JobDeliveryGateway["post"]>[1];
 
 /** A channel that keeps what was posted, so recovery can read it back. */
 function fakeDiscord() {
-  const messages: (Delivery.ChannelMessage & { body: Body })[] = [];
-  let nextId = 1_000_000_000_000_000_000n;
-  const record = (body: Body) => {
+  const messages: (Delivery.ChannelMessage & {
+    body: Body;
+    channelId: string;
+  })[] = [];
+  // Real snowflakes for posts at NOW, so recovery's `after` cursor matters.
+  let nextId = (BigInt(NOW.getTime()) - 1_420_070_400_000n) << 22n;
+  const record = (body: Body, channelId = CHANNEL) => {
     const id = String(nextId++);
     messages.push({
       id,
       body,
+      channelId,
       content: body.content ?? "",
       author: { bot: true },
       embeds: (body.embeds ?? []).map((embed) => ({
@@ -81,15 +86,27 @@ function fakeDiscord() {
     return { id };
   };
   const gateway = {
-    post: vi.fn((_channelId: string, body: Body) =>
-      Promise.resolve(record(body)),
+    post: vi.fn((channelId: string, body: Body) =>
+      Promise.resolve(record(body, channelId)),
     ),
-    listMessagesAfter: vi.fn(() => Promise.resolve([...messages])),
+    listMessagesAfter: vi.fn((channelId: string, afterId: string) =>
+      Promise.resolve(
+        messages
+          .filter(
+            (message) =>
+              message.channelId === channelId &&
+              BigInt(message.id) > BigInt(afterId),
+          )
+          .slice(0, 100),
+      ),
+    ),
     guildId: vi.fn(() => Promise.resolve(GUILD)),
     channelId: vi.fn((track: string) =>
       Promise.resolve(track === "internship" ? CHANNEL : NEW_GRAD_CHANNEL),
     ),
-    digestRoleId: vi.fn(() => Promise.resolve(ROLE)),
+    syncDigestRole: vi.fn(() =>
+      Promise.resolve({ roleId: ROLE, revokeFailed: 0 }),
+    ),
   };
   return { gateway, messages, record };
 }
@@ -239,7 +256,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(pinged.sort()).toEqual([...recipients].sort());
       for (const message of messages) {
         const users = message.body.allowed_mentions?.users ?? [];
-        expect(users.length).toBeLessThanOrEqual(100);
+        expect(users.length).toBeLessThanOrEqual(80);
         expect(message.content.length).toBeLessThanOrEqual(2000);
       }
       expect(messages[2]?.content).toContain(
@@ -500,6 +517,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
             author: { bot: false },
             embeds: [],
             body: {},
+            channelId: CHANNEL,
           })),
         ),
       );
@@ -597,7 +615,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(body?.embeds?.[0]?.description).toContain(
         `https://discord.com/channels/${GUILD}/${CHANNEL}/`,
       );
-      expect(gateway.digestRoleId).toHaveBeenCalledWith("internship");
+      expect(gateway.syncDigestRole).toHaveBeenCalledWith("internship");
     });
 
     it("waits two minutes past 4 PM so late job posts make the brief", async () => {
@@ -628,7 +646,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
     it("still posts the brief when the role sync fails", async () => {
       await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
       const { gateway, messages } = fakeDiscord();
-      gateway.digestRoleId.mockRejectedValue(new Error("missing permission"));
+      gateway.syncDigestRole.mockRejectedValue(new Error("missing permission"));
 
       await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
 
@@ -638,6 +656,54 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         parse: [],
         roles: [],
       });
+    });
+
+    it("skips the role ping when an opted-out member kept the role", async () => {
+      await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
+      const { gateway, messages } = fakeDiscord();
+      gateway.syncDigestRole.mockResolvedValue({
+        roleId: ROLE,
+        revokeFailed: 1,
+      });
+
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.body.content).toBeUndefined();
+      expect(messages[0]?.body.allowed_mentions).toEqual({
+        parse: [],
+        roles: [],
+      });
+    });
+
+    it("keeps a brief of heavily escaped titles under Discord's limit", () => {
+      const jobs = Array.from({ length: 12 }, (_, index) => ({
+        companyLabel: "a_".repeat(30),
+        title: "b*".repeat(55),
+        discordMessageId: String(5_000_000_000_000_000_000n + BigInt(index)),
+      }));
+
+      const description =
+        delivery.digestEmbed({
+          channelId: CHANNEL,
+          guildId: GUILD,
+          jobs,
+          key: "digest:internship:2026-11-20",
+          scheduledAt: SCHEDULED,
+          track: "internship",
+        }).description ?? "";
+
+      expect(description.length).toBeLessThanOrEqual(4096);
+      const listed = description.match(/^• .*\)$/gm) ?? [];
+      const hidden = Number(/\+ (\d+) more/.exec(description)?.[1] ?? 0);
+      expect(listed.length + hidden).toBe(12);
+      for (const line of listed) {
+        expect(line).toMatch(
+          new RegExp(
+            `\\(https://discord\\.com/channels/${GUILD}/${CHANNEL}/\\d+\\)$`,
+          ),
+        );
+      }
     });
 
     it("lists twelve jobs and counts the rest", async () => {

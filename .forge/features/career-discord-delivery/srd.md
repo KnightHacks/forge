@@ -68,8 +68,12 @@ No tRPC procedures. Only cron calls `@forge/api/job-board.server`.
 - Select jobs `sent` with the same `deliveryTrack` and channel and
   `deliveredAt` in `(windowStart, windowEnd]`. An empty window is
   `suppressed`.
-- In production, run `reconcileDigestRole` (#650), then ping the role with
-  `allowed_mentions.roles`. If the sync fails, post without the ping.
+- In production, run `reconcileDigestRole` (#650), then ping the role it
+  checked with `allowed_mentions.roles`. If the sync fails, or any opt-out
+  could not be removed from the role, post without the ping. Failed grants
+  don't block the ping: they only mean someone misses it.
+- List up to 12 jobs, but only as many as fit Discord's 4,096-character
+  description after escaping; the rest are counted in "+N more".
 
 ## Validation
 
@@ -86,8 +90,12 @@ Known limits:
   chunking can shift, so a member could be missed or pinged twice.
 - Two jobs with the same title claimed at the same moment both pass the
   repeat check.
-- A digest skipped for a whole day (cron down past midnight) isn't made up
-  the next day. The next brief covers only its own window.
+- If cron is down at 4 PM, the missed brief is sent late when cron comes
+  back, until the next 4 PM. Only the most recent missed day is sent; older
+  ones aren't made up.
+- Recovery trusts channel history. The bot needs Read Message History in
+  both career channels: without it Discord returns no messages, and a lost
+  response could be posted twice once the nonce window passes.
 
 ## Discord integration
 
