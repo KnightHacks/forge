@@ -284,9 +284,11 @@ describe.runIf(runLocally)(
       });
 
       expect(await reconcileDigestRole(db, "internship", gateway)).toEqual({
+        roleId: internshipRoleId,
         granted: 1,
         revoked: 1,
         failed: 1,
+        revokeFailed: 0,
       });
       expect(gateway.grantRole).toHaveBeenCalledTimes(2);
       const failedGrant = gateway.grantRole.mock.calls[0]?.[0];
@@ -302,9 +304,11 @@ describe.runIf(runLocally)(
 
       gateway.grantRole.mockClear();
       expect(await reconcileDigestRole(db, "internship", gateway)).toEqual({
+        roleId: internshipRoleId,
         granted: 1,
         revoked: 0,
         failed: 0,
+        revokeFailed: 0,
       });
       expect(gateway.grantRole).toHaveBeenCalledExactlyOnceWith(
         failedGrant,
@@ -365,9 +369,11 @@ describe.runIf(runLocally)(
       const remove = vi.spyOn(api, "delete").mockResolvedValue(undefined);
 
       expect(await services.reconcileDigestRole(db, "new_grad")).toEqual({
+        roleId: newGradRoleId,
         granted: 1,
         revoked: 1,
         failed: 0,
+        revokeFailed: 0,
       });
       expect(get).toHaveBeenCalledTimes(2);
       expect(put).toHaveBeenCalledExactlyOnceWith(

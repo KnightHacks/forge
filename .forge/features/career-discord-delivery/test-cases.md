@@ -18,7 +18,7 @@ Status: Draft
 | ------ | ----------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------- |
 | TC-001 | A pending job                                               | Two cycles                 | One post with a 22-character nonce, `enforce_nonce` and the marker; `sent`      |
 | TC-002 | A pending job                                               | Two workers at once        | One post                                                                        |
-| TC-003 | 200 members match the job                                   | Deliver                    | Post plus 2 follow-ups; each member pinged once, at most 100 per message        |
+| TC-003 | 200 members match the job                                   | Deliver                    | Post plus 2 follow-ups; each member pinged once, at most 80 per message         |
 | TC-004 | Development, 3 matching members                             | Deliver                    | One post, no `<@`, `parse: []`                                                  |
 | TC-005 | Job closed, or first seen 49 hours ago                      | Deliver                    | `suppressed` with the reason; nothing posted                                    |
 | TC-006 | Same company and title as a job sent today                  | Deliver                    | `suppressed`, naming the earlier job                                            |
@@ -36,3 +36,5 @@ Status: Draft
 | TC-018 | Two jobs; each post takes 90 s of real time                 | Deliver                    | The second claim's lease and `deliveredAt` follow real time, past 90 s          |
 | TC-019 | Recipient lookup fails once; the job then closes            | Deliver, retry             | `pending` with no post, then `suppressed` on retry                              |
 | TC-020 | A job sent at 3:59:59 PM Eastern                            | Digest at 4:01, then 4:02  | No brief at 4:01; the 4:02 brief lists the job                                  |
+| TC-021 | 12 jobs whose titles escape to double length                | Build the brief            | Description at most 4,096 characters; listed plus "+N more" equals 12           |
+| TC-022 | Role sync could not remove an opted-out member              | Digest                     | Brief posted with no ping                                                       |
