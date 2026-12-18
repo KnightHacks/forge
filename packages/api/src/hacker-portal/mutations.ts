@@ -459,6 +459,7 @@ export async function updateParticipant(
           .select()
           .from(HackerProfile)
           .where(eq(HackerProfile.userId, ctx.session.userId))
+          .for("update")
           .limit(1);
         if (!current) throw new Error("Hacker profile is missing.");
 

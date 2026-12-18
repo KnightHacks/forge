@@ -66,13 +66,18 @@ const PROFILE_FIELD_NAMES = [
   "websiteUrl",
 ] as const;
 
-function revisionProfileFields(profile: typeof HackerProfile.$inferSelect) {
+function revisionProfileFields(
+  profile: Pick<
+    typeof HackerProfile.$inferSelect,
+    (typeof PROFILE_FIELD_NAMES)[number]
+  >,
+) {
   return Object.fromEntries(
     PROFILE_FIELD_NAMES.map((key) => [key, profile[key]]),
   ) as Pick<typeof profile, (typeof PROFILE_FIELD_NAMES)[number]>;
 }
 
-async function mutateResumeReference({
+export async function mutateResumeReference({
   ctx,
   objectName,
   tx,
@@ -82,7 +87,11 @@ async function mutateResumeReference({
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0];
 }) {
   const [hackathon] = await tx
-    .select({ databaseNow: sql<Date>`now()`, endDate: Hackathon.endDate })
+    .select({
+      databaseNow: sql<Date>`now()`,
+      startDate: Hackathon.startDate,
+      endDate: Hackathon.endDate,
+    })
     .from(Hackathon)
     .where(eq(Hackathon.id, ctx.session.hackathonId))
     .for("update")
@@ -120,7 +129,37 @@ async function mutateResumeReference({
     .for("update")
     .limit(1);
   if (!current) throw new Error("Hacker profile is missing.");
-  const nextRevision = current.revision + 1;
+  // After opening, only the résumé may follow this event. If the live
+  // profile has moved on, preserve the other fields in a separate revision.
+  const started = hackathon.startDate <= now;
+  let nextRevision = current.revision + 1;
+  let snapshotId: string | undefined;
+  if (started && application.profileRevision !== current.revision) {
+    const [snapshot] = await tx
+      .select()
+      .from(HackerProfileRevision)
+      .where(
+        and(
+          eq(HackerProfileRevision.id, application.profileRevisionId),
+          eq(HackerProfileRevision.profileId, current.id),
+        ),
+      )
+      .limit(1);
+    if (!snapshot) throw new Error("Missing application revision.");
+    const [updated] = await tx
+      .insert(HackerProfileRevision)
+      .values({
+        ...revisionProfileFields(snapshot),
+        createdBy: ctx.session.userId,
+        profileId: current.id,
+        resumeUrl: objectName,
+        revision: nextRevision,
+      })
+      .returning({ id: HackerProfileRevision.id });
+    if (!updated) throw new Error("Failed to revise application resume.");
+    snapshotId = updated.id;
+    nextRevision += 1;
+  }
   const [profile] = await tx
     .update(HackerProfile)
     .set({ resumeUrl: objectName, revision: nextRevision, updatedAt: now })
@@ -153,6 +192,12 @@ async function mutateResumeReference({
           futureApplications.map((row) => row.attendeeId),
         ),
       );
+  }
+  if (started) {
+    await tx
+      .update(HackerAttendee)
+      .set({ profileRevisionId: snapshotId ?? revision.id })
+      .where(eq(HackerAttendee.id, application.attendeeId));
   }
   return { application, current, profile };
 }

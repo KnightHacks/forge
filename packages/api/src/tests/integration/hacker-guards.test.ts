@@ -508,6 +508,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
         .where(eq(auth.Roles.id, OFFICER_ROLE));
       await expect(
         caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           email: "updated-hacker@example.test",
         }),
@@ -1379,6 +1380,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           .where(eq(auth.Roles.id, OFFICER_ROLE));
         await expect(
           caller.hacker.updateProfile({
+            expectedRevision: 1,
             attendeeId: PLAIN_ATTENDEE,
             isVip: true,
           }),
@@ -1389,6 +1391,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           .where(eq(auth.Roles.id, OFFICER_ROLE));
         const before = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
         await caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           isVip: true,
         });
@@ -1404,6 +1407,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           caller.hacker.get({ attendeeId: otherAttendee }),
         ).resolves.toMatchObject({ isVip: false });
         await caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           isVip: false,
         });
@@ -1454,7 +1458,10 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       }
       try {
         const email = "corrected@example.test";
+        const stale = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
+        if (!stale.editableProfile) throw new Error("Expected edit access");
         await caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           email,
           isVip: true,
@@ -1464,6 +1471,20 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           .from(knightHacks.HackerProfile)
           .where(eq(knightHacks.HackerProfile.id, PLAIN_HACKER));
         expect(profile).toMatchObject({ email, revision: 2 });
+        await expect(
+          caller.hacker.updateProfile({
+            attendeeId: PLAIN_ATTENDEE,
+            email: "stale@example.test",
+            expectedRevision: stale.editableProfile.revision,
+            isVip: false,
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(
+          caller.hacker.get({ attendeeId: PLAIN_ATTENDEE }),
+        ).resolves.toMatchObject({
+          isVip: true,
+          editableProfile: { email, revision: 2 },
+        });
         const revisions = await client
           .select()
           .from(knightHacks.HackerProfileRevision)
@@ -1475,6 +1496,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
         ]);
         for (const row of applications) {
           const detail = await caller.hacker.get({ attendeeId: row.id });
+          expect(detail.editableProfile).toMatchObject({ email, revision: 2 });
           expect(detail.email).toBe(
             row.status === "accepted" ? email : "hacker-plain@example.test",
           );
@@ -1494,6 +1516,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       const before = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
 
       await caller.hacker.updateProfile({
+        expectedRevision: 1,
         attendeeId: PLAIN_ATTENDEE,
         phoneNumber: "4075550100",
       });
@@ -1509,6 +1532,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
     it("clears dietary needs when asked, and reports a no-op", async () => {
       await caller.hacker.updateProfile({
+        expectedRevision: 1,
         attendeeId: PLAIN_ATTENDEE,
         foodAllergies: null,
       });
@@ -1517,6 +1541,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
       // Nothing sent is not an error; it is simply nothing to do.
       const nothing = await caller.hacker.updateProfile({
+        expectedRevision: 1,
         attendeeId: PLAIN_ATTENDEE,
       });
       expect(nothing.updated).toBe(false);

@@ -171,6 +171,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
       },
     };
     return {
+      context,
       confirmAttendance: (
         input: Parameters<typeof mutations.confirmAttendance>[1],
       ) => mutations.confirmAttendance(context, input),
@@ -346,6 +347,50 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
     await client.$client.end().catch(() => undefined);
     await disposable?.drop();
   }, 30_000);
+
+  it("replaces and clears the active event resume without changing frozen profile fields", async () => {
+    const { mutateResumeReference } =
+      await import("../../hacker-portal/resume");
+    const { loadParticipantApplication } =
+      await import("../../hacker-portal/data");
+    const event = await seedHackathon({ startDate: since(-1) });
+    const person = await seedManualApplication({
+      firstName: "Original",
+      lastName: "Applicant",
+      hackathonId: event.id,
+      status: "checkedin",
+    });
+    const { context } = await participantCaller(person.userId, event.id);
+    const replace = (objectName: string | null) =>
+      client.transaction((tx) =>
+        mutateResumeReference({ ctx: context, objectName, tx }),
+      );
+    await replace("initial.pdf");
+    await client
+      .update(knightHacks.HackerProfile)
+      .set({ firstName: "New", revision: 3 })
+      .where(eq(knightHacks.HackerProfile.id, person.profileId));
+    for (const resumeUrl of ["replacement.pdf", null]) {
+      const { profile } = await replace(resumeUrl);
+      expect(profile).toMatchObject({ firstName: "New", resumeUrl });
+      const application = await loadParticipantApplication(
+        person.userId,
+        event.id,
+        client,
+      );
+      if (!application) throw new Error("Missing application");
+      const [pinned] = await client
+        .select()
+        .from(knightHacks.HackerProfileRevision)
+        .where(
+          eq(
+            knightHacks.HackerProfileRevision.id,
+            application.profileRevisionId,
+          ),
+        );
+      expect(pinned).toMatchObject({ firstName: "Original", resumeUrl });
+    }
+  });
 
   it("[TC-APP-001/002] reuses one profile while first-time remains per hack", async () => {
     const userId = await seedUser("Returning Hacker");

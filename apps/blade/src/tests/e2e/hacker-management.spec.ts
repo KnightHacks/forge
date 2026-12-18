@@ -4,7 +4,11 @@ import { PERMISSIONS } from "@forge/consts";
 import { eq, inArray } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Permissions, Roles, User } from "@forge/db/schemas/auth";
-import { Hackathon, HackerAttendee } from "@forge/db/schemas/knight-hacks";
+import {
+  Hackathon,
+  HackerAttendee,
+  HackerProfile,
+} from "@forge/db/schemas/knight-hacks";
 import { seedHackerProfiles } from "@forge/db/testing";
 
 const ADMIN_ID = "00000000-0000-4000-8000-000000000901";
@@ -149,6 +153,10 @@ test.describe("Hacker management critical flow", () => {
       hacker(HACKER_TWO, "beta"),
       hacker(ENDED_HACKER, "gamma"),
     ]);
+    await db
+      .update(HackerProfile)
+      .set({ school: "School outside the dropdown" })
+      .where(eq(HackerProfile.id, HACKER_ONE));
     await db.insert(HackerAttendee).values([
       {
         hackathonId: HACKATHON_ID,
@@ -308,6 +316,21 @@ test.describe("Hacker management critical flow", () => {
     await expect(dialog.getByRole("button", { name: /Blacklist/ })).toHaveCount(
       0,
     );
+    await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(dialog.locator("#hacker-edit-school")).toHaveValue(
+      "School outside the dropdown",
+    );
+    await dialog.locator("#hacker-edit-isVip").click();
+    await dialog.getByRole("button", { name: "Save application" }).click();
+    await expect(dialog.getByText("VIP", { exact: true })).toBeVisible();
+    const [saved] = await db
+      .select()
+      .from(HackerProfile)
+      .where(eq(HackerProfile.id, HACKER_ONE));
+    expect(saved).toMatchObject({
+      school: "School outside the dropdown",
+      revision: 1,
+    });
   });
 
   test("no hacker capability redirects a direct roster link", async ({

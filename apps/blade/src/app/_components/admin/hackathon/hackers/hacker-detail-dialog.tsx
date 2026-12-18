@@ -73,7 +73,7 @@ interface HackerEditable {
   major: string;
   phoneNumber: string;
   raceOrEthnicity: string;
-  resumeUrl: string | null;
+  revision: number;
   school: string;
   shirtSize: string;
   websiteUrl: string | null;
@@ -167,7 +167,7 @@ export function HackerDetailDialog({
   onSaved: () => void;
 }) {
   const [reason, setReason] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<HackerEditable | null>(null);
   const [awarding, setAwarding] = useState(false);
   const [blacklisting, setBlacklisting] = useState(false);
   const [pointDelta, setPointDelta] = useState("");
@@ -178,7 +178,7 @@ export function HackerDetailDialog({
   if (attendeeId && seededFor !== attendeeId) {
     setSeededFor(attendeeId);
     setReason("");
-    setEditing(false);
+    setEditing(null);
     setPointDelta("");
     setPointReason("");
     setAwarding(false);
@@ -231,10 +231,16 @@ export function HackerDetailDialog({
     },
   });
   const updateProfile = api.hacker.updateProfile.useMutation({
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      toast.error(error.message);
+      if (error.data?.code === "CONFLICT") {
+        setEditing(null);
+        void detail.refetch();
+      }
+    },
     onSuccess: (result) => {
       toast.success(result.updated ? "Changes saved." : "Nothing changed.");
-      setEditing(false);
+      setEditing(null);
       onSaved();
     },
   });
@@ -311,8 +317,14 @@ export function HackerDetailDialog({
                 {canEdit ? (
                   <Button
                     className="min-h-11 shrink-0 gap-2"
-                    disabled={busy || blocked}
-                    onClick={() => setEditing((current) => !current)}
+                    disabled={busy || blocked || !hacker.editableProfile}
+                    onClick={() =>
+                      setEditing(
+                        editing || !hacker.editableProfile
+                          ? null
+                          : { ...hacker.editableProfile, isVip: hacker.isVip },
+                      )
+                    }
                     variant={editing ? "secondary" : "outline"}
                   >
                     <Pencil className="size-4" aria-hidden="true" />
@@ -422,12 +434,13 @@ export function HackerDetailDialog({
                 </p>
                 <HackerEditForm
                   busy={busy}
-                  hacker={hacker}
-                  onCancel={() => setEditing(false)}
+                  hacker={editing}
+                  onCancel={() => setEditing(null)}
                   onSave={(patch) =>
                     updateProfile.mutate({
                       attendeeId: hacker.attendeeId,
                       ...patch,
+                      expectedRevision: editing.revision,
                     })
                   }
                 />
@@ -1067,7 +1080,6 @@ function HackerEditForm({
     },
     {
       fields: [
-        { label: "Resume", name: "resumeUrl", value: hacker.resumeUrl ?? "" },
         {
           label: "GitHub",
           name: "githubProfileUrl",
@@ -1109,7 +1121,7 @@ function HackerEditForm({
             const raw = typeof entry === "string" ? entry.trim() : "";
             if (raw === original.trim()) continue;
             // Cleared on purpose is a real answer for these — "nothing to
-            // accommodate", "no resume" — so it survives as null, not "".
+            // accommodate" — so it survives as null, not "".
             else if (nullable.has(name)) patch[name] = raw === "" ? null : raw;
             else if (raw !== "") patch[name] = raw;
           }
@@ -1150,6 +1162,9 @@ function HackerEditForm({
                     id={`hacker-edit-${name}`}
                     name={name}
                   >
+                    {!options.includes(value) && (
+                      <option value={value}>{value}</option>
+                    )}
                     {options.map((option) => (
                       <option key={option} value={option}>
                         {option}

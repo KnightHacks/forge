@@ -197,6 +197,7 @@ describe("hacker profile corrections", () => {
   it("canonicalizes username-friendly social profile edits", () => {
     expect(
       hackerUpdateProfileSchema.parse({
+        expectedRevision: 1,
         attendeeId: "00000000-0000-4000-8000-000000000001",
         githubProfileUrl: "knighthacks",
         linkedinProfileUrl: "linkedin.com/in/example",

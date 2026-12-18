@@ -158,6 +158,7 @@ const PROCEDURES: [string, (caller: Caller) => Promise<unknown>][] = [
     "updateProfile",
     (caller) =>
       caller.updateProfile({
+        expectedRevision: 1,
         attendeeId: ATTENDEE_ID,
         phoneNumber: "4075550100",
       }),

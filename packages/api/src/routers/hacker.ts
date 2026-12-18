@@ -509,6 +509,27 @@ export const hackerRouter = createTRPCRouter({
       const [row] = await db
         .select({
           age: currentAge,
+          editableProfile: {
+            country: HackerProfile.country,
+            dob: HackerProfile.dob,
+            discordUser: HackerProfile.discordUser,
+            email: HackerProfile.email,
+            firstName: HackerProfile.firstName,
+            foodAllergies: HackerProfile.foodAllergies,
+            gender: HackerProfile.gender,
+            githubProfileUrl: HackerProfile.githubProfileUrl,
+            gradDate: HackerProfile.gradDate,
+            lastName: HackerProfile.lastName,
+            levelOfStudy: HackerProfile.levelOfStudy,
+            linkedinProfileUrl: HackerProfile.linkedinProfileUrl,
+            major: HackerProfile.major,
+            phoneNumber: HackerProfile.phoneNumber,
+            raceOrEthnicity: HackerProfile.raceOrEthnicity,
+            school: HackerProfile.school,
+            shirtSize: HackerProfile.shirtSize,
+            websiteUrl: HackerProfile.websiteUrl,
+            revision: HackerProfile.revision,
+          },
           ageAtApplication: sql<number>`coalesce(${HackerAttendee.ageAtApplication}, date_part('year', age(${HackerAttendee.timeApplied}, ${HackerProfileRevision.dob}))::int)`,
           dob: HackerProfileRevision.dob,
           attendeeId: HackerAttendee.id,
@@ -588,6 +609,11 @@ export const hackerRouter = createTRPCRouter({
 
       return {
         ...redactHackerBlacklist(row, ctx),
+        editableProfile:
+          ctx.session.permissions.IS_OFFICER ||
+          ctx.session.permissions.EDIT_HACKERS
+            ? row.editableProfile
+            : null,
         discord,
         deliveryFailed: row.sendStatus === "failed",
         name: `${row.firstName} ${row.lastName}`.trim(),
@@ -1192,7 +1218,7 @@ export const hackerRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       requireHackerEdit(ctx);
       const auditActor = await captureAdminAuditActor(ctx.session.user);
-      const { attendeeId, ...patch } = input;
+      const { attendeeId, expectedRevision, ...patch } = input;
 
       return db.transaction(async (tx) => {
         const [attendee] = await tx
@@ -1203,7 +1229,7 @@ export const hackerRouter = createTRPCRouter({
             eq(HackerProfile.id, HackerAttendee.profileId),
           )
           .where(eq(HackerAttendee.id, attendeeId))
-          .for("update", { of: [HackerProfile, HackerAttendee] })
+          .for("update", { of: HackerProfile })
           .limit(1);
         if (!attendee) {
           throw new TRPCError({
@@ -1229,7 +1255,7 @@ export const hackerRouter = createTRPCRouter({
           const {
             id: _id,
             userId,
-            revision,
+            revision: _revision,
             createdAt: _createdAt,
             updatedAt: _updatedAt,
             resumeUrl: _resumeUrl,
@@ -1237,7 +1263,7 @@ export const hackerRouter = createTRPCRouter({
           } = attendee.profile;
           await createOrReviseProfile({
             actorId: ctx.session.user.id,
-            expectedRevision: revision,
+            expectedRevision,
             fields: { ...fields, ...profileChanges },
             now: new Date(attendee.databaseNow),
             tx,
