@@ -576,10 +576,16 @@ test.describe("admin member dashboard", () => {
 
     await signInAs(page, ALICE_USER_ID, "/dashboard");
     await expect(page).toHaveURL(new RegExp(`${MEMBER_DASHBOARD_PATH}$`));
-    await expect(page.getByTestId("member-navigation-rail")).toBeVisible();
+    // During navigation the outgoing and incoming layouts can briefly coexist.
+    const rail = page
+      .getByTestId("member-navigation-rail")
+      .filter({ visible: true });
+    await expect(rail).toHaveCount(1);
+    await expect(rail).toBeVisible();
     await page.getByRole("link", { name: "Members", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${ADMIN_PATH}$`));
-    await expect(page.getByTestId("member-navigation-rail")).toBeVisible();
+    await expect(rail).toHaveCount(1);
+    await expect(rail).toBeVisible();
   });
 
   test("persists member payment availability across reloads", async ({

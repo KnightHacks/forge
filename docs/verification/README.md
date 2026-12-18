@@ -7,6 +7,8 @@
 
 Use Node 24, the repository pnpm version and a clean checkout with dependencies installed. The test commands require Docker and OpenSSL. Browser checks also need Playwright Chromium and port 3100 free. The runner starts PostgreSQL 16 on a random loopback port, uses example settings, refuses local env files and removes the container on exit. It will not attach to a running Blade instance. Run one browser suite at a time.
 
+The default browser run covers three suites. Extra suites may require their own fixtures. The Member dashboard upload path needs a disposable S3-compatible HTTPS endpoint on port 443. The printing portal suite skips its two viewports unless the local 2026 site is running on port 3007. Check the skip count before reporting coverage.
+
 ## Evidence for the reviewer
 
 Give the scenario ID, initial state, action, expected and observed result, command and any untested boundary. For a bug, show what failed before the change. Keep fixtures synthetic. Redact private details from traces and screenshots. Use a local log for long runs, then summarize it in the PR.
