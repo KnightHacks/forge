@@ -17,9 +17,10 @@ import { AdminAuditEvent, AdminAuditSubject } from "@forge/db/schemas/audit";
 import { User } from "@forge/db/schemas/auth";
 import {
   Hackathon,
-  Hacker,
   HackerAttendee,
   HackerCheckInAttempt,
+  HackerProfile,
+  HackerProfileRevision,
   Member,
 } from "@forge/db/schemas/knight-hacks";
 import { AUDIT_ACTION_CATALOG, AUDIT_ACTION_KEYS } from "@forge/validators";
@@ -473,34 +474,42 @@ export async function searchAuditHackers(search: string, limit: number) {
   const pattern = `%${search.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
   const conditions = search
     ? or(
-        ilike(Hacker.firstName, pattern),
-        ilike(Hacker.lastName, pattern),
-        ilike(Hacker.email, pattern),
-        ilike(Hacker.discordUser, pattern),
+        ilike(HackerProfileRevision.firstName, pattern),
+        ilike(HackerProfileRevision.lastName, pattern),
+        ilike(HackerProfileRevision.email, pattern),
+        ilike(HackerProfileRevision.discordUser, pattern),
         ilike(User.name, pattern),
         ilike(Hackathon.displayName, pattern),
         sql`${HackerAttendee.id}::text ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${Hacker.id}::text ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${Hacker.userId}::text ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${HackerAttendee.profileId}::text ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${HackerProfile.userId}::text ILIKE ${pattern} ESCAPE '\\'`,
       )
     : undefined;
 
   return db
     .select({
       attendeeId: HackerAttendee.id,
-      email: Hacker.email,
-      firstName: Hacker.firstName,
+      email: HackerProfileRevision.email,
+      firstName: HackerProfileRevision.firstName,
       hackathonId: Hackathon.id,
       hackathonName: Hackathon.displayName,
-      hackerId: Hacker.id,
-      lastName: Hacker.lastName,
-      userId: Hacker.userId,
+      hackerId: HackerAttendee.profileId,
+      lastName: HackerProfileRevision.lastName,
+      userId: HackerProfile.userId,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
-    .innerJoin(User, eq(User.id, Hacker.userId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
+    .innerJoin(User, eq(User.id, HackerProfile.userId))
     .innerJoin(Hackathon, eq(Hackathon.id, HackerAttendee.hackathonId))
     .where(conditions)
-    .orderBy(desc(Hackathon.startDate), Hacker.firstName, Hacker.lastName)
+    .orderBy(
+      desc(Hackathon.startDate),
+      HackerProfileRevision.firstName,
+      HackerProfileRevision.lastName,
+    )
     .limit(limit);
 }

@@ -89,25 +89,15 @@ describe.skipIf(!canRunDatabaseTests())("project claims", () => {
       gradDate: "2028-05-01",
     };
     const profileId = randomUUID(),
-      revisionId = randomUUID(),
-      hackerId = randomUUID();
+      revisionId = randomUUID();
     await client
       .insert(schema.HackerProfile)
       .values({ id: profileId, userId: id, ...fields });
     await client
       .insert(schema.HackerProfileRevision)
       .values({ id: revisionId, profileId, revision: 1, ...fields });
-    await client.insert(schema.Hacker).values({
-      id: hackerId,
-      userId: id,
-      age: 21,
-      survey1: "Test",
-      survey2: "Test",
-      ...fields,
-    });
     for (const hackathonId of [event, otherEvent])
       await client.insert(schema.HackerAttendee).values({
-        hackerId,
         hackathonId,
         profileId,
         profileRevisionId: revisionId,

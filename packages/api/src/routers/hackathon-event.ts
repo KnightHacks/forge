@@ -28,10 +28,11 @@ import {
   FormsSchemas,
   Hackathon,
   HackathonClass,
-  Hacker,
   HackerAttendee,
   HackerCheckInAttempt,
   HackerEventAttendee,
+  HackerProfile,
+  HackerProfileRevision,
 } from "@forge/db/schemas/knight-hacks";
 import {
   hackathonAttendanceCorrectionSchema,
@@ -1954,31 +1955,38 @@ export const hackathonEventRouter = {
           attendeeId: HackerAttendee.id,
           classId: HackerAttendee.classId,
           email: User.email,
-          firstName: Hacker.firstName,
+          firstName: HackerProfileRevision.firstName,
           isVip: HackerAttendee.isVip,
-          lastName: Hacker.lastName,
+          lastName: HackerProfileRevision.lastName,
           status: HackerAttendee.status,
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
-        .innerJoin(User, eq(User.id, Hacker.userId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
+        .innerJoin(
+          HackerProfile,
+          eq(HackerProfile.id, HackerAttendee.profileId),
+        )
+        .innerJoin(User, eq(User.id, HackerProfile.userId))
         .where(
           and(
             eq(HackerAttendee.hackathonId, input.hackathonId),
             or(
-              ilike(Hacker.firstName, term),
-              ilike(Hacker.lastName, term),
+              ilike(HackerProfileRevision.firstName, term),
+              ilike(HackerProfileRevision.lastName, term),
               ilike(User.email, term),
               ilike(
-                sql<string>`concat(${Hacker.firstName}, ' ', ${Hacker.lastName})`,
+                sql<string>`concat(${HackerProfileRevision.firstName}, ' ', ${HackerProfileRevision.lastName})`,
                 term,
               ),
             ),
           ),
         )
         .orderBy(
-          asc(Hacker.firstName),
-          asc(Hacker.lastName),
+          asc(HackerProfileRevision.firstName),
+          asc(HackerProfileRevision.lastName),
           asc(HackerAttendee.id),
         )
         .limit(input.limit)
@@ -2128,16 +2136,14 @@ export const hackathonEventRouter = {
           attemptedAt: HackerCheckInAttempt.attemptedAt,
           classColor: HackerCheckInAttempt.classColorSnapshot,
           className: HackerCheckInAttempt.classNameSnapshot,
-          dob: Hacker.dob,
+          dob: HackerProfileRevision.dob,
           eventId: HackerCheckInAttempt.eventId,
           eventName: HackerCheckInAttempt.eventNameSnapshot,
           eventPurpose: HackerCheckInAttempt.eventPurpose,
           hackerAttendeeId: HackerCheckInAttempt.hackerAttendeeId,
           hackerName: HackerCheckInAttempt.hackerNameSnapshot,
           id: HackerCheckInAttempt.id,
-          isFirstTime: sql<
-            boolean | null
-          >`coalesce(${HackerAttendee.isFirstTime}, ${Hacker.isFirstTime})`,
+          isFirstTime: HackerAttendee.isFirstTime,
           isRepeatOccurrence: HackerCheckInAttempt.isRepeatOccurrence,
           isVip: HackerCheckInAttempt.isVipSnapshot,
           operatorName: HackerCheckInAttempt.operatorDisplayNameSnapshot,
@@ -2153,7 +2159,10 @@ export const hackathonEventRouter = {
             eq(HackerAttendee.hackathonId, HackerCheckInAttempt.hackathonId),
           ),
         )
-        .leftJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+        .leftJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
         .where(
           and(
             eq(HackerCheckInAttempt.id, input.attemptId),
@@ -2213,9 +2222,9 @@ export const hackathonEventRouter = {
           attendeeId: HackerAttendee.id,
           eventId: HackerCheckInAttempt.eventId,
           eventName: HackerCheckInAttempt.eventNameSnapshot,
-          firstName: Hacker.firstName,
+          firstName: HackerProfileRevision.firstName,
           hackathonName: Hackathon.displayName,
-          lastName: Hacker.lastName,
+          lastName: HackerProfileRevision.lastName,
         })
         .from(HackerCheckInAttempt)
         .innerJoin(
@@ -2225,7 +2234,10 @@ export const hackathonEventRouter = {
             eq(HackerAttendee.hackathonId, HackerCheckInAttempt.hackathonId),
           ),
         )
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
         .innerJoin(
           Hackathon,
           eq(Hackathon.id, HackerCheckInAttempt.hackathonId),

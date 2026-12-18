@@ -8,6 +8,7 @@ import { asc, eq, inArray } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import type { AuditActor } from "../../utils/audit/service";
@@ -174,30 +175,28 @@ describe.skipIf(!canRunDatabaseTests())("hackathon event check-in core", () => {
         publishedAt: null,
       },
     ]);
-    await client.insert(knightHacks.Hacker).values(
+    await seedHackerProfiles(
+      client,
       Object.values(people).map((index) => ({
-        age: index === people.base ? 16 : 20,
         discordUser: `hacker-${index}`,
         dob: index === people.base ? "2009-08-06" : "2000-01-01",
         email: `check-in-${index}@example.test`,
         firstName: `Hacker${index}`,
         gradDate: "2030-05-01",
         id: personIds(index).hackerId,
-        isFirstTime: index === people.base,
         lastName: "Fixture",
         levelOfStudy: "Undergraduate University (3+ year)" as const,
         phoneNumber: `407000${index.toString().padStart(4, "0")}`,
         school: "University of Central Florida" as const,
         shirtSize: "M" as const,
-        survey1: "",
-        survey2: "",
         userId: personIds(index).userId,
       })),
     );
     await client.insert(knightHacks.HackerAttendee).values(
       Object.values(people).map((index) => ({
         hackathonId: HACKATHON_ID,
-        hackerId: personIds(index).hackerId,
+        profileId: personIds(index).hackerId,
+        profileRevisionId: personIds(index).hackerId,
         id: personIds(index).attendeeId,
         status: "confirmed" as const,
       })),
@@ -217,11 +216,13 @@ describe.skipIf(!canRunDatabaseTests())("hackathon event check-in core", () => {
       points: 0,
       status: "confirmed",
     });
-    await client.update(knightHacks.Hacker).set({ isFirstTime: false });
+    await client.update(knightHacks.HackerAttendee).set({ isFirstTime: false });
     await client
-      .update(knightHacks.Hacker)
+      .update(knightHacks.HackerAttendee)
       .set({ isFirstTime: true })
-      .where(eq(knightHacks.Hacker.id, personIds(people.base).hackerId));
+      .where(
+        eq(knightHacks.HackerAttendee.id, personIds(people.base).attendeeId),
+      );
   });
 
   afterAll(async () => {
@@ -321,11 +322,6 @@ describe.skipIf(!canRunDatabaseTests())("hackathon event check-in core", () => {
       points: 7,
       status: "checkedin",
     });
-    const [profile] = await client
-      .select({ isFirstTime: knightHacks.Hacker.isFirstTime })
-      .from(knightHacks.Hacker)
-      .where(eq(knightHacks.Hacker.id, ids.hackerId));
-    expect(profile?.isFirstTime).toBe(false);
     const [attendance] = await client
       .select()
       .from(knightHacks.HackerEventAttendee)
@@ -779,15 +775,10 @@ describe.skipIf(!canRunDatabaseTests())("hackathon event check-in core", () => {
     expect(attendee?.classId).toBe(CLASS_C_ID);
   });
 
-  it("preserves an explicit per-hack first-time snapshot across profiles", async () => {
+  it("preserves an explicit per-hack first-time snapshot across hackathons", async () => {
     const current = personIds(people.allocation);
     const priorHackathonId = "20000000-0000-4000-8000-0000000001f1";
-    const priorHackerId = "60000000-0000-4000-8000-0000000001f1";
     const priorAttendeeId = "50000000-0000-4000-8000-0000000001f1";
-    await client
-      .update(knightHacks.Hacker)
-      .set({ isFirstTime: true })
-      .where(eq(knightHacks.Hacker.id, current.hackerId));
     await client
       .update(knightHacks.HackerAttendee)
       .set({ isFirstTime: true })
@@ -803,28 +794,11 @@ describe.skipIf(!canRunDatabaseTests())("hackathon event check-in core", () => {
       startDate: new Date("2025-08-05T00:00:00.000Z"),
       theme: "Prior Check-in",
     });
-    await client.insert(knightHacks.Hacker).values({
-      age: 19,
-      discordUser: "returning-hacker-profile",
-      dob: "2006-01-01",
-      email: "returning-hacker-profile@example.test",
-      firstName: "Prior",
-      gradDate: "2029-05-01",
-      id: priorHackerId,
-      isFirstTime: false,
-      lastName: "Profile",
-      levelOfStudy: "Undergraduate University (3+ year)",
-      phoneNumber: "4079990001",
-      school: "University of Central Florida",
-      shirtSize: "M",
-      survey1: "",
-      survey2: "",
-      userId: current.userId,
-    });
     await client.insert(knightHacks.HackerAttendee).values({
       checkedInAt: new Date("2025-08-05T16:00:00.000Z"),
       hackathonId: priorHackathonId,
-      hackerId: priorHackerId,
+      profileId: current.hackerId,
+      profileRevisionId: current.hackerId,
       id: priorAttendeeId,
       isFirstTime: true,
       status: "checkedin",
@@ -845,10 +819,5 @@ describe.skipIf(!canRunDatabaseTests())("hackathon event check-in core", () => {
       .from(knightHacks.HackerAttendee)
       .where(eq(knightHacks.HackerAttendee.id, current.attendeeId));
     expect(attendee?.isFirstTime).toBe(true);
-    const [profile] = await client
-      .select({ isFirstTime: knightHacks.Hacker.isFirstTime })
-      .from(knightHacks.Hacker)
-      .where(eq(knightHacks.Hacker.id, current.hackerId));
-    expect(profile?.isFirstTime).toBe(false);
   });
 });

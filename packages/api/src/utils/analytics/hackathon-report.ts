@@ -75,7 +75,6 @@ export interface HackathonAnalyticsAttendeeSource {
   gender: string | null;
   gradDate: Date | string | null;
   hackerAttId: string;
-  hackerFirstTime: boolean | null;
   hackathonId: string;
   isFirstTime: boolean | null;
   isVip?: boolean;
@@ -278,7 +277,7 @@ function categoryFor(
     case "country":
       return text(row.country);
     case "first_time_status": {
-      const value = row.isFirstTime ?? row.hackerFirstTime;
+      const value = row.isFirstTime;
       return value === null
         ? "Unknown"
         : value
@@ -1467,9 +1466,7 @@ export function buildHackathonAnalyticsReport(
       },
       {
         key: "first_time_coverage",
-        value: attendees.filter(
-          (row) => (row.isFirstTime ?? row.hackerFirstTime) !== null,
-        ).length,
+        value: attendees.filter((row) => row.isFirstTime !== null).length,
       },
       { key: "demographic_coverage", value: usableCategoryCount },
       {
@@ -1530,13 +1527,9 @@ export function buildHackathonAnalyticsReport(
       firstTimeState: {
         coverage: {
           denominator: attendees.length,
-          numerator: attendees.filter(
-            (row) => (row.isFirstTime ?? row.hackerFirstTime) !== null,
-          ).length,
+          numerator: attendees.filter((row) => row.isFirstTime !== null).length,
           rate: ratio(
-            attendees.filter(
-              (row) => (row.isFirstTime ?? row.hackerFirstTime) !== null,
-            ).length,
+            attendees.filter((row) => row.isFirstTime !== null).length,
             attendees.length,
           ),
         },

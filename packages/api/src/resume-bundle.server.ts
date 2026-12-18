@@ -14,8 +14,9 @@ import { and, asc, eq, isNotNull } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   Hackathon,
-  Hacker,
   HackerAttendee,
+  HackerProfile,
+  HackerProfileRevision,
   Member,
 } from "@forge/db/schemas/knight-hacks";
 import { logger } from "@forge/utils";
@@ -700,34 +701,38 @@ export async function previewHackathonResumeBundle({
   const rows = await db
     .select({
       checkedInAt: HackerAttendee.checkedInAt,
-      dob: Hacker.dob,
-      firstName: Hacker.firstName,
-      gender: Hacker.gender,
-      gradDate: Hacker.gradDate,
+      dob: HackerProfileRevision.dob,
+      firstName: HackerProfileRevision.firstName,
+      gender: HackerProfileRevision.gender,
+      gradDate: HackerProfileRevision.gradDate,
       hackathonStartDate: Hackathon.startDate,
       id: HackerAttendee.id,
-      lastName: Hacker.lastName,
-      levelOfStudy: Hacker.levelOfStudy,
-      major: Hacker.major,
-      profileId: Hacker.id,
-      raceOrEthnicity: Hacker.raceOrEthnicity,
-      resumeUrl: Hacker.resumeUrl,
-      school: Hacker.school,
+      lastName: HackerProfileRevision.lastName,
+      levelOfStudy: HackerProfileRevision.levelOfStudy,
+      major: HackerProfileRevision.major,
+      profileId: HackerAttendee.profileId,
+      raceOrEthnicity: HackerProfileRevision.raceOrEthnicity,
+      resumeUrl: HackerProfileRevision.resumeUrl,
+      school: HackerProfileRevision.school,
       status: HackerAttendee.status,
-      userId: Hacker.userId,
+      userId: HackerProfile.userId,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
     .innerJoin(Hackathon, eq(Hackathon.id, HackerAttendee.hackathonId))
     .where(
       and(
         eq(HackerAttendee.hackathonId, hackathonId),
-        isNotNull(Hacker.resumeUrl),
+        isNotNull(HackerProfileRevision.resumeUrl),
       ),
     )
     .orderBy(
-      asc(Hacker.lastName),
-      asc(Hacker.firstName),
+      asc(HackerProfileRevision.lastName),
+      asc(HackerProfileRevision.firstName),
       asc(HackerAttendee.id),
     );
   const eligibleStatuses =
@@ -804,35 +809,39 @@ export async function createHackathonResumeBundle({
   const rows = await db
     .select({
       checkedInAt: HackerAttendee.checkedInAt,
-      dob: Hacker.dob,
-      firstName: Hacker.firstName,
-      gender: Hacker.gender,
-      gradDate: Hacker.gradDate,
+      dob: HackerProfileRevision.dob,
+      firstName: HackerProfileRevision.firstName,
+      gender: HackerProfileRevision.gender,
+      gradDate: HackerProfileRevision.gradDate,
       hackathonStartDate: Hackathon.startDate,
       id: HackerAttendee.id,
-      lastName: Hacker.lastName,
-      levelOfStudy: Hacker.levelOfStudy,
-      major: Hacker.major,
-      profileId: Hacker.id,
-      raceOrEthnicity: Hacker.raceOrEthnicity,
-      resumeUrl: Hacker.resumeUrl,
-      school: Hacker.school,
+      lastName: HackerProfileRevision.lastName,
+      levelOfStudy: HackerProfileRevision.levelOfStudy,
+      major: HackerProfileRevision.major,
+      profileId: HackerAttendee.profileId,
+      raceOrEthnicity: HackerProfileRevision.raceOrEthnicity,
+      resumeUrl: HackerProfileRevision.resumeUrl,
+      school: HackerProfileRevision.school,
       status: HackerAttendee.status,
-      userId: Hacker.userId,
+      userId: HackerProfile.userId,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
     .innerJoin(Hackathon, eq(Hackathon.id, HackerAttendee.hackathonId))
     .where(
       and(
         eq(HackerAttendee.hackathonId, hackathonId),
-        isNotNull(Hacker.resumeUrl),
+        isNotNull(HackerProfileRevision.resumeUrl),
       ),
     )
     .orderBy(
-      asc(Hacker.lastName),
-      asc(Hacker.firstName),
-      asc(Hacker.gradDate),
+      asc(HackerProfileRevision.lastName),
+      asc(HackerProfileRevision.firstName),
+      asc(HackerProfileRevision.gradDate),
       asc(HackerAttendee.id),
     );
   const eligibleStatuses =

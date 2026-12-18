@@ -14,7 +14,6 @@ import { db } from "@forge/db/client";
 import { User } from "@forge/db/schemas/auth";
 import {
   Hackathon,
-  Hacker,
   HackerAttendee,
   HackerCheckInPass,
   HackerProfile,
@@ -23,7 +22,10 @@ import {
 import type { HackerPortalContext } from "./trpc";
 import { createAdminAuditEvent } from "../utils/audit/service";
 import { deriveOpaqueHackerCheckInPass } from "../utils/hacker-portal/check-in-pass";
-import { getParticipantCapabilities } from "../utils/hacker-portal/policy";
+import {
+  deriveAgeOnDate,
+  getParticipantCapabilities,
+} from "../utils/hacker-portal/policy";
 import {
   lockHackerTeams,
   removeHackerTeamMember,
@@ -40,11 +42,7 @@ import {
   profileDto,
   revokeActivePasses,
 } from "./data";
-import {
-  createOrReviseProfile,
-  deriveDiscordProfileIdentity,
-  legacyHackerValues,
-} from "./profile";
+import { createOrReviseProfile, deriveDiscordProfileIdentity } from "./profile";
 import { portalFailure } from "./trpc";
 
 type AuthenticatedPortalContext = HackerPortalContext & {
@@ -209,27 +207,10 @@ export async function submitApplication(
           tx,
           userId: ctx.session.userId,
         });
-        const [legacy] = await tx
-          .insert(Hacker)
-          .values(
-            legacyHackerValues(
-              profileFields,
-              {
-                firstTime: input.firstTime,
-                survey1: input.survey1,
-                survey2: input.survey2,
-                userId: ctx.session.userId,
-              },
-              hackathon.startDate,
-            ),
-          )
-          .returning({ id: Hacker.id });
-        if (!legacy)
-          throw new Error("Failed to create compatibility hacker snapshot.");
         const [attendee] = await tx
           .insert(HackerAttendee)
           .values({
-            hackerId: legacy.id,
+            ageAtApplication: deriveAgeOnDate(profileFields.dob, now),
             hackathonId: hackathon.id,
             isFirstTime: input.firstTime,
             profileId: profileState.profile.id,
@@ -437,16 +418,6 @@ export async function updateApplication(
             ...(input.survey2 !== undefined ? { survey2: input.survey2 } : {}),
           })
           .where(eq(HackerAttendee.id, application.attendeeId));
-        await tx
-          .update(Hacker)
-          .set({
-            ...(input.firstTime !== undefined
-              ? { isFirstTime: input.firstTime }
-              : {}),
-            ...(input.survey1 !== undefined ? { survey1: input.survey1 } : {}),
-            ...(input.survey2 !== undefined ? { survey2: input.survey2 } : {}),
-          })
-          .where(eq(Hacker.id, application.hackerId));
         await createAdminAuditEvent(
           {
             actionKey: "hacker.application_updated",
@@ -515,10 +486,6 @@ export async function updateParticipant(
             .update(HackerAttendee)
             .set(applicationFields)
             .where(eq(HackerAttendee.id, application.attendeeId));
-          await tx
-            .update(Hacker)
-            .set(applicationFields)
-            .where(eq(Hacker.id, application.hackerId));
         }
 
         const updatesProfile = Object.keys(input.profile).length > 0;

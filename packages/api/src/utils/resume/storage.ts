@@ -7,7 +7,6 @@ import { MINIO } from "@forge/consts";
 import { eq } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
-  Hacker,
   HackerAttendee,
   HackerProfile,
   HackerProfileRevision,
@@ -87,45 +86,32 @@ export async function uploadResumeForUser({
 }
 
 async function getReferencedResumeObjectsForUser(userId: string) {
-  const [
-    memberResumes,
-    hackerResumes,
-    currentProfileResumes,
-    pinnedProfileResumes,
-  ] = await Promise.all([
-    db
-      .select({ resumeUrl: Member.resumeUrl })
-      .from(Member)
-      .where(eq(Member.userId, userId)),
-    db
-      .select({ resumeUrl: Hacker.resumeUrl })
-      .from(Hacker)
-      .where(eq(Hacker.userId, userId)),
-    db
-      .select({ resumeUrl: HackerProfile.resumeUrl })
-      .from(HackerProfile)
-      .where(eq(HackerProfile.userId, userId)),
-    db
-      .select({ resumeUrl: HackerProfileRevision.resumeUrl })
-      .from(HackerProfileRevision)
-      .innerJoin(
-        HackerAttendee,
-        eq(HackerAttendee.profileRevisionId, HackerProfileRevision.id),
-      )
-      .innerJoin(
-        HackerProfile,
-        eq(HackerProfile.id, HackerProfileRevision.profileId),
-      )
-      .where(eq(HackerProfile.userId, userId)),
-  ]);
+  const [memberResumes, currentProfileResumes, pinnedProfileResumes] =
+    await Promise.all([
+      db
+        .select({ resumeUrl: Member.resumeUrl })
+        .from(Member)
+        .where(eq(Member.userId, userId)),
+      db
+        .select({ resumeUrl: HackerProfile.resumeUrl })
+        .from(HackerProfile)
+        .where(eq(HackerProfile.userId, userId)),
+      db
+        .select({ resumeUrl: HackerProfileRevision.resumeUrl })
+        .from(HackerProfileRevision)
+        .innerJoin(
+          HackerAttendee,
+          eq(HackerAttendee.profileRevisionId, HackerProfileRevision.id),
+        )
+        .innerJoin(
+          HackerProfile,
+          eq(HackerProfile.id, HackerProfileRevision.profileId),
+        )
+        .where(eq(HackerProfile.userId, userId)),
+    ]);
 
   return new Set(
-    [
-      ...memberResumes,
-      ...hackerResumes,
-      ...currentProfileResumes,
-      ...pinnedProfileResumes,
-    ]
+    [...memberResumes, ...currentProfileResumes, ...pinnedProfileResumes]
       .map(({ resumeUrl }) => resumeUrl)
       .filter((resumeUrl): resumeUrl is string => Boolean(resumeUrl)),
   );
@@ -259,7 +245,7 @@ export async function getResumeDownloadUrlForUser(userId: string) {
   const member = await db.query.Member.findFirst({
     where: (t, { eq }) => eq(t.userId, userId),
   });
-  const hacker = await db.query.Hacker.findFirst({
+  const hacker = await db.query.HackerProfile.findFirst({
     where: (t, { eq }) => eq(t.userId, userId),
   });
 

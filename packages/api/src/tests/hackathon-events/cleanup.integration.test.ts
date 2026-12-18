@@ -8,6 +8,7 @@ import { and, count, eq, inArray } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import type { cleanupExpiredHackathonCheckInAttempts } from "../../utils/hackathon-events/cleanup";
@@ -82,8 +83,7 @@ describe.skipIf(!canRunDatabaseTests())(
         start_datetime: new Date("2026-08-05T17:00:00.000Z"),
         tag: "Hackathon",
       });
-      await client.insert(knightHacks.Hacker).values({
-        age: 20,
+      await seedHackerProfiles(client, {
         discordUser: "cleanup-hacker",
         dob: "2006-01-01",
         email: "cleanup@example.test",
@@ -95,13 +95,12 @@ describe.skipIf(!canRunDatabaseTests())(
         phoneNumber: "4070000601",
         school: "University of Central Florida",
         shirtSize: "M",
-        survey1: "",
-        survey2: "",
         userId: OPERATOR_ID,
       });
       await client.insert(knightHacks.HackerAttendee).values({
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_ID,
+        profileId: HACKER_ID,
+        profileRevisionId: HACKER_ID,
         id: ATTENDEE_ID,
         status: "checkedin",
       });

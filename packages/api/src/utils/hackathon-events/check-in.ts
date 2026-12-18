@@ -9,12 +9,13 @@ import {
   Event,
   Hackathon,
   HackathonClass,
-  Hacker,
   HackerAttendee,
   HackerCheckInAttempt,
   HackerCheckInPass,
   HackerDiscordRoleGrant,
   HackerEventAttendee,
+  HackerProfile,
+  HackerProfileRevision,
   HackerTeam,
   HackerTeamMember,
 } from "@forge/db/schemas/knight-hacks";
@@ -85,11 +86,9 @@ interface ResolvedHacker {
   discordUserId: string;
   dob: string;
   firstName: string;
-  hackerId: string;
   isFirstTime: boolean | null;
   isVip: boolean;
   lastName: string;
-  profileIsFirstTime: boolean | null;
   status: string;
   userId: string;
 }
@@ -268,7 +267,7 @@ export async function performHackathonEventCheckIn({
         : opaquePass
           ? eq(HackerAttendee.id, opaquePass.attendeeId)
           : qr
-            ? eq(Hacker.userId, qr.userId)
+            ? eq(HackerProfile.userId, qr.userId)
             : undefined;
 
     let hacker: ResolvedHacker | null = null;
@@ -279,19 +278,24 @@ export async function performHackathonEventCheckIn({
           checkedInAt: HackerAttendee.checkedInAt,
           classId: HackerAttendee.classId,
           discordUserId: User.discordUserId,
-          dob: Hacker.dob,
-          firstName: Hacker.firstName,
-          hackerId: Hacker.id,
+          dob: HackerProfileRevision.dob,
+          firstName: HackerProfileRevision.firstName,
           isFirstTime: HackerAttendee.isFirstTime,
           isVip: HackerAttendee.isVip,
-          lastName: Hacker.lastName,
-          profileIsFirstTime: Hacker.isFirstTime,
+          lastName: HackerProfileRevision.lastName,
           status: HackerAttendee.status,
-          userId: Hacker.userId,
+          userId: HackerProfile.userId,
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
-        .innerJoin(User, eq(User.id, Hacker.userId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
+        .innerJoin(
+          HackerProfile,
+          eq(HackerProfile.id, HackerAttendee.profileId),
+        )
+        .innerJoin(User, eq(User.id, HackerProfile.userId))
         .where(
           and(eq(HackerAttendee.hackathonId, input.hackathonId), resolveBy),
         )
@@ -431,9 +435,9 @@ export async function performHackathonEventCheckIn({
             checkedInAt: hacker.checkedInAt,
             class: existingClass,
             firstTimeStatus:
-              (hacker.isFirstTime ?? hacker.profileIsFirstTime) === true
+              hacker.isFirstTime === true
                 ? ("first" as const)
-                : (hacker.isFirstTime ?? hacker.profileIsFirstTime) === false
+                : hacker.isFirstTime === false
                   ? ("returning" as const)
                   : ("unknown" as const),
             isVip: hacker.isVip,
@@ -572,27 +576,16 @@ export async function performHackathonEventCheckIn({
           .where(eq(HackerTeamMember.attendeeId, hacker.attendeeId));
       }
 
-      // The application answer is the canonical per-hack snapshot. The
-      // reusable Hacker profile is only a bridge for legacy attendees whose
-      // snapshot has not been recorded yet.
-      const firstTime = hacker.isFirstTime ?? hacker.profileIsFirstTime;
       await tx
         .update(HackerAttendee)
         .set({
           checkedInAt: now,
           checkedInBy: actor.id,
           classId: assigned.id,
-          isFirstTime: firstTime,
           points: sql`${HackerAttendee.points} + ${event.points ?? 0}`,
           status: "checkedin",
         })
         .where(eq(HackerAttendee.id, hacker.attendeeId));
-      if (hacker.profileIsFirstTime === true && firstTime !== null) {
-        await tx
-          .update(Hacker)
-          .set({ isFirstTime: false })
-          .where(eq(Hacker.id, hacker.hackerId));
-      }
       const [attendance] = await tx
         .insert(HackerEventAttendee)
         .values({
@@ -661,9 +654,9 @@ export async function performHackathonEventCheckIn({
             name: assigned.name,
           },
           firstTimeStatus:
-            firstTime === true
+            hacker.isFirstTime === true
               ? ("first" as const)
-              : firstTime === false
+              : hacker.isFirstTime === false
                 ? ("returning" as const)
                 : ("unknown" as const),
           isVip: hacker.isVip,

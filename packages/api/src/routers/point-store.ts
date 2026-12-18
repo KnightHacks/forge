@@ -5,8 +5,8 @@ import { and, asc, desc, eq, ilike, or, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   Hackathon,
-  Hacker,
   HackerAttendee,
+  HackerProfileRevision,
   PointStoreItem,
   PointStorePurchase,
 } from "@forge/db/schemas/knight-hacks";
@@ -65,35 +65,38 @@ export const pointStoreRouter = {
       const search = `%${input.query.replace(/[\\%_]/g, "\\$&")}%`;
       return db
         .select({
-          discordUser: Hacker.discordUser,
+          discordUser: HackerProfileRevision.discordUser,
           id: HackerAttendee.id,
-          firstName: Hacker.firstName,
-          lastName: Hacker.lastName,
-          email: Hacker.email,
-          major: Hacker.major,
-          school: Hacker.school,
+          firstName: HackerProfileRevision.firstName,
+          lastName: HackerProfileRevision.lastName,
+          email: HackerProfileRevision.email,
+          major: HackerProfileRevision.major,
+          school: HackerProfileRevision.school,
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
         .where(
           and(
             eq(HackerAttendee.hackathonId, input.hackathonId),
             eq(HackerAttendee.status, "checkedin"),
             or(
               ilike(
-                sql`concat(${Hacker.firstName}, ' ', ${Hacker.lastName})`,
+                sql`concat(${HackerProfileRevision.firstName}, ' ', ${HackerProfileRevision.lastName})`,
                 search,
               ),
-              ilike(Hacker.email, search),
-              ilike(Hacker.discordUser, search),
-              ilike(Hacker.school, search),
-              ilike(Hacker.major, search),
+              ilike(HackerProfileRevision.email, search),
+              ilike(HackerProfileRevision.discordUser, search),
+              ilike(HackerProfileRevision.school, search),
+              ilike(HackerProfileRevision.major, search),
             ),
           ),
         )
         .orderBy(
-          asc(Hacker.firstName),
-          asc(Hacker.lastName),
+          asc(HackerProfileRevision.firstName),
+          asc(HackerProfileRevision.lastName),
           asc(HackerAttendee.id),
         )
         .limit(30);
@@ -324,11 +327,14 @@ export const pointStoreRouter = {
           .select({
             id: HackerAttendee.id,
             status: HackerAttendee.status,
-            firstName: Hacker.firstName,
-            lastName: Hacker.lastName,
+            firstName: HackerProfileRevision.firstName,
+            lastName: HackerProfileRevision.lastName,
           })
           .from(HackerAttendee)
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+          .innerJoin(
+            HackerProfileRevision,
+            eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+          )
           .where(
             and(
               eq(HackerAttendee.id, input.attendeeId),

@@ -4,11 +4,8 @@ import { PERMISSIONS } from "@forge/consts";
 import { eq, inArray } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Permissions, Roles, User } from "@forge/db/schemas/auth";
-import {
-  Hackathon,
-  Hacker,
-  HackerAttendee,
-} from "@forge/db/schemas/knight-hacks";
+import { Hackathon, HackerAttendee } from "@forge/db/schemas/knight-hacks";
+import { seedHackerProfiles } from "@forge/db/testing";
 
 const ADMIN_ID = "00000000-0000-4000-8000-000000000901";
 const ADMIN_ROLE_ID = "00000000-0000-4000-8000-000000000902";
@@ -62,8 +59,8 @@ async function cleanupFixtures() {
       inArray(HackerAttendee.id, [ATTENDEE_ONE, ATTENDEE_TWO, ENDED_ATTENDEE]),
     );
   await db
-    .delete(Hacker)
-    .where(inArray(Hacker.id, [HACKER_ONE, HACKER_TWO, ENDED_HACKER]));
+    .delete(User)
+    .where(inArray(User.id, [HACKER_ONE, HACKER_TWO, ENDED_HACKER]));
   await db
     .delete(Hackathon)
     .where(inArray(Hackathon.id, [HACKATHON_ID, ENDED_HACKATHON]));
@@ -128,7 +125,6 @@ test.describe("Hacker management critical flow", () => {
     });
 
     const hacker = (id: string, suffix: string) => ({
-      age: 20,
       discordUser: `e2e-${suffix}`,
       dob: "2006-01-01",
       email: `e2e-${suffix}@example.test`,
@@ -140,21 +136,24 @@ test.describe("Hacker management critical flow", () => {
       phoneNumber: "0000000000",
       school: "University of Central Florida" as const,
       shirtSize: "M" as const,
-      survey1: "",
-      survey2: "",
-      userId: ADMIN_ID,
+      userId: id,
     });
-    await db
-      .insert(Hacker)
-      .values([
-        hacker(HACKER_ONE, "alpha"),
-        hacker(HACKER_TWO, "beta"),
-        hacker(ENDED_HACKER, "gamma"),
-      ]);
+    await db.insert(User).values(
+      [HACKER_ONE, HACKER_TWO, ENDED_HACKER].map((id) => ({
+        id,
+        discordUserId: id,
+      })),
+    );
+    await seedHackerProfiles(db, [
+      hacker(HACKER_ONE, "alpha"),
+      hacker(HACKER_TWO, "beta"),
+      hacker(ENDED_HACKER, "gamma"),
+    ]);
     await db.insert(HackerAttendee).values([
       {
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_ONE,
+        profileId: HACKER_ONE,
+        profileRevisionId: HACKER_ONE,
         id: ATTENDEE_ONE,
         status: "pending",
         survey1: APPLICATION_MOTIVATION,
@@ -162,13 +161,15 @@ test.describe("Hacker management critical flow", () => {
       },
       {
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_TWO,
+        profileId: HACKER_TWO,
+        profileRevisionId: HACKER_TWO,
         id: ATTENDEE_TWO,
         status: "pending",
       },
       {
         hackathonId: ENDED_HACKATHON,
-        hackerId: ENDED_HACKER,
+        profileId: ENDED_HACKER,
+        profileRevisionId: ENDED_HACKER,
         id: ENDED_ATTENDEE,
         status: "accepted",
       },

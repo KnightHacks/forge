@@ -249,24 +249,11 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
       })
       .returning({ id: knightHacks.HackerProfileRevision.id });
     if (!revision) throw new Error("Failed to seed participant revision.");
-    const [hacker] = await client
-      .insert(knightHacks.Hacker)
-      .values({
-        ...profile,
-        age: 21,
-        isFirstTime: false,
-        survey1: "fixture",
-        survey2: "fixture",
-        userId,
-      })
-      .returning({ id: knightHacks.Hacker.id });
-    if (!hacker) throw new Error("Failed to seed compatibility hacker.");
     const [attendee] = await client
       .insert(knightHacks.HackerAttendee)
       .values({
         checkedInAt: input.status === "checkedin" ? new Date() : null,
         classId: input.classId,
-        hackerId: hacker.id,
         hackathonId: input.hackathonId,
         isFirstTime: false,
         isVip: input.isVip ?? false,
@@ -280,7 +267,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
     if (!attendee) throw new Error("Failed to seed participant attendee.");
     return {
       attendeeId: attendee.id,
-      hackerId: hacker.id,
       profileId: profileRow.id,
       revisionId: revision.id,
       userId,
@@ -1131,24 +1117,9 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
     ]);
 
     const otherHack = await seedHackathon();
-    const otherHacker = await client
-      .insert(knightHacks.Hacker)
-      .values({
-        ...profileInput(`other-${randomUUID().slice(0, 6)}`),
-        age: 21,
-        discordUser: `discord-${participant.userId}`,
-        isFirstTime: false,
-        survey1: "fixture",
-        survey2: "fixture",
-        userId: participant.userId,
-      })
-      .returning({ id: knightHacks.Hacker.id });
-    const otherHackerRow = otherHacker[0];
-    if (!otherHackerRow) throw new Error("Other hacker was not seeded.");
     const [otherAttendee] = await client
       .insert(knightHacks.HackerAttendee)
       .values({
-        hackerId: otherHackerRow.id,
         hackathonId: otherHack.id,
         profileId: participant.profileId,
         profileRevisionId: participant.revisionId,

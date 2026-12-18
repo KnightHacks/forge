@@ -7,12 +7,12 @@ import {
   Event,
   Hackathon,
   HackathonClass,
-  Hacker,
   HackerAttendee,
   HackerCheckInAttempt,
   HackerDiscordRoleGrant,
   HackerDiscordRoleGrantAttempt,
   HackerEventAttendee,
+  HackerProfile,
 } from "@forge/db/schemas/knight-hacks";
 
 import type { RoleDiscordGateway } from "../roles/discord-gateway";
@@ -191,8 +191,8 @@ export async function deliverHackathonRoleGrants({
         eq(HackerAttendee.hackathonId, HackerCheckInAttempt.hackathonId),
       ),
     )
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
-    .innerJoin(User, eq(User.id, Hacker.userId))
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
+    .innerJoin(User, eq(User.id, HackerProfile.userId))
     .where(
       and(
         eq(HackerCheckInAttempt.id, attemptId),

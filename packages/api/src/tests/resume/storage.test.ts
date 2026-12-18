@@ -10,7 +10,7 @@ import {
 const mocks = vi.hoisted(() => ({
   db: {
     query: {
-      Hacker: {
+      HackerProfile: {
         findFirst: vi.fn(),
       },
       Member: {
@@ -59,7 +59,7 @@ const session = {
 describe("resume storage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.db.query.Hacker.findFirst.mockResolvedValue(null);
+    mocks.db.query.HackerProfile.findFirst.mockResolvedValue(null);
     mocks.db.query.Member.findFirst.mockResolvedValue(null);
     mocks.db.select.mockReset();
     mocks.listObjects.mockReset();
@@ -98,26 +98,25 @@ describe("resume storage", () => {
     expect(mocks.presignedGetObject).not.toHaveBeenCalled();
   });
 
-  it("does not expose a Hacker-only resume through the Member preview helper", async () => {
-    mocks.db.query.Hacker.findFirst.mockResolvedValue({
+  it("does not expose a HackerProfile-only resume through the Member preview helper", async () => {
+    mocks.db.query.HackerProfile.findFirst.mockResolvedValue({
       resumeUrl: `${userId}/hacker-resume.pdf`,
     });
 
     await expect(getMemberResumeDownloadUrlForUser(userId)).resolves.toEqual({
       url: null,
     });
-    expect(mocks.db.query.Hacker.findFirst).not.toHaveBeenCalled();
+    expect(mocks.db.query.HackerProfile.findFirst).not.toHaveBeenCalled();
     expect(mocks.presignedGetObject).not.toHaveBeenCalled();
   });
 
-  it("preserves a resume still referenced by Hacker while removing orphans", async () => {
+  it("preserves a resume still referenced by HackerProfile while removing orphans", async () => {
     const sharedResume = `${userId}/resume-00000000-0000-4000-8000-000000000001.pdf`;
     const orphanedResume = `${userId}/resume-00000000-0000-4000-8000-000000000002.pdf`;
     const where = vi
       .fn()
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ resumeUrl: sharedResume }])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     const builder = {
       innerJoin: vi.fn(() => builder),
@@ -145,7 +144,6 @@ describe("resume storage", () => {
     const orphanedResume = `${userId}/resume-00000000-0000-4000-8000-000000000005.pdf`;
     const where = vi
       .fn()
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ resumeUrl: currentResume }])
       .mockResolvedValueOnce([{ resumeUrl: pinnedResume }]);

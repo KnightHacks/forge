@@ -3,7 +3,6 @@ import { and, count, eq, inArray, lte, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   Hackathon,
-  Hacker,
   HackerAttendee,
   HackerParticipantCommand,
   HackerProfile,
@@ -155,16 +154,6 @@ async function mutateResumeReference({
         ),
       );
   }
-  // Organizer downloads use the legacy hacker record. Keep this event's
-  // résumé current without rewriting its frozen application snapshot.
-  const hackerIds = new Set([
-    application.hackerId,
-    ...futureApplications.map((row) => row.hackerId),
-  ]);
-  await tx
-    .update(Hacker)
-    .set({ resumeUrl: objectName })
-    .where(inArray(Hacker.id, [...hackerIds]));
   return { application, current, profile };
 }
 
@@ -435,10 +424,6 @@ async function removeResumeObjectIfUnreferenced(objectName: string | null) {
         eq(HackerAttendee.profileRevisionId, HackerProfileRevision.id),
       )
       .where(eq(HackerProfileRevision.resumeUrl, objectName)),
-    db
-      .select({ value: count() })
-      .from(Hacker)
-      .where(eq(Hacker.resumeUrl, objectName)),
     db
       .select({ value: count() })
       .from(Member)

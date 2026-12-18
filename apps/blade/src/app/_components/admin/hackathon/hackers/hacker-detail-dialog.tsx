@@ -233,9 +233,7 @@ export function HackerDetailDialog({
   const updateProfile = api.hacker.updateProfile.useMutation({
     onError: (error) => toast.error(error.message),
     onSuccess: (result) => {
-      toast.success(
-        result.updated ? "Application updated." : "Nothing changed.",
-      );
+      toast.success(result.updated ? "Changes saved." : "Nothing changed.");
       setEditing(false);
       onSaved();
     },
@@ -415,15 +413,13 @@ export function HackerDetailDialog({
               </div>
             ) : null}
 
-            {/*
-              An officer retypes a phone number off a badge and fixes a typo'd
-              email that bounced. Without this the only remedy was asking the
-              applicant to reapply. Scoped to what actually gets corrected —
-              school, major and the MLH consent answers are the applicant's own
-              answers, not an officer's to rewrite.
-            */}
             {canEdit && editing ? (
               <div className="px-4 py-4 sm:px-6">
+                <p className="mb-4 text-sm text-muted-foreground">
+                  Profile edits apply to future Hackathons. Applications stay
+                  unchanged after a Hackathon starts or an application is denied
+                  or withdrawn. VIP applies only to this Hackathon.
+                </p>
                 <HackerEditForm
                   busy={busy}
                   hacker={hacker}

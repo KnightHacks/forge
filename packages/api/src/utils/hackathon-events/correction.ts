@@ -5,9 +5,9 @@ import { db } from "@forge/db/client";
 import {
   Event,
   Hackathon,
-  Hacker,
   HackerAttendee,
   HackerEventAttendee,
+  HackerProfileRevision,
 } from "@forge/db/schemas/knight-hacks";
 
 import type { AuditActor } from "../audit/service";
@@ -83,12 +83,15 @@ async function correctAttendanceInTransaction(
 
   const [attendee] = await tx
     .select({
-      firstName: Hacker.firstName,
+      firstName: HackerProfileRevision.firstName,
       id: HackerAttendee.id,
-      lastName: Hacker.lastName,
+      lastName: HackerProfileRevision.lastName,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
     .where(
       and(
         eq(HackerAttendee.id, source.hackerAttendeeId),

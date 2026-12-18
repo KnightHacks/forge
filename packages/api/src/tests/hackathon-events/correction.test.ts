@@ -8,6 +8,7 @@ import { and, eq } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import type { AuditActor } from "../../utils/audit/service";
@@ -86,8 +87,7 @@ describe.skipIf(!canRunDatabaseTests())(
           name: "other-hackathon",
         },
       ]);
-      await client.insert(knightHacks.Hacker).values({
-        age: 20,
+      await seedHackerProfiles(client, {
         discordUser: "correction-hacker",
         dob: "2006-01-01",
         email: "correction@example.test",
@@ -99,15 +99,14 @@ describe.skipIf(!canRunDatabaseTests())(
         phoneNumber: "0000000000",
         school: "University of Central Florida",
         shirtSize: "M",
-        survey1: "",
-        survey2: "",
         userId: OPERATOR_ID,
       });
       await client.insert(knightHacks.HackerAttendee).values({
         checkedInAt: NOW,
         checkedInBy: OPERATOR_ID,
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_ID,
+        profileId: HACKER_ID,
+        profileRevisionId: HACKER_ID,
         id: ATTENDEE_ID,
         points: 30,
         status: "checkedin",

@@ -17,6 +17,7 @@ import { eq, sql } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 /**
@@ -75,7 +76,7 @@ describe.skipIf(!canRunDatabaseTests())("print job schema", () => {
       discordUserId: `1234567890123456${index.toString().padStart(2, "0")}`,
     });
     const hackerId = randomUUID();
-    await client.insert(schema.Hacker).values({
+    await seedHackerProfiles(client, {
       id: hackerId,
       userId,
       firstName: `Printer${index}`,
@@ -92,9 +93,6 @@ describe.skipIf(!canRunDatabaseTests())("print job schema", () => {
       discordUser: `printer${index}`,
       dob: "2005-01-01",
       gradDate: "2028-05-01",
-      age: 21,
-      survey1: "Test",
-      survey2: "Test",
     });
 
     const attendeeIds: string[] = [];
@@ -102,7 +100,8 @@ describe.skipIf(!canRunDatabaseTests())("print job schema", () => {
       const [row] = await client
         .insert(schema.HackerAttendee)
         .values({
-          hackerId,
+          profileId: hackerId,
+          profileRevisionId: hackerId,
           hackathonId,
           status: "checkedin",
           checkedInAt: new Date(),

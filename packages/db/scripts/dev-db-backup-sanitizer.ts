@@ -54,7 +54,6 @@ export const TABLES_TO_KEEP = [
   "knight_hacks_hackathon_portal_client",
   "knight_hacks_hackathon_sponsor",
   "knight_hacks_hackathon_status_email",
-  "knight_hacks_hacker",
   "knight_hacks_hacker_agreement_acceptance",
   "knight_hacks_hacker_attendee",
   "knight_hacks_hacker_event_attendee",

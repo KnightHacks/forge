@@ -6,6 +6,7 @@ import { eq } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import { permissionBitstring } from "../support/permissions";
@@ -130,8 +131,7 @@ describe.skipIf(!canRunDatabaseTests())(
           name: "Empty class",
         },
       ]);
-      await client.insert(knightHacks.Hacker).values({
-        age: 20,
+      await seedHackerProfiles(client, {
         discordUser: "guard-hacker",
         dob: "2006-01-01",
         email: "guard@example.test",
@@ -144,14 +144,13 @@ describe.skipIf(!canRunDatabaseTests())(
         phoneNumber: "0000000000",
         school: "University of Central Florida",
         shirtSize: "M",
-        survey1: "",
-        survey2: "",
         userId: OFFICER_USER,
       });
       await client.insert(knightHacks.HackerAttendee).values({
         classId: CLASS_ID,
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_ID,
+        profileId: HACKER_ID,
+        profileRevisionId: HACKER_ID,
       });
 
       caller = await officerCaller();

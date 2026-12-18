@@ -120,15 +120,11 @@ describe.skipIf(!canRunDatabaseTests())("3D printing queue", () => {
       school: "University of Central Florida",
       shirtSize: "M" as const,
     };
-    const [hacker] = await client
-      .insert(knightHacks.Hacker)
-      .values({ ...fields, age: 21, survey1: "", survey2: "", userId })
-      .returning({ id: knightHacks.Hacker.id });
     const [profile] = await client
       .insert(knightHacks.HackerProfile)
       .values({ ...fields, userId })
       .returning({ id: knightHacks.HackerProfile.id });
-    if (!hacker || !profile) throw new Error("Hacker seed failed.");
+    if (!profile) throw new Error("Hacker seed failed.");
     const [revision] = await client
       .insert(knightHacks.HackerProfileRevision)
       .values({
@@ -143,7 +139,6 @@ describe.skipIf(!canRunDatabaseTests())("3D printing queue", () => {
       .insert(knightHacks.HackerAttendee)
       .values({
         hackathonId,
-        hackerId: hacker.id,
         profileId: profile.id,
         profileRevisionId: revision.id,
         status,
