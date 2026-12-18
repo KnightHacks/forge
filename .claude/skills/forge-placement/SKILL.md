@@ -1,9 +1,11 @@
 ---
 name: forge-placement
-description: Decides where code belongs in the Forge monorepo — constants, helpers, components, types, and package boundaries. Use this whenever adding a new file, helper, constant, or component, whenever someone asks "where should this go", "which package owns this", "can I import this from there", or is about to duplicate something that already exists elsewhere. Also use it before promoting anything into @forge/utils, @forge/consts, @forge/ui, or @forge/validators, and whenever a cross-package import looks awkward — even if the user never says the word "placement".
+description: "Decides where code belongs in the Forge monorepo \u2014 constants, helpers, components, types, and package boundaries. Use this whenever adding a new file, helper, constant, or component, whenever someone asks \"where should this go\", \"which package owns this\", \"can I import this from there\", or is about to duplicate something that already exists elsewhere. Also use it before promoting anything into @forge/utils, @forge/consts, @forge/ui, or @forge/validators, and whenever a cross-package import looks awkward \u2014 even if the user never says the word \"placement\"."
 ---
 
 # Forge Placement
+
+Before implementation, read all five [global decisions](../../../docs/contributing/principles.md#global-decisions) and the decisions for the affected capability.
 
 Seventeen features were built independently, and each one had to answer "where
 does this go?" alone. The cheapest local answer is always "next to me," so the
@@ -54,7 +56,7 @@ silently.
 **Organizational state is not a constant.** If it changes by semester,
 hackathon, officer team, sponsor cycle, role, event, season, or Discord server
 config, it belongs in an admin-managed table. The test: _would this require a
-developer change next year?_ If yes, either move it or write down in the SRD why
+developer change next year?_ If yes, either move it or write down in the PR why
 hard-coding is acceptable.
 
 ## Helpers

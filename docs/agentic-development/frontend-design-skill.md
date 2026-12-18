@@ -1,6 +1,6 @@
 # Frontend Design Skill
 
-Source inspiration: Anthropic Claude Code `frontend-design` skill, adapted for Forge instead of copied verbatim.
+Before implementation, read all five [global decisions](../contributing/principles.md#global-decisions) and the decisions for the affected capability.
 
 Use this for meaningful UI creation or reshaping in Forge, whether the agent is Codex, Claude, Cursor, or another provider.
 

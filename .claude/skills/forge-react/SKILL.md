@@ -1,18 +1,13 @@
 ---
 name: forge-react
-description: How to build and change React in apps/blade: component structure, classifying state, custom hooks, the server/client boundary, mutation UX, and splitting oversized components without changing how pages look. Use this whenever writing or editing a component, adding useState/useEffect/useReducer, wiring a mutation, deciding whether data should load on the server or client, or breaking up a large file. Also use it whenever someone proposes a React feature like Suspense, useActionState, useOptimistic, or a state library — this codebase has decided against several of those and the reasons matter.
+description: "How to build and change React in apps/blade: component structure, classifying state, custom hooks, the server/client boundary, mutation UX, and splitting oversized components without changing how pages look. Use this whenever writing or editing a component, adding useState/useEffect/useReducer, wiring a mutation, deciding whether data should load on the server or client, or breaking up a large file. Also use it whenever someone proposes a React feature like Suspense, useActionState, useOptimistic, or a state library \u2014 this codebase has decided against several of those and the reasons matter."
 ---
 
 # Forge React
 
-Blade's problem was never that components are big. It is that almost nothing in
-them had a name. 322 `useState` calls against 3 custom hooks is the whole
-diagnosis: logic was anonymous, inlined, and therefore untestable and
-unreviewable. `analytics-dashboard.tsx` is 2,503 lines with only 7 `useState` —
-not a state problem at all, just a lot of nameless JSX.
+Before implementation, read all five [global decisions](../../../docs/contributing/principles.md#global-decisions) and the decisions for the affected capability.
 
-So this is mostly about naming things and putting them where a test can reach
-them. It is not an invitation to introduce patterns.
+Use this for Blade. Give distinct user actions and states names a test can reference.
 
 ## Do not reach for these
 

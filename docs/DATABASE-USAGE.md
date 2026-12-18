@@ -67,6 +67,8 @@ The composite foreign key `(profileRevisionId, profileId)` prevents an applicati
 
 The [submission handler](../packages/api/src/hacker-portal/mutations.ts) stores application answers and timestamps on `HackerAttendee`. A null `isFirstTime` means the answer is unknown. Use `HackerAgreementAcceptance` for consent evidence. Use `User.discordUserId` for the Discord ID.
 
+For Officer edits, load the current profile and compare its revision at save time. The application can still show a historical revision. During an event a résumé replacement can create a separate revision that keeps the original application fields. See [migration 0067](contributing/hacker-rollout.md) before deploying.
+
 ## Find the right event
 
 Use `Hackathon.name` for the route slug and `displayName` for the label. Specify the time window. The next Hackathon to start may already have closed applications.
