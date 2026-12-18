@@ -34,14 +34,16 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
   let blake: Awaited<ReturnType<typeof callerFor>>;
   let openJobId: string;
 
-  async function callerFor(userId: string) {
+  async function callerFor(userId: string | null) {
     const trpc = await import("../../trpc");
     const { jobBoardRouter } = await import("../../routers/job-board");
     const router = trpc.createTRPCRouter({ jobBoard: jobBoardRouter });
 
     return trpc.createCallerFactory(router)({
       headers: new Headers(),
-      session: { user: { id: userId, name: "Member" } } as Session,
+      session: userId
+        ? ({ user: { id: userId, name: "Member" } } as Session)
+        : null,
       source: "job-board-integration",
     }).jobBoard;
   }
@@ -143,6 +145,73 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
     await expect(
       outsider.saveApplication({ jobId: openJobId }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it.each([
+    [null, "UNAUTHORIZED"],
+    [NO_PROFILE_USER, "FORBIDDEN"],
+  ] as const)("guards all alert settings for %s", async (userId, code) => {
+    const caller = await callerFor(userId);
+    const preference = {
+      kind: "location",
+      target: { kind: "remote_us" },
+      track: "internship",
+    } as const;
+    const preferenceId = ALEX.memberId;
+    for (const call of [
+      () => caller.listAlertPreferences(),
+      () => caller.addAlertPreference(preference),
+      () => caller.updateAlertPreference({ preferenceId, preference }),
+      () => caller.removeAlertPreference({ preferenceId }),
+      () => caller.listDigestSubscriptions(),
+      () =>
+        caller.setDigestSubscription({ track: "internship", enabled: true }),
+    ]) {
+      await expect(call()).rejects.toMatchObject({ code });
+    }
+  });
+
+  it("manages only the caller's alert preferences", async () => {
+    const saved = await alex.addAlertPreference({
+      track: "internship",
+      kind: "company",
+      target: { kind: "option", value: "google" },
+    });
+    const preferenceId = saved.id;
+    const preference = {
+      track: "new_grad",
+      kind: "location",
+      target: { kind: "remote_us" },
+    } as const;
+    await expect(blake.listAlertPreferences()).resolves.toEqual([]);
+    await expect(
+      blake.updateAlertPreference({ preferenceId, preference }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      blake.removeAlertPreference({ preferenceId }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await alex.updateAlertPreference({ preferenceId, preference });
+    await expect(alex.listAlertPreferences()).resolves.toMatchObject([
+      { id: preferenceId, track: "new_grad", targetKey: "remote_us" },
+    ]);
+    await alex.removeAlertPreference({ preferenceId });
+    await expect(alex.listAlertPreferences()).resolves.toEqual([]);
+  });
+
+  it("saves each digest independently when the member has no usable Discord ID", async () => {
+    await expect(
+      alex.setDigestSubscription({ track: "internship", enabled: true }),
+    ).resolves.toEqual({ enabled: true, roleSynced: false });
+    await alex.setDigestSubscription({ track: "new_grad", enabled: true });
+    await alex.setDigestSubscription({ track: "internship", enabled: false });
+    await expect(alex.listDigestSubscriptions()).resolves.toEqual({
+      internship: false,
+      new_grad: true,
+    });
+    await expect(blake.listDigestSubscriptions()).resolves.toEqual({
+      internship: false,
+      new_grad: false,
+    });
   });
 
   it("hides inactive jobs from search unless asked, and filters by company", async () => {

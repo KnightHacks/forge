@@ -1,6 +1,6 @@
 # Career Job Router SRD
 
-Status: Implemented for PR 1 of #651. References: #633, #646, #647, #648, #650.
+Status: Includes both parts of #651. References: #633, #646, #647, #648, #650.
 
 ## Technical purpose
 
@@ -20,7 +20,7 @@ from `@forge/validators`, typed return shapes, extracted logic in
 - Unauthenticated: none.
 - Signed-in without a member profile: `FORBIDDEN` from every procedure
   (`requireJobBoardMember`).
-- Member: all eight procedures. Writes are scoped to the caller's `Member.id`;
+- Member: all job board procedures. Writes are scoped to the caller's `Member.id`;
   another member's application answers `NOT_FOUND`.
 - Officer: no additional access. Officers do not see private applications.
 - No `permProcedure`, so nothing is added to `utils/audit/coverage.ts`.
@@ -104,3 +104,9 @@ None in this slice.
 ## Open questions
 
 - See spec.md. Search returns rows only once #649's ingestion lands.
+
+## Member alert settings
+
+The six jobBoard procedures resolve the member from the session and call the
+preference and digest helpers from #650. Mutations reuse the job-board input
+schemas. The digest mutation returns the saved choice and Discord sync result.
