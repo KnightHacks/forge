@@ -158,19 +158,11 @@ removes expired codes and sessions.
 copied age. `HackerAttendee` references the canonical profile and the revision
 used by that hackathon.
 
-Legacy `Hacker` rows remain during mixed-version operation because production
-`main` still writes and reads per-application rows. New SDK application writes
-also create or update the compatibility `Hacker` snapshot required by current
-officer screens. No unique constraint is added to `Hacker.userId` in this slice.
-
-A participant profile edit runs in one transaction:
-
-1. Lock the canonical profile and compare the expected revision.
-2. Use database time to confirm the requesting hackathon has not started.
-3. Insert an immutable revision and update the canonical profile.
-4. Move every application whose hackathon has not started to the new revision.
-5. Update those applications' compatibility `Hacker` snapshots.
-6. Leave started hackathons pinned to their prior revision and legacy row.
+[Profile revisions](../../../docs/decisions/hacker-identity.md) apply to both
+officer and participant edits. In one transaction, lock the profile, compare
+the expected revision and save any changes as a new revision. Update the
+revision link on future applications except denied and withdrawn applications.
+Use database time to determine whether a Hackathon has started.
 
 First-time status, survey answers, agreement acceptance, marketing consent,
 status, confirmation, class, VIP, check-in, and points remain per hackathon. The
@@ -255,7 +247,7 @@ invalid resume, and idempotency conflict.
 
 - Application submission is allowed only inside the configured application
   window. It atomically creates/updates the reusable profile, immutable revision,
-  compatibility Hacker snapshot, attendee, per-hack answers, agreement records,
+  attendee, per-hack answers, agreement records,
   audit event, and notification enqueue.
 - A unique `(profileId, hackathonId)` constraint prevents duplicate
   applications under concurrency.
@@ -379,10 +371,10 @@ Discord description.
    publication controls. Remove dead participant entry points and legacy API
    dependencies from the ended KH VIII, GemiKnights, and BloomKnights sites
    without changing their historical presentation.
-9. Keep legacy Hacker columns and the old participant surface through the
-   proving window. Destructive contract cleanup belongs to a later cutover.
+9. Stop old writers before migration 0067. Resolve any divergent copies before
+   retiring the legacy Hacker table. Old binaries cannot run after this step.
 
-Rollback is safe before publication toggles are exposed. After a provider has
+Before 0067, rollback is safe before publication toggles are exposed. After a provider has
 been disabled, an old Reforge binary would republish on event edit. At that
 point use a forward fix, or freeze event writes and intentionally re-enable and
 reconcile before rolling back. Down migrations must never discard desired

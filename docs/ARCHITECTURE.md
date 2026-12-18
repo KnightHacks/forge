@@ -1,408 +1,60 @@
-# Architecture
+# How Forge fits together
 
-This document explains how Forge is structured, how the pieces fit together, and the technologies we use.
+Knight Hacks runs the Club and the Hackathon on one PostgreSQL database. A person can use the same account for both. The [Club and Hackathon profiles](vocabulary.md) keep separate records, so joining the Club and applying to a Hackathon remain independent.
 
-## Monorepo Structure
+The apps in [`apps/`](../apps) run separately. The packages in [`packages/`](../packages) ship with the apps that import them. For example, Blade hosts the web API, but Guild can also run the same API code inside its own server.
 
-Forge is a Turborepo monorepo containing multiple applications and shared packages.
+## Who calls whom?
 
-```
-forge/
-├── apps/              # Standalone applications
-│   ├── blade/         # Main full-stack app and web API host
-│   ├── club/          # Club website (frontend only)
-│   ├── 2025/          # Knight Hacks VIII 2025 site (frontend only)
-│   ├── bloomknights/  # BloomKnights hackathon site (frontend only)
-│   ├── gemiknights/   # GemiKnights 2025 site (frontend only)
-│   ├── guild/         # Member networking site (frontend only)
-│   ├── 2026/          # Knight Hacks IX hackathon site and hacker portal
-│   ├── tk/            # Discord bot
-│   └── cron/          # Cron job server
-├── packages/          # Shared packages
-│   ├── api/           # tRPC router (API layer)
-│   ├── auth/          # Authentication setup
-│   ├── consts/        # Shared constants and metadata
-│   ├── db/            # Database schema and client
-│   ├── email/         # Email templates and sending
-│   ├── ui/            # Shared UI components
-│   ├── utils/         # Reusable non-UI helpers and integrations
-│   └── validators/    # Shared Zod schemas and validation helpers
-└── tooling/           # Shared configuration
-    ├── eslint/        # ESLint config
-    ├── prettier/      # Prettier config
-    ├── tailwind/      # Tailwind config
-    └── typescript/    # TypeScript config
+```text
+Club site ──────────────┐
+Guild browser ──────────┼─ HTTP ── Blade ───────────┐
+Blade browser ──────────┘                           │
+                                                    ▼
+Guild server ───────────── local call ────────── @forge/api
+Blade server ───────────── local call ───────────────┤
+                                                    │
+Yearly site ── Hacker SDK ── Blade participant API ──┤
+                                                    ▼
+TK and Cron ── API functions or direct queries ── @forge/db ── PostgreSQL
 ```
 
-## Workspace State
+### Web apps
 
-The checked-in `apps/*`, `packages/*`, and `tooling/*` directories are the
-supported Forge source. Historical implementation snapshots are not shipped in
-the workspace; current behavior and compatibility requirements belong in code,
-tests, feature artifacts, and maintained documentation.
+| App                                                                                                                                                                                    | What it provides                                                                | How it gets data                                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Blade](../apps/blade)                                                                                                                                                                 | Member and officer dashboards, [judging](judging.md), sign-in and web endpoints | [Server components](../apps/blade/src/trpc/server.ts) call the router locally. [Browser components](../apps/blade/src/trpc/react.tsx) call `/api/trpc`.      |
+| [Club](../apps/club)                                                                                                                                                                   | Public events, teams and Club information                                       | A [tRPC client](../apps/club/src/app/_lib/blade-trpc.ts) reads public data from Blade.                                                                       |
+| [Guild](../apps/guild)                                                                                                                                                                 | Public Member profiles, companies and directory search                          | Its [server](../apps/guild/src/trpc/server.ts) calls the router locally. Its [browser client](../apps/guild/src/trpc/react.tsx) uses `NEXT_PUBLIC_TRPC_URL`. |
+| [Knight Hacks IX](../apps/2026)                                                                                                                                                        | Themed Hackathon site and Hacker portal                                         | The [site adapter](../apps/2026/src/app/api/hacker-sdk) connects the SDK to [Blade's participant endpoints](../apps/blade/src/app/api/hacker/v1).            |
+| [2020](../apps/2020), [2021](../apps/2021), [2023](../apps/2023), [2024](../apps/2024), [2025](../apps/2025), [BloomKnights](../apps/bloomknights), [GemiKnights](../apps/gemiknights) | Sites for past events                                                           | These apps preserve each event's presentation. They have no Hacker SDK dependency.                                                                           |
 
-### The workspace gate is green — keep it that way
+A local caller runs the same procedure checks as an HTTP caller. It needs access to the services the procedure uses. A Guild server query can reach PostgreSQL without appearing in Blade's HTTP logs.
 
-There is no longer an accepted baseline failure. The `guild` router is restored
-and registered, and every root command passes: `format`, `lint`, `typecheck`,
-`test`, and `build`.
+### Background processes
 
-Root validation is authoritative; filtered checks are only a fast inner loop.
-Run the root commands. If one fails, the failure is real.
+[TK](../apps/tk/src) handles Discord events and commands. [Cron](../apps/cron/src/index.ts) schedules work such as email delivery, role reconciliation and database backups. Both can use shared API functions and query the database directly.
 
-## How Apps Communicate
+A completed request can leave work for Cron. For example, the API records a form submission and queues its callback. The [worker](../apps/cron/src/crons/form-callbacks.ts) runs the [callback](../packages/api/src/utils/forms/database-callbacks.ts) separately.
 
-### Blade as the Web API Host
+## What each package owns
 
-Blade is a Next.js application that hosts the current web-facing tRPC and auth
-protocol endpoints:
+| Package                                    | Responsibility                                                                                                                                            |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`api`](../packages/api/src)               | Product rules, the [main router](../packages/api/src/root.ts), the [participant router](../packages/api/src/hacker-portal/router.ts) and server workflows |
+| [`auth`](../packages/auth/src)             | Discord sign-in, account sessions and portal authorization                                                                                                |
+| [`hacker-sdk`](../packages/hacker-sdk)     | Participant contracts, React hooks, client and Next.js adapter for yearly sites                                                                           |
+| [`db`](../packages/db)                     | PostgreSQL client, Drizzle schemas, relations and migrations                                                                                              |
+| [`validators`](../packages/validators/src) | Shared input schemas and validation rules                                                                                                                 |
+| [`email`](../packages/email/src)           | Message templates and delivery provider integration                                                                                                       |
+| [`ui`](../packages/ui)                     | Reusable controls and styles                                                                                                                              |
+| [`consts`](../packages/consts/src)         | Shared values such as permission keys and application states                                                                                              |
+| [`utils`](../packages/utils/src)           | Shared helpers and integrations, including Discord configuration                                                                                          |
 
-- It exposes platform workflows implemented by `@forge/api`.
-- It handles Better Auth protocol routes and Discord OAuth.
-- It enforces role-based permissions at server/API boundaries.
-- Frontend-only apps consume type-safe read capabilities through tRPC.
+For a change, start with [file placement](contributing/principles.md), [access checks](API-AND-PERMISSIONS.md) or [data ownership](DATABASE-USAGE.md). See [why the portal lives outside Blade](decisions/hacker-portal.md) for the boundary between the yearly site and the platform.
 
-Business workflows belong in `@forge/api`, not in Blade pages or `@forge/db`.
-Blade pages own routing, auth gates, redirects, initial server reads, and
-high-level rendering.
+## What ships together?
 
-### Frontend-Only Apps
+Each app builds its own copy of the shared packages it uses. Updating Blade leaves an already deployed Guild server on its previous build.
 
-Apps such as `club`, `guild`, `2025`, `2026`, `bloomknights`, and `gemiknights`
-are frontend-only sites. Where they need platform data, they consume
-`@forge/api` capabilities exposed by Blade.
-
-- **club**: Reads member count and other club stats
-- **guild**: Reads public member profiles and directory data through Blade.
-- **2025/2026/bloomknights/gemiknights**: Primarily hackathon sites with
-  minimal backend needs.
-
-These apps use tRPC (via `@forge/api`) to make read-only API calls to `blade`.
-
-`tk` and `cron` are operational clients rather than frontend-only apps. New
-work should reuse platform capabilities from `@forge/api` where practical
-instead of duplicating product workflows.
-
-### Authentication Flow
-
-All authentication is centralized in `blade`:
-
-1. User clicks "Login" on any frontend app
-2. They're redirected to `blade` with a callback URL
-3. `blade` handles Discord OAuth via Better Auth
-4. After authentication, user is redirected to the necessary functional page on Blade
-
-## Shared Packages
-
-### `@forge/api`
-
-The tRPC router that defines all API endpoints. This is the API layer that apps use to communicate with the backend.
-
-- Contains read and write procedures
-- Only `blade` exposes write operations
-- Other apps consume read-only endpoints
-
-To create a new API endpoint, you need to add a procedure in an existing router, or create a new router altogether. If creating a new router, you need to add it to the `appRouter` in `packages/api/src/root.ts`. Then, this new procedure will be available to all apps that use the `@forge/api` package.
-
-### `@forge/db`
-
-Database layer using Drizzle ORM with PostgreSQL.
-
-- Contains all database schemas
-- Exports the database client
-- Includes committed SQL migrations and migration helper scripts
-- Located in `packages/db/src/schemas/`
-
-Local development applies schema changes with `pnpm db:migrate`. Schema edits should be followed by `pnpm db:generate`, and the generated files in `packages/db/drizzle/` are part of the reviewed source of truth.
-
-### `@forge/auth`
-
-Authentication setup using Better Auth with Discord OAuth.
-
-- Currently only used in `blade`
-- Separated as a package for potential future use in other apps
-- Handles Discord OAuth flow and session management
-
-### `@forge/email`
-
-Email system using Listmonk.
-
-- Email templates (React Email)
-- Email sending functions
-- Used for member communications, hackathon notifications, etc.
-
-### `@forge/ui`
-
-Shared UI component library.
-
-- Mix of shadcn/ui components and custom in-house components
-- Used across multiple apps for consistency
-- Each app also has its own `components/` folder for app-specific components
-
-### `@forge/consts`
-
-Shared constants used across the repository.
-
-- Discord role IDs
-- URLs and domains
-- Majors of study
-- Other static configuration values
-
-### `@forge/validators`
-
-Reusable Zod contracts for API inputs, forms, and shared validation behavior.
-
-- Owns cross-boundary validation schemas and pure validation helpers
-- May derive from or remain compatible with database-backed types
-- Must not own database access, API workflows, auth, or UI behavior
-
-### `@forge/utils`
-
-Reusable non-UI helpers and integrations with stable cross-app value.
-
-- Owns shared date, permission, transform, export, and integration helpers
-- Must not become a home for feature-specific business workflows or constants
-- Server-only behavior must remain behind explicit server-only exports
-
-## Data Model
-
-### Core Entities
-
-**Users, Members, and Hackers:**
-
-- `User`: Discord OAuth profile (minimal info)
-- `Member`: Full profile for club members (Orlando students)
-- `Hacker`: Full profile for hackathon participants (national students)
-
-A single `User` can be both a `Member` and a `Hacker`. We separate these because Knight Hacks serves two distinct audiences:
-
-- Local club members at UCF
-- National students attending our 1000+ person annual hackathon
-
-**Events, Applications, and Forms:**
-
-- `Event`: Both club events and hackathon events
-- `HackerAttendee`: Per-hackathon application and attendance state for a hacker
-- `FormsSchemas` and `FormResponse`: Identified dynamic form definitions and
-  submissions, including immutable question/option snapshots for historical
-  accuracy
-- `FormSection`: Organizational and role-based admin access boundary for forms
-- `FormAttachment`: Instruction media and respondent uploads stored in MinIO
-- `FormCallbackConfiguration` and `FormCallbackExecution`: Configuration and
-  durable asynchronous execution state for code-owned form actions
-- `EventFeedbackConfig` and `EventFeedbackReward`: The event-linked feedback
-  window and one-time five-point award; feedback answers are identified
-  `FormResponse` rows linked through the configuration's form ID
-
-**Roles and Permissions:**
-
-- `Role`: Maps to Discord server roles
-- `Permission`: Grants access to features in `blade`
-- Discord-linked roles also drive operational synchronization and reminders
-
-**Other Entities:**
-
-- Dues and payments
-- Sponsors and partnerships
-- Check-ins and attendance tracking
-- And more (see `packages/db/src/schemas/knight-hacks.ts`)
-
-## Forms and Event Feedback
-
-The forms platform is implemented across shared contracts, API workflows,
-Blade surfaces, persistent storage, and cron workers rather than as a page-local
-builder.
-
-- `@forge/validators` owns the form definition, response, availability,
-  callback-mapping, and file constraints shared across boundaries.
-- `@forge/api` owns lifecycle and section-access enforcement, form response
-  rules, immutable answer snapshots, analytics/CSV generation, upload access,
-  callback registration/execution, and event-feedback policy.
-- `@forge/db` persists definitions, section role gates, responses, single-
-  response claims, attachments, callback state, event-feedback configuration,
-  responses, and rewards. Migration `0013_outgoing_betty_brant.sql` introduces
-  the active platform model and archives legacy definitions for controlled
-  republishing.
-- Blade exposes direct respondent routes at `/form/[slug]`, member-owned generic
-  response history at `/member/forms`, form administration under `/admin/forms`,
-  and event-specific feedback through the existing member/admin event flows.
-- Cron workers dispatch pending callback executions, reclaim expired running
-  leases for retry, and delete abandoned/replaced form attachments after the
-  retention boundary.
-
-Generic forms are direct-link only for respondents. Their state machine is
-`Draft -> Published <-> Archived`; published definitions edit in place using
-stable IDs. Global permissions are evaluated before section viewer/editor role
-gates, with the officer bypass enforced server-side. The callback registry is
-an explicit, code-owned catalog: the builder may map fields or fixed values only
-to registered procedures, and unavailable procedures remain visible but
-disabled with their required permission. Each worker claims a durable execution
-lease; expired running leases return to the claimable queue, while terminal
-failures remain available for an authorized manual retry.
-
-Event feedback is intentionally siloed from generic form discovery and
-analytics. Qualifying non-hackathon events provision a locked response window
-with no start gate and a deadline seven days after event end. Checked-in
-attendees submit from event cards/dialogs, receive one durable five-point
-reward, and cannot edit or repeat the response. Event administration exposes
-deterministic aggregates and identified answers according to separate
-event-read and response-read permissions; local response exclusions affect only
-the current analytics view.
-
-## Technology Stack
-
-### Frontend
-
-- **Framework**: Next.js 16.2 with App Router and React 19.2
-- **Styling**: Tailwind CSS 4.2
-- **UI Components**: shadcn/ui + custom components
-- **Client Data State**: React Query 5 via tRPC
-
-### Backend
-
-- **API Layer**: tRPC 11 with Zod 4 contracts
-- **Database**: PostgreSQL with Drizzle ORM 0.45
-- **Authentication**: Better Auth 1.4 with Discord OAuth
-- **Object Storage**: MinIO (S3-compatible)
-- **Email**: Listmonk
-
-### Infrastructure
-
-- **Monorepo Tool**: Turborepo 2.8
-- **Package Manager**: pnpm 9.12 with workspaces
-- **Discord Bot**: discord.js
-- **Cron Jobs**: node-cron
-
-### Development Tools
-
-- **Linting**: ESLint
-- **Formatting**: Prettier
-- **Type Checking**: TypeScript 5.9
-- **Unit/Integration Testing**: Vitest 4
-- **Browser Testing**: Playwright 1.61
-- **Database GUI**: Drizzle Studio
-
-## Development Patterns
-
-### Server-First Architecture
-
-We prioritize Server Components in Next.js:
-
-- Use Server Components by default
-- Only use Client Components when necessary (interactivity, hooks, browser APIs)
-- Keep data fetching on the server when possible
-- Keep `page.tsx` files thin; move interactive feature UI into app-local
-  `_components` directories
-
-### tRPC for API Communication
-
-Normal product API communication uses tRPC:
-
-- Type-safe end-to-end
-- Shared types between client and server
-- REST/route handlers are reserved for protocol boundaries such as auth,
-  webhooks, file transfer, and the tRPC transport itself
-
-### Shared Configuration
-
-Configuration is centralized in `tooling/`:
-
-- ESLint, Prettier, Tailwind, and TypeScript configs are shared
-- Apps and packages extend these base configs
-- Ensures consistency across the entire monorepo
-
-## Turborepo
-
-Turborepo orchestrates the monorepo, handling builds, dev servers, and caching.
-
-### Key Commands
-
-- `pnpm dev` - Run all apps in development mode
-- `pnpm build` - Build all apps for production
-- `pnpm lint` - Lint all packages
-- `pnpm typecheck` - Type-check all packages
-- `pnpm test` - Run workspace unit and integration tests
-- `pnpm verify:push` - Run format, lint, and typecheck gates
-- `pnpm verify:precommit` - Add changed-React analysis to the push gates
-
-### Filtering
-
-Run commands for specific apps using filters:
-
-```bash
-pnpm dev --filter=@forge/blade
-pnpm build --filter=@forge/club
-pnpm --filter=@forge/api test
-pnpm --filter=@forge/blade typecheck
-```
-
-Filtered commands are useful for a fast inner loop, but the root commands are
-the authoritative validation — a repo-wide failure has nowhere to surface if you
-only ever run filtered ones. Meaningful Blade UI changes should also run
-`pnpm analyze:react:changed` and the relevant Playwright
-specs. The main CI workflow does not run Blade Playwright tests.
-
-One caveat worth knowing: `pnpm lint` caches, and it will replay a stale failure
-after the underlying error is fixed. If lint is red and you believe it is fixed,
-re-run with `npx turbo run lint --force --continue` before concluding anything.
-
-### Pipeline
-
-Turborepo uses a pipeline defined in `turbo.json` that:
-
-- Determines task dependencies (e.g., build depends on typecheck)
-- Caches task outputs for faster subsequent runs
-- Runs tasks in parallel when possible
-
-## Deployment
-
-### Infrastructure
-
-- **Orchestration**: Coolify (self-hosted PaaS)
-- **Hosting**: Azure VMs (Observer + Worker nodes)
-- **Observer Node**: Runs Coolify control plane, PostgreSQL, and MinIO
-- **Worker Node**: Runs all applications (blade, club, guild, etc.), tk bot, and cron server
-
-### Deployment Strategy
-
-Each app is deployed separately:
-
-- Apps have independent build, install, and start commands
-- Each app has its own watch paths for automatic rebuilds
-- Frontend apps are deployed as static sites or SSR depending on needs
-- `tk` and `cron` run as long-lived processes
-
-### Environment Separation
-
-- **Development**: Local with Docker Compose for databases
-- **Production**: Azure infrastructure with Coolify
-
-## Helpful Resources
-
-### Core Technologies
-
-- [Next.js Documentation](https://nextjs.org/docs)
-- [tRPC Documentation](https://trpc.io/docs)
-- [Drizzle ORM Documentation](https://orm.drizzle.team/docs/overview)
-- [Turborepo Documentation](https://turbo.build/repo/docs)
-- [Better Auth Documentation](https://www.better-auth.com/docs)
-
-### UI and Styling
-
-- [Tailwind CSS Documentation](https://tailwindcss.com/docs)
-- [shadcn/ui Components](https://ui.shadcn.com/)
-- [Framer Motion Documentation](https://www.framer.com/motion/)
-
-### Tools
-
-- [pnpm Documentation](https://pnpm.io/)
-- [discord.js Guide](https://discordjs.guide/)
-
-## Next Steps
-
-Now that you understand the architecture:
-
-- Read the [Contribution Guide](../CONTRIBUTING.md) for contribution guidelines
-- Setup your environment by following the [Getting Started Guide](./GETTING-STARTED.md)
-- Check out the [API & Permissions](./API-AND-PERMISSIONS.md) guide for forge specific backend development guidelines
-- Read our [GitHub Etiquette](./GITHUB-ETIQUETTE.md) guide for how to contribute to the project
+The database is shared across releases. [CI](../.github/workflows/ci.yml) can apply production migrations after a successful build on `main` when `ENABLE_PROD_DB_MIGRATIONS` is enabled. Before deploying code that reads a new column, verify that the migration finished.

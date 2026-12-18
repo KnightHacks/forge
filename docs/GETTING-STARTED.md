@@ -13,7 +13,7 @@ This guide will help you set up Forge locally and make your first contribution.
 Before you begin, ensure you have the following installed:
 
 - [Node.js LTS](https://nodejs.org/en/download/) (v24.22.1 or a newer 24.x release; use `.nvmrc` to match CI)
-- [pnpm](https://pnpm.io/installation) (v9.6.0 or higher)
+- [pnpm](https://pnpm.io/installation) (use the version in [package.json](../package.json))
 - [Docker Desktop](https://docs.docker.com/get-docker/)
 - A POSIX/Unix terminal (Linux, macOS, or WSL for Windows users)
 
@@ -117,6 +117,10 @@ pnpm db:studio
 
 This opens a GUI at [local.drizzle.studio](https://local.drizzle.studio).
 
+To stop the local containers and keep their data, run `docker compose stop`.
+
+**Local reset deletes data.** To remove the local containers and their Compose volumes, run `docker compose down --volumes`.
+
 ### 5. (Optional) Bootstrap Superadmin Access
 
 If you need to work on admin-level pages or test permission-based features, you'll need superadmin access. This requires a one-time bootstrap step.
@@ -165,21 +169,21 @@ pnpm db:pull --truncate
 
 ## Running the Project
 
-### Run All Applications
+### Run the default apps
 
 ```bash
 pnpm dev
 ```
 
-This starts all apps concurrently. Each app will be available at its own port.
+This starts the default apps on separate ports. See the [workspace filters](../package.json) for exclusions. Use `pnpm dev:all` to include every app with a development script.
 
 ### Run a Specific Application
 
 ```bash
-pnpm dev --filter=@forge/blade
+pnpm dev:blade
 ```
 
-Replace `@forge/blade` with any app name.
+For another app, use its package name. For example, run `pnpm --filter=@forge/club dev` for the Club site.
 
 ### Application Ports
 
@@ -207,31 +211,9 @@ Most features work out of the box with just Discord OAuth configured.
 - Email sending - requires Listmonk
 - File uploads/S3 operations - requires MinIO
 
-## Making Your First Contribution
+## Make your first contribution
 
-### Find an Issue
-
-Look for issues labeled [`Onboarding`](https://github.com/KnightHacks/forge/labels/Onboarding) on GitHub. These are beginner-friendly tasks designed for new contributors.
-
-### Development Workflow
-
-0. Before getting started developing, make sure you understand our [GitHub Etiquette](./GITHUB-ETIQUETTE.md)
-1. Create a new branch for your changes
-2. Make your changes
-3. Test your changes locally
-4. Run checks before submitting:
-   ```bash
-   pnpm db:migrate
-   pnpm format
-   pnpm lint
-   pnpm typecheck
-   pnpm build
-   ```
-   If you changed any schema files, also run `pnpm db:generate` and commit the generated migration files.
-5. Commit your changes (use lowercase, descriptive commit messages)
-6. Push your branch and open a pull request
-
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for detailed guidelines on commits, pull requests, and testing.
+[Choose an issue and prepare a pull request](../CONTRIBUTING.md).
 
 ## Getting Help
 
@@ -267,7 +249,7 @@ Make sure you're using the correct versions:
 
 ```bash
 node --version  # Should match .nvmrc (v24.22.1), or a newer 24.x release
-pnpm --version  # Should be >= 9.6.0
+pnpm --version  # Match packageManager in package.json
 ```
 
 ## Next Steps

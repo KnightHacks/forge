@@ -182,7 +182,7 @@ Two implementation consequences:
 ## Filters and what the data actually supports
 
 Filterable: `status` and the blacklist flag from `HackerAttendee`; `school`,
-`levelOfStudy`, and `gradDate` from `Hacker`.
+`levelOfStudy`, and `gradDate` from the pinned `HackerProfileRevision`.
 
 **`levelOfStudy` is degree type, not academic year** — "Undergraduate University
 (3+ year)", "(2 year — community college or similar)", "Graduate", "Secondary /
@@ -297,9 +297,7 @@ Guards get DB-backed integration tests with positive controls, following
 unconditionally-refusing guard proves nothing.
 
 Application deletion remains the existing hard-delete model. Single and bulk
-paths remove `HackerAttendee`, clear the participant command for that hackathon,
-and delete the legacy `Hacker` snapshot only when no attendee still references
-it. `HackerProfile` and its revisions remain so the participant can apply again.
+paths remove `HackerAttendee`, and clear the participant command for that hackathon. `HackerProfile` and its revisions remain so the participant can apply again.
 Bulk preview and confirmation share target resolution, skip missing rows, and
 skip blacklisted rows for delegated editors without disclosing the blacklist.
 One bulk audit event names the hackathon and affected attendees. No schema,
@@ -369,7 +367,7 @@ directly. No dependence on purged data, and it works for both single and bulk.
   `safeError` so they know whether it was a bad address or a provider problem.
 - A filter for "delivery failed", so the list can be worked through rather than
   hunted for.
-- The contact fields already on `Hacker` — `email`, `phoneNumber`, `discordUser`
+- The contact fields on the pinned `HackerProfileRevision` — `email`, `phoneNumber`, `discordUser`
   — surfaced on those rows, since reaching out is the entire point.
 
 **Note on `discordUser`:** it is the only one of the three that may be absent or

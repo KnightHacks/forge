@@ -1,167 +1,50 @@
-# API and Permissions Guide
+# API and permissions
 
-How to write tRPC procedures in `@forge/api`, and how access control actually
-works. Everything here was checked against the code.
+Start at the [router](../packages/api/src/root.ts) for the action. Check how the caller signs in, which permissions the action requires and which records the caller can access.
 
-For the working conventions an agent should follow, see
-`.claude/skills/forge-api/SKILL.md`. This document is the human-facing
-explanation of the same system.
+## Identify the caller
 
-## Procedure types
+Blade handles [Discord sign-in](../packages/auth/src/config.ts) through Better Auth. [Blade page checks](../apps/blade/src/lib/admin-access.ts) control navigation. The API must check each request because a caller can skip the page.
 
-Four exist in `packages/api/src/trpc.ts`. Three are meaningful:
+| [Main router procedure](../packages/api/src/trpc.ts) | What it establishes                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publicProcedure`                                    | Anyone can call it. Return only public fields.                                                                                                                                                                                                                                      |
+| `protectedProcedure`                                 | The session identifies a User. Check ownership before returning private data.                                                                                                                                                                                                       |
+| `permProcedure`                                      | Forge loads the User's permissions. If the procedure declares `meta.mcp`, middleware also checks its action rule. Otherwise the resolver owns the full permission check.                                                                                                            |
+| `judgeProcedure`                                     | [Judge access](../packages/api/src/utils/judging/principal.ts) recognizes a signed-in judge or officer, or a [guest with a completed room session](../openspec/specs/judging/spec.md). Check [judging scope](../packages/api/src/utils/judging/scope.ts) for the requested project. |
+| `formCallbackProcedure`                              | The request carries context for a [registered form action](../packages/api/src/utils/forms/procedures.ts).                                                                                                                                                                          |
 
-| Type                 | Use for                                             |
-| -------------------- | --------------------------------------------------- |
-| `publicProcedure`    | genuinely public reads — Guild directory, club site |
-| `protectedProcedure` | any logged-in user acting on their own data         |
-| `permProcedure`      | permission-aware admin operations                   |
+The Hacker portal has [separate middleware](../packages/api/src/hacker-portal/trpc.ts). `portalProcedure` requires an enabled portal client. `participantProcedure` also requires a participant session. A client ID identifies a portal. It cannot establish who submitted an application.
 
-`permProcedure` **loads** the caller's permissions into context. It does not
-decide anything. Every one must call its domain guard near the top, before any
-work happens.
+## Check the action and the record
 
-`judgeProcedure` is currently `export const judgeProcedure = protectedProcedure`
-with zero uses in any router. It is a placeholder left from the judging system,
-not a fourth tier. Do not reach for it.
+In [the auth schema](../packages/db/src/schemas/auth.ts), `Permissions` links a User to a role. `Roles.permissions` stores a bit string. Each position represents a [permission key](../packages/consts/src/permissions.ts).
 
-## How permissions are stored
+[Loading permissions](../packages/api/src/utils/permissions-db.ts) combines grants across roles. [`controlPerms.or`](../packages/utils/src/permissions.ts) requires any listed key. `controlPerms.and` requires all of them. Both allow `IS_OFFICER`. The combined result loses the identity of the granting role.
 
-A user holds Roles; each Role carries a permission bitstring.
-`loadPermissionsForUser` ORs the bitstrings of every role the user holds into one
-flat object, which is what `permProcedure` puts in context.
+Consider a non-officer who belongs to Dev and Design. Only Dev grants `EDIT_ISSUES`.
 
-Permission keys live in `packages/consts/src/permissions.ts` — `IS_OFFICER`,
-`READ_MEMBERS`, `EDIT_MEMBERS`, `READ_CLUB_DATA`, `READ_CLUB_EVENT`,
-`EDIT_CLUB_EVENT`, `CHECKIN_CLUB_EVENT`, and others. Read that file for the
-current list rather than guessing a name.
+- [Issues](../packages/api/src/utils/issues/access.ts) checks the owning role. The User can edit a Dev issue. Sharing a Design issue with Dev can grant read access, but Dev's grant cannot authorize edits to Design's issue.
+- [Forms](../packages/api/src/utils/forms/access.ts) combines a global permission with section membership. Editing requires `EDIT_FORMS` and an editor role for the section. Reading answers requires `READ_FORM_RESPONSES` and a viewer or editor role.
 
-`IS_OFFICER` short-circuits every `controlPerms` check. An officer passes
-regardless of the specific permission asked for.
+Compare the [issue tests](../packages/api/src/tests/issues/access.test.ts) and [form tests](../packages/api/src/tests/forms/access.test.ts) before reusing a guard.
 
-## The two access tiers
+## Trace a role change
 
-This distinction decides how a permission behaves, and until recently nothing
-named it. Both tiers already existed in the code.
+[Start in Blade](decisions/discord-roles.md). Open **Admin → Roles → Assignments** to grant or revoke a linked role. The [roles router](../packages/api/src/routers/roles.ts) updates Discord first, then saves the Blade assignment. Check the result for each User and role.
 
-### Capability — a union across all your roles
+If someone edited a role directly in Discord, open the role in Blade and choose **Sync now** if you have permission. The [daily sync](../apps/cron/src/crons/role-sync.ts) also picks up changes. It skips Users Discord cannot find in the server.
 
-Gates whether a route or nav destination is reachable at all. Hold a permission
-through _any_ role and you have it. This is what `controlPerms` does, and it
-covers most procedures.
+For roles appearing in the development Discord server, see [development backups](DATABASE-USAGE.md#development-backups).
 
-```typescript
-listAdminEvents: permProcedure.query(async ({ ctx }) => {
-  requireEventRead(ctx); // wraps controlPerms.or([...], ctx)
-  // ...
-});
-```
+## Record an administrative action
 
-`controlPerms.or([...])` passes if the caller holds **any** listed permission.
-`controlPerms.and([...])` requires **all** of them. Both throw `FORBIDDEN`
-otherwise.
+Review [audit coverage](decisions/admin-logs.md) for every new administrative operation in Blade, including reads, exports, crawls and background jobs. Check what an Officer can reconstruct from [Blade's logs](../apps/blade/src/app/admin/logs).
 
-### Scope — an exact match against the granting role
+Register new actions in the [audit catalog](../packages/validators/src/audit.ts) and update its [tests](../packages/validators/src/tests/audit.test.ts). For queued work, distinguish who requested it from the process that performed it.
 
-Gates _which rows_ you may read or edit, rather than whether the feature is
-reachable at all. Only two domains have a scope tier:
+Declare each permission-aware procedure as audited, hybrid or excluded in the [coverage list](../packages/api/src/utils/audit/coverage.ts). Use the router filename as the prefix. An export can require an audit event even if it changes no rows.
 
-- **issues** — `issueAccessForRoles` matches an issue's owning team against the
-  role that granted the permission. Holding `EDIT_ISSUES` through Dev Team does
-  not let you edit Design Team's issues.
-- **forms** — `evaluateFormSectionAccess` intersects your role IDs against a
-  section's editor and viewer lists.
+For an audited mutation, capture the actor before deleting data needed for the snapshot. Pass the transaction to [`createAdminAuditEvent`](../packages/api/src/utils/audit/service.ts) so a rollback also removes the audit entry. Ordinary Member activity can rely on record timestamps. Review destructive self-service actions and payments separately.
 
-Everything else is capability-only, because it has nothing to scope.
-
-**The trap:** if a nav gate uses capability while the server scopes per role, a
-user can pass the gate and land on a page whose every query returns nothing. That
-is the bug report that reads as unfixable — "it loads but it's blank." Where
-capability passes but scope yields nothing, redirect server-side instead.
-
-### Where guards live
-
-One file per domain: `packages/api/src/utils/<domain>/access.ts`, each exporting
-named `require*` functions. `email/access.ts` is the model, at fifteen lines.
-
-This gives the access decision a name instead of an inline array of permission
-keys, puts every rule for a domain in one place, and makes the guards unit
-testable without a database.
-
-## Gating a page
-
-Blade pages gate server-side, in the page itself, using the predicates in
-`apps/blade/src/lib/admin-access.ts`:
-
-```typescript
-export default async function Page() {
-  const session = await auth();
-  if (!session) redirect("/");
-
-  const permissions = await api.roles.getPermissions();
-  if (!canAccessAnalytics(permissions)) redirect(MEMBER_DASHBOARD_PATH);
-  // ...
-}
-```
-
-Client-side hiding is UX only. The server boundary is the boundary, and every
-procedure the page calls enforces its own access independently — a page gate is
-not a substitute for a procedure guard.
-
-## Audit logging
-
-Every `permProcedure` mutation, plus any `protectedProcedure` mutation that
-deletes data or moves money, writes an audit event. Self-service deletion is
-included: the actor is the member, which is exactly what forensics needs.
-
-The function is `createAdminAuditEvent` from
-`packages/api/src/utils/audit/service.ts`, with roughly 100 call sites. Write the
-event inside the same transaction as the change, and before any deletes — the
-actor snapshot reads rows a delete is about to remove.
-
-```typescript
-await createAdminAuditEvent(
-  {
-    actionKey: "member.profile.deleted",
-    actor: ctx.session.user,
-    metadata: { deletedObjectCount },
-    operationId,
-    subjects: [memberAuditSubject(member)],
-  },
-  tx,
-);
-```
-
-Every permission-aware procedure must be declared in
-`packages/api/src/utils/audit/coverage.ts` as `audited`, `excluded`, or
-`hybrid`. The coverage test discovers routers from the filesystem, so a new
-procedure with no declaration fails the suite. That guardrail once read a
-hand-maintained list covering 10 of 18 routers, which is how a `permProcedure`
-shipped with no declared policy and nobody noticed.
-
-Reads are normally `excluded`. Exporting data is not a read — it is `audited`.
-
-## Discord role syncing
-
-Permissions follow Discord roles.
-
-Assigning through the Blade role page is the preferred path: it updates Discord
-immediately. A cron job at `apps/cron/src/crons/role-sync.ts` also runs daily at
-08:00 to reconcile users whose roles were changed directly in Discord.
-
-## What this document used to say
-
-Four patterns documented here previously do not exist in the codebase, and
-following them produced code that does not compile:
-
-- a `log()` function for mutation logging — no such export; the real mechanism is
-  `createAdminAuditEvent`
-- `.meta({ id, inputSchema })` on procedures for the form responder — zero uses,
-  and it would not typecheck
-- the permissions `VIEW_EVENTS` and `MANAGE_EVENTS` — the real keys are
-  `READ_CLUB_EVENT` and `EDIT_CLUB_EVENT`
-- a `pageRouter` exposing `canAccessEventsPage` procedures — pages gate directly,
-  as shown above
-
-They are named here rather than quietly deleted, because anyone who followed them
-deserves to know why their code did not work.
+The [coverage test](../packages/api/src/tests/audit/coverage.test.ts) checks declarations and calls. Inspect the actor, target and outcome in the resulting event when testing the change.

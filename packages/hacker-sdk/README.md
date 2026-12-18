@@ -945,4 +945,4 @@ pnpm verify:precommit
   [`packages/api/src/hacker-portal/`](../api/src/hacker-portal/)
 - Working themed consumer: [`apps/2026/`](../../apps/2026/)
 - Product and architecture decisions:
-  [`.forge/features/hacker-sdk/`](../../.forge/features/hacker-sdk/)
+  [Hacker applications](../../openspec/specs/hacker-applications/spec.md) and [profile revisions](../../docs/decisions/hacker-identity.md)

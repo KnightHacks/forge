@@ -1,0 +1,56 @@
+# Career Specification
+
+## Purpose
+
+Members [discover jobs](../../../docs/decisions/career-listings.md) in Discord and Blade, track applications and [find peers](../../../docs/decisions/career-peers.md) preparing for the same interviews.
+
+[Sprint 04](https://github.com/KnightHacks/forge/issues/633) includes source adapters, application tracking, private notes and alert preferences. Verify scheduled delivery separately from saving a preference. The proposed Guild employer lookup remains future work.
+
+## Requirements
+
+### Requirement: CAREER-001 Keep one listing per opening
+
+Forge SHALL combine observations of the same job from multiple sources. Cron SHALL import a new source’s existing listings silently and announce each new opening at most once in the configured Discord channel.
+
+#### Scenario: CAREER-001-S1 A second board lists the same internship
+
+- GIVEN Cron has announced a new internship
+- WHEN another source reports the same opening
+- THEN Blade shows one listing and Cron sends no duplicate announcement
+
+### Requirement: CAREER-002 Preserve application history when a listing closes
+
+Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications.
+
+#### Scenario: CAREER-002-S1 A company stops accepting applications
+
+- GIVEN a Member has an interview scheduled
+- WHEN the company closes the listing
+- THEN the Member can still update their interview progress in Blade
+
+### Requirement: CAREER-003 Keep interview progress under Member control
+
+Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views.
+
+#### Scenario: CAREER-003-S1 Two Members prepare for the same interview
+
+- GIVEN a Member shares their interview stage and writes personal notes
+- WHEN another Member searches by company, role and stage
+- THEN the result shows the first Member’s stage and omits their notes
+
+#### Scenario: CAREER-003-S2 A Member makes an application private
+
+- GIVEN an application appears in community results
+- WHEN its owner makes it private
+- THEN other Members can no longer find it through the listing, company or People in process views
+- AND the owner can still track it
+
+### Requirement: CAREER-004 Let Members choose Discord alerts
+
+Members SHALL be able to subscribe to company or location alerts independently of daily digests for each job track. Cron SHALL mention a Member at most once per listing even when several preferences match.
+
+#### Scenario: CAREER-004-S1 A local internship matches two preferences
+
+- GIVEN a Member follows an employer and a city for internships and has disabled daily digests
+- WHEN that employer posts an internship in that city
+- THEN Cron mentions the Member once and leaves their digest preference unchanged
