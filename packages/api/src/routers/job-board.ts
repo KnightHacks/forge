@@ -1,14 +1,18 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 
-import { and, count, desc, eq, ilike, inArray } from "@forge/db";
+import { and, count, desc, eq, ilike, inArray, or } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Job, JobApplication } from "@forge/db/schemas/job-board";
 import {
+  alertPreferenceCreateInputSchema,
+  alertPreferenceIdInputSchema,
+  alertPreferenceUpdateInputSchema,
   applicationIdInputSchema,
   applicationSaveInputSchema,
   applicationUpdateInputSchema,
   companyViewInputSchema,
+  digestOptInInputSchema,
   jobIdInputSchema,
   jobSearchInputSchema,
   peopleInProcessInputSchema,
@@ -17,6 +21,7 @@ import {
 import type { CommunityApplication } from "../utils/job-board/community";
 import { protectedProcedure } from "../trpc";
 import { requireJobBoardMember } from "../utils/job-board/access";
+import * as alertPreferences from "../utils/job-board/alert-preferences";
 import {
   listApplicationHistory,
   removeApplication,
@@ -27,6 +32,7 @@ import {
   countCommunityApplications,
   listCommunityApplications,
 } from "../utils/job-board/community";
+import * as digestSubscriptions from "../utils/job-board/digest-subscriptions";
 import {
   containsPattern,
   jobSearchConditions,
@@ -173,8 +179,12 @@ export const jobBoardRouter = {
     .input(peopleInProcessInputSchema)
     .query(async ({ ctx, input }) => {
       await requireJobBoardMember(ctx.session.user.id);
+      const pattern = input.companyQuery && containsPattern(input.companyQuery);
       const filter = and(
         input.company ? eq(Job.companyKey, input.company) : undefined,
+        pattern
+          ? or(ilike(Job.companyLabel, pattern), ilike(Job.companyKey, pattern))
+          : undefined,
         input.role ? ilike(Job.title, containsPattern(input.role)) : undefined,
         input.stage ? eq(JobApplication.stage, input.stage) : undefined,
         input.track ? eq(Job.track, input.track) : undefined,
@@ -253,5 +263,56 @@ export const jobBoardRouter = {
           }),
       );
       return { applicationId: input.applicationId };
+    }),
+
+  listAlertPreferences: protectedProcedure.query(async ({ ctx }) => {
+    const member = await requireJobBoardMember(ctx.session.user.id);
+    return alertPreferences.listAlertPreferenceViews(
+      db,
+      member.id,
+      ctx.session.user.id,
+    );
+  }),
+
+  addAlertPreference: protectedProcedure
+    .input(alertPreferenceCreateInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return alertPreferences.addAlertPreference(db, member.id, input);
+    }),
+
+  updateAlertPreference: protectedProcedure
+    .input(alertPreferenceUpdateInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return alertPreferences.updateAlertPreference(
+        db,
+        member.id,
+        input.preferenceId,
+        input.preference,
+      );
+    }),
+
+  removeAlertPreference: protectedProcedure
+    .input(alertPreferenceIdInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return alertPreferences.removeAlertPreference(
+        db,
+        member.id,
+        input.preferenceId,
+      );
+    }),
+
+  listDigestSubscriptions: protectedProcedure.query(async ({ ctx }) => {
+    const member = await requireJobBoardMember(ctx.session.user.id);
+    return digestSubscriptions.listDigestSubscriptions(db, member.id);
+  }),
+
+  setDigestSubscription: protectedProcedure
+    .input(digestOptInInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const member = await requireJobBoardMember(ctx.session.user.id);
+      return digestSubscriptions.setDigestSubscription(db, member.id, input);
     }),
 } satisfies TRPCRouterRecord;

@@ -26,10 +26,32 @@ describe("U.S. Census city catalog", () => {
     expect(results.every((city) => city.label.includes(city.state))).toBe(true);
   });
 
+  it.each(["Portland, OR", "portland or"])(
+    "ranks the full label %s before the result limit",
+    (query) => {
+      expect(searchUsCities(query, 1).map((city) => city.key)).toEqual([
+        "41-59000",
+      ]);
+    },
+  );
+
   it("bounds results and rejects unknown keys", () => {
     expect(searchUsCities("a", 7)).toHaveLength(7);
     expect(hasUsCity("12-53000")).toBe(true);
     expect(hasUsCity("99-99999")).toBe(false);
     expect(getUsCity("99-99999")).toBeNull();
+  });
+
+  it("distinguishes same-state names in the picker and when resolving a saved key", () => {
+    const results = searchUsCities("Burbank, CA", 8);
+    const matches = results.filter((city) => city.label === "Burbank, CA");
+    expect(matches).toHaveLength(2);
+    for (const city of matches) {
+      expect(city.distinctLabel).toContain(city.key);
+      expect(getUsCity(city.key)?.distinctLabel).toBe(city.distinctLabel);
+      expect(searchUsCities(city.distinctLabel ?? "", 1)[0]?.key).toBe(
+        city.key,
+      );
+    }
   });
 });
