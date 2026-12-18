@@ -2,6 +2,7 @@
 
 import {
   ArrowRight,
+  BriefcaseBusiness,
   Building2,
   CalendarDays,
   CreditCard,
@@ -614,6 +615,30 @@ export function MemberDashboard({
               feedback={feedback}
               unavailable={eventsUnavailable}
             />
+
+            <DashboardContent
+              className={cn(dashboardNestedSurfaceClass, "p-3 md:p-4")}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <BriefcaseBusiness
+                    className="size-4 text-primary"
+                    aria-hidden="true"
+                  />
+                  Career
+                </span>
+                <Button
+                  asChild
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11"
+                >
+                  <RouteTransitionLink href="/member/career">
+                    Open Career
+                  </RouteTransitionLink>
+                </Button>
+              </div>
+            </DashboardContent>
 
             <DashboardContent
               className={cn(dashboardNestedSurfaceClass, "p-3 md:p-4")}

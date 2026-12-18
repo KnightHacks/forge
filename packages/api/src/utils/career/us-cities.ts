@@ -3,6 +3,7 @@ import { US_CITIES_2025 } from "../../data/us-cities-2025";
 export interface UsCity {
   key: string;
   label: string;
+  distinctLabel?: string;
   latitude: number;
   longitude: number;
   name: string;
@@ -22,6 +23,22 @@ const cities: UsCity[] = US_CITIES_2025.map(
 
 const citiesByKey = new Map(cities.map((city) => [city.key, city]));
 
+// Some Census places share both name and state. Keep the usual label for
+// profiles and offer pickers a stable distinction only for those places.
+function distinguishRepeatedLabels() {
+  const firstByLabel = new Map<string, UsCity>();
+  for (const city of cities) {
+    const first = firstByLabel.get(city.label);
+    if (first) {
+      first.distinctLabel = `${first.label} · Census ${first.key}`;
+      city.distinctLabel = `${city.label} · Census ${city.key}`;
+    } else {
+      firstByLabel.set(city.label, city);
+    }
+  }
+}
+distinguishRepeatedLabels();
+
 function normalizeSearch(value: string) {
   return value
     .toLowerCase()
@@ -35,19 +52,30 @@ export function searchUsCities(query: string, limit: number) {
   if (!normalized) return [];
 
   const terms = normalized.split(" ");
+  function rank(city: UsCity) {
+    if (
+      normalizeSearch(city.label) === normalized ||
+      (city.distinctLabel && normalizeSearch(city.distinctLabel) === normalized)
+    )
+      return 0;
+    return normalizeSearch(city.name) === normalized ? 1 : 2;
+  }
   return cities
     .filter((city) => {
-      const haystack = normalizeSearch(`${city.name} ${city.state}`);
+      if (
+        city.distinctLabel &&
+        normalizeSearch(city.distinctLabel).startsWith(normalized)
+      )
+        return true;
+      const haystack = normalizeSearch(city.label);
       return terms.every((term) => haystack.includes(term));
     })
     .sort((first, second) => {
-      const firstName = normalizeSearch(first.name);
-      const secondName = normalizeSearch(second.name);
-      const firstExact = firstName === normalized ? 0 : 1;
-      const secondExact = secondName === normalized ? 0 : 1;
       return (
-        firstExact - secondExact ||
-        firstName.localeCompare(secondName) ||
+        rank(first) - rank(second) ||
+        normalizeSearch(first.name).localeCompare(
+          normalizeSearch(second.name),
+        ) ||
         first.state.localeCompare(second.state)
       );
     })

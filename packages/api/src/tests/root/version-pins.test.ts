@@ -32,6 +32,14 @@ async function readRepoFile(relativePath: string) {
   return readFile(fileURLToPath(new URL(relativePath, repoRoot)), "utf8");
 }
 
+function unquoteYamlScalar(value: string | undefined) {
+  const scalar = value?.trim() ?? "";
+  const quote = scalar[0];
+  return (quote === "'" || quote === '"') && scalar.endsWith(quote)
+    ? scalar.slice(1, -1)
+    : scalar;
+}
+
 /** The `overrides:` block pnpm writes into the lockfile, as name → specifier. */
 function parseLockfileOverrides(lockfile: string) {
   const block = /^overrides:\n((?:[ \t]+.*\n)+)/m.exec(lockfile);
@@ -45,10 +53,7 @@ function parseLockfileOverrides(lockfile: string) {
       .map((line) => {
         const [name, specifier] = line.split(/:\s*/, 2);
 
-        return [
-          name?.trim().replace(/^'|'$/g, "") ?? "",
-          specifier?.trim().replace(/^'|'$/g, "") ?? "",
-        ];
+        return [unquoteYamlScalar(name), unquoteYamlScalar(specifier)];
       }),
   );
 }

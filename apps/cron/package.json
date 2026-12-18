@@ -26,6 +26,8 @@
     "discord-api-types": "^0.38.40",
     "discord.js": "^14.25.1",
     "drizzle-orm": "^0.45.1",
+    "htmlparser2": "^8.0.2",
+    "marked": "^15.0.12",
     "natural": "^8.1.0",
     "node-cron": "^4.2.1",
     "sharp": "^0.35.3",

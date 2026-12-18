@@ -1,6 +1,6 @@
 # Career Job Router Status
 
-Current phase: PR 1 implemented, validated locally and opened as a draft PR.
+Current phase: PR 1 merged. Member alert settings reviewed locally and ready for PR submission.
 
 ## Decision log
 
@@ -31,9 +31,18 @@ Current phase: PR 1 implemented, validated locally and opened as a draft PR.
       application mutations.
 - [x] Add validator, integration and contract tests; update the API surface snapshot.
 - [x] Commit and open the draft PR for Kevin's review.
-- [ ] PR 2: ping preferences and digest opt-ins after #650.
+- [x] Expose member ping preferences and digest opt-ins using the merged #650 services.
 
-## Validation / commands
+## Follow-up validation
+
+- 42 tests passed across the job board, router integration, audit coverage and
+  API surface suites using disposable local PostgreSQL. The snapshot gained six paths.
+- Root lint passed with warnings (31 tasks) and typecheck passed (33 tasks).
+- Root format reported existing checkout-wide formatting issues in 24 packages.
+  Prettier passed on the changed TypeScript and Markdown files.
+- Local review found a stale procedure count in the SRD, which was corrected.
+
+## PR 1 validation / commands
 
 - `pnpm --filter @forge/validators exec vitest run src/tests/audit.test.ts src/tests/job-board.test.ts`:
   39 passed.
@@ -50,7 +59,7 @@ Current phase: PR 1 implemented, validated locally and opened as a draft PR.
 
 ## Links
 
-- PRs:
+- PRs: https://github.com/KnightHacks/forge/pull/670, https://github.com/KnightHacks/forge/pull/673
 - Issues: https://github.com/KnightHacks/forge/issues/651,
   https://github.com/KnightHacks/forge/issues/633
 - Discord/thread context:
