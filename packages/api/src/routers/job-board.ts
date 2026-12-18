@@ -1,7 +1,7 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 
-import { and, count, desc, eq, ilike, inArray } from "@forge/db";
+import { and, count, desc, eq, ilike, inArray, or } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Job, JobApplication } from "@forge/db/schemas/job-board";
 import {
@@ -179,8 +179,12 @@ export const jobBoardRouter = {
     .input(peopleInProcessInputSchema)
     .query(async ({ ctx, input }) => {
       await requireJobBoardMember(ctx.session.user.id);
+      const pattern = input.companyQuery && containsPattern(input.companyQuery);
       const filter = and(
         input.company ? eq(Job.companyKey, input.company) : undefined,
+        pattern
+          ? or(ilike(Job.companyLabel, pattern), ilike(Job.companyKey, pattern))
+          : undefined,
         input.role ? ilike(Job.title, containsPattern(input.role)) : undefined,
         input.stage ? eq(JobApplication.stage, input.stage) : undefined,
         input.track ? eq(Job.track, input.track) : undefined,
@@ -263,7 +267,11 @@ export const jobBoardRouter = {
 
   listAlertPreferences: protectedProcedure.query(async ({ ctx }) => {
     const member = await requireJobBoardMember(ctx.session.user.id);
-    return alertPreferences.listAlertPreferences(db, member.id);
+    return alertPreferences.listAlertPreferenceViews(
+      db,
+      member.id,
+      ctx.session.user.id,
+    );
   }),
 
   addAlertPreference: protectedProcedure

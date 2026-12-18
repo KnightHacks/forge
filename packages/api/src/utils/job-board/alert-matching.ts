@@ -3,10 +3,11 @@ import type {
   SelectJobAlertPreference,
   SelectJobLocation,
 } from "@forge/db/schemas/job-board";
+import type { SelectCompany } from "@forge/db/schemas/knight-hacks";
 import { eq, inArray } from "@forge/db";
 import { User } from "@forge/db/schemas/auth";
 import { Job, JobAlertPreference } from "@forge/db/schemas/job-board";
-import { Member } from "@forge/db/schemas/knight-hacks";
+import { Company, Member } from "@forge/db/schemas/knight-hacks";
 import {
   discordSnowflakeSchema,
   normalizeCompanyName,
@@ -14,7 +15,9 @@ import {
 
 import type { WriteDb } from "../db";
 
-type AlertJob = Pick<SelectJob, "companyKey" | "track">;
+type AlertJob = Pick<SelectJob, "companyKey" | "track"> & {
+  company?: Pick<SelectCompany, "normalizedDisplayName" | "reviewState"> | null;
+};
 type AlertLocation = Pick<SelectJobLocation, "kind" | "cityKey" | "sourceText">;
 type AlertPreference = Pick<
   SelectJobAlertPreference,
@@ -27,6 +30,11 @@ export function matchAlertMemberIds(
   locations: readonly AlertLocation[],
   preferences: readonly AlertPreference[],
 ): string[] {
+  // Ingestion retains the source's company key even when an alias links the job to a directory entry.
+  const directoryKey =
+    job.company?.reviewState === "approved"
+      ? job.company.normalizedDisplayName
+      : undefined;
   const locationKeys = new Set<string>();
   for (const { kind, cityKey } of locations) {
     if (kind === "city" && cityKey) locationKeys.add(cityKey);
@@ -44,7 +52,8 @@ export function matchAlertMemberIds(
     if (track !== job.track || memberIds.has(memberId)) continue;
 
     if (kind === "company") {
-      if (job.companyKey === targetKey) memberIds.add(memberId);
+      if (job.companyKey === targetKey || directoryKey === targetKey)
+        memberIds.add(memberId);
     } else if (customValue === null) {
       if (locationKeys.has(targetKey)) memberIds.add(memberId);
     } else if (
@@ -58,14 +67,34 @@ export function matchAlertMemberIds(
 
 /** Resolve notification recipients for one job without sending any messages. */
 export async function findAlertRecipientsForJob(db: WriteDb, jobId: string) {
+  const companyColumns = {
+    normalizedDisplayName: true,
+    reviewState: true,
+    mergedIntoCompanyId: true,
+  } as const;
   const job = await db.query.Job.findFirst({
     where: eq(Job.id, jobId),
     columns: { companyKey: true, track: true },
     with: {
+      company: { columns: companyColumns },
       locations: { columns: { kind: true, cityKey: true, sourceText: true } },
     },
   });
   if (!job) return [];
+
+  // Moderation moves employment records, but old jobs keep their original link.
+  let company = job.company;
+  const visited = new Set<string>();
+  while (company?.reviewState === "merged" && company.mergedIntoCompanyId) {
+    const destination: string = company.mergedIntoCompanyId;
+    if (visited.has(destination)) break;
+    visited.add(destination);
+    company =
+      (await db.query.Company.findFirst({
+        where: eq(Company.id, destination),
+        columns: companyColumns,
+      })) ?? null;
+  }
 
   const preferences = await db
     .select({
@@ -77,7 +106,11 @@ export async function findAlertRecipientsForJob(db: WriteDb, jobId: string) {
     })
     .from(JobAlertPreference)
     .where(eq(JobAlertPreference.track, job.track));
-  const memberIds = matchAlertMemberIds(job, job.locations, preferences);
+  const memberIds = matchAlertMemberIds(
+    { ...job, company },
+    job.locations,
+    preferences,
+  );
   if (memberIds.length === 0) return [];
 
   const users = await db
