@@ -13,8 +13,9 @@ type SharedApplication =
 export const careerPanel =
   "overflow-hidden rounded-lg border border-border bg-card shadow-xl shadow-black/20";
 
+/** On touch screens an invisible area around the text makes it 44px tall. */
 export const careerTextLink =
-  "rounded-sm underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "relative inline-block max-w-full pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3 pointer-coarse:before:min-w-11 rounded-sm underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function ApplicationProgress({
   round,

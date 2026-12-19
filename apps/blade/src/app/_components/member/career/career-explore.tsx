@@ -99,7 +99,7 @@ function JobRow({
   );
   const date = jobDateLabel(job, filters);
   return (
-    <li className="relative grid gap-x-4 gap-y-1 px-4 py-3 hover:bg-background/60 sm:grid-cols-[minmax(0,1fr)_11rem_10rem] sm:items-center sm:px-6">
+    <li className="sm:pointer-coarse:py-5 relative grid gap-x-4 gap-y-1 px-4 py-3 hover:bg-background/60 sm:grid-cols-[minmax(0,1fr)_11rem_10rem] sm:items-center sm:px-6">
       <div className="min-w-0">
         {/* The title's link covers the row; the company link sits above it. */}
         <RouteTransitionLink
@@ -111,7 +111,11 @@ function JobRow({
         <p className="break-words text-sm text-muted-foreground">
           <RouteTransitionLink
             href={exploreHref(filters, { companyKey: job.companyKey })}
-            className={cn(careerTextLink, "relative z-10 text-foreground/90")}
+            className={cn(
+              careerTextLink,
+              // Reaches down, not up, so it doesn't cover the job title.
+              "pointer-coarse:before:-bottom-5 pointer-coarse:before:-top-1 z-10 text-foreground/90",
+            )}
           >
             {job.companyLabel}
           </RouteTransitionLink>{" "}

@@ -127,7 +127,10 @@ function JobFacts({ job }: { job: JobResult["job"] }) {
       {job.sources.length > 0 && (
         <Fact label={job.sources.length === 1 ? "Source" : "Sources"}>
           {job.sources.map((source, index) => (
-            <span key={`${source.provider}-${index}`} className="block">
+            <span
+              key={`${source.provider}-${index}`}
+              className="pointer-coarse:not-first:mt-6 block"
+            >
               <SourceName source={source} />
             </span>
           ))}

@@ -101,8 +101,8 @@ export function CareerExploreFilters({
         apply(draft);
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_16rem_auto] lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="relative">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Label htmlFor={`${id}-query`} className="sr-only">
             Search jobs
           </Label>
@@ -113,7 +113,7 @@ export function CareerExploreFilters({
           <Input
             id={`${id}-query`}
             className="min-h-11 pl-9"
-            placeholder="Search by role or company"
+            placeholder="Role or company"
             maxLength={JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH}
             value={draft.query ?? ""}
             onChange={(event) => changeText({ query: event.target.value })}
