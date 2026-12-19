@@ -81,7 +81,7 @@ test("filters jobs, saves one, and keeps the filters on the way back", async ({
   await expect(jobs.getByRole("listitem")).toHaveText([/Remote Engineer/]);
   await chooseLocation("flor", "Florida");
   await expect(jobs.getByRole("listitem")).toHaveText([/Simulation Intern/]);
-  await chooseLocation("orl", "Orlando, FL");
+  await chooseLocation("Orlando,FL", "Orlando, FL");
   await expect(page).toHaveURL(/company=acorn\+career&location=12-53000$/);
   await page.reload();
   await expect(location).toHaveText("Orlando, FL");

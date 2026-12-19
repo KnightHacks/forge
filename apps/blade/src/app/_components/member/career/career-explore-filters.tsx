@@ -55,12 +55,12 @@ export function CareerExploreFilters({
     function onLinkClick(event: MouseEvent) {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
         return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest("a[href]:not([target])")
-      ) {
-        cancelSearch();
-      }
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>(
+        "a[href]:not([target])",
+      );
+      // A link to this same page leaves the form up, so its search still runs.
+      if (link && link.href !== window.location.href) cancelSearch();
     }
     document.addEventListener("click", onLinkClick);
     window.addEventListener("popstate", cancelSearch);

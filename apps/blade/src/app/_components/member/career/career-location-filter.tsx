@@ -55,7 +55,10 @@ export function CareerLocationFilter({
   if (selectedCity) options.push(selectedCity);
   for (const city of cities.data ?? []) {
     if (city.key === selectedCity?.value) continue;
-    options.push({ label: city.distinctLabel ?? city.label, value: city.key });
+    const label = city.distinctLabel ?? city.label;
+    // The server already matched these, so the box must not drop one over
+    // punctuation ("Orlando,FL").
+    options.push({ label, searchText: `${label} ${query}`, value: city.key });
   }
 
   let emptyMessage = "No U.S. city or state matches.";
