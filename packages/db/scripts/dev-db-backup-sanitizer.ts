@@ -74,13 +74,25 @@ export const TABLES_TO_KEEP = [
 /**
  * Tables deliberately emptied, grouped by the reason they are emptied.
  *
- * The runtime truncates only these names and refuses any actual public table
+ * The runtime empties only these tables and refuses any actual public table
  * that appears in neither list. That makes adding a table require a decision
  * instead of defaulting to silent truncation, and keeps the reason next to the
  * name rather than inferring it later from absence.
  */
 export const TABLES_TO_DROP = [
   // Records of who did what, tied to real people. Not developer data.
+  "knight_hacks_unlinked_hacker_history",
+  "mcp_activity",
+  // Keep private job searches, application notes, and live ingestion/delivery
+  // state out of development. The job catalog can be repopulated locally.
+  "knight_hacks_job",
+  "knight_hacks_job_alert_preference",
+  "knight_hacks_job_application",
+  "knight_hacks_job_application_history",
+  "knight_hacks_job_digest",
+  "knight_hacks_job_location",
+  "knight_hacks_job_observation",
+  "knight_hacks_job_source",
   "audit_event",
   "audit_subject",
   "knight_hacks_point_store_purchase",
@@ -158,6 +170,24 @@ export const TABLES_TO_DROP = [
   "knight_hacks_printing_configuration",
 ] as const;
 
+/**
+ * Truncate the excluded tables together so a new reference from a retained
+ * table fails closed. Applications reference email_send. DELETE respects
+ * ON DELETE SET NULL there, while TRUNCATE CASCADE erases every application
+ * and its consent records, even when the send reference is already null.
+ */
+export function excludedDataSanitizerSql(actualNames: readonly string[]) {
+  const tables = TABLES_TO_DROP.filter(
+    (name) => name !== "email_send" && actualNames.includes(name),
+  )
+    .map((name) => `"${name}"`)
+    .join(", ");
+  return `
+TRUNCATE TABLE ${tables} RESTART IDENTITY RESTRICT;
+DELETE FROM email_send;
+`;
+}
+
 /** Actual database tables that have no explicit development-backup policy. */
 export function unclassifiedDatabaseTables(actualNames: readonly string[]) {
   const classified = new Set<string>([...TABLES_TO_KEEP, ...TABLES_TO_DROP]);
@@ -168,7 +198,7 @@ export function unclassifiedDatabaseTables(actualNames: readonly string[]) {
 }
 
 /**
- * Removes non-team people after non-retained tables have been truncated.
+ * Removes non-team people after non-retained tables have been emptied.
  *
  * "Members of the team" are users holding a role the club roster classifies —
  * an officer, a director, or a team role. All of that user's remaining roles
@@ -264,6 +294,15 @@ SET image_object_name = NULL;
 UPDATE knight_hacks_alumni_bulletin_post
 SET image_object_name = NULL,
     image_alt = NULL;
+
+-- On a restored 0066 database PostgreSQL can check the restricted profile
+-- reference before cascading the legacy user deletion through Hacker.
+DELETE FROM knight_hacks_hacker_attendee AS application
+WHERE NOT EXISTS (
+  SELECT 1 FROM knight_hacks_hacker_profile AS profile
+  JOIN forge_team_user AS team ON team.user_id = profile.user_id
+  WHERE profile.id = application.profile_id
+);
 
 DELETE FROM auth_user AS app_user
 WHERE NOT EXISTS (

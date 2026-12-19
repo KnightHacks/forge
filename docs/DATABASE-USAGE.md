@@ -98,10 +98,16 @@ A Devpost submission URL identifies a project within one Hackathon. [Judging gro
 
 ## Development backups
 
-Two jobs can change roles. [Role reconciliation](API-AND-PERMISSIONS.md#trace-a-role-change) updates database grants. The [backup job](../apps/cron/src/crons/backup-filtered-db.ts) runs [`seed_devdb.ts`](../packages/db/scripts/seed_devdb.ts), which can create roles in the development Discord server. It matches referenced roles by name and permissions before preparing the filtered snapshot.
+Two jobs can change roles. [Role reconciliation](API-AND-PERMISSIONS.md#trace-a-role-change) updates database grants. The [backup job](../apps/cron/src/crons/backup-filtered-db.ts) runs [`seed_devdb.ts`](../apps/cron/src/scripts/seed_devdb.ts), which can create roles in the development Discord server. It matches referenced roles by name and permissions before preparing the filtered snapshot.
 
 [`pnpm db:pull`](../packages/db/scripts/get_prod_db.ts) restores that snapshot into the database selected by `DATABASE_URL`. It does not create Discord roles. Verify the target before using [the restore instructions](GETTING-STARTED.md).
 
 For a channel or role ID, use the [Discord config reader](../packages/utils/src/discord-config.ts). Outside production, [the resolver](../packages/db/src/schemas/discord-config.ts) uses the production ID when the development ID is missing. Check the resolved destination before sending a test message.
 
 Each process caches its own copy for up to a minute. A [Blade configuration update](../packages/api/src/routers/discord-config.ts) invalidates the writer's cache. Other processes can still see the previous value until their caches expire.
+
+### Check the filtered development backup
+
+Cron runs the refresh at 08:00 in the scheduler's timezone. It verifies the uploaded size and ETag. At 09:00 it checks the object independently and reports missing, empty, inaccessible or stale data to the Discord log channel. A stopped scheduler cannot send that alert. Check the last-modified time of `dev-db-backups/backup.sql` directly before a release. CI reads that key on each upgrade run.
+
+Look for `backup filtered db` in Cron logs. The last stage distinguishes copying, Discord sync, filtering, upload and cleanup. The deployed image needs the PostgreSQL 16 clients. A normal refresh reads production, creates and drops a uniquely named scratch database on the same server, can change development Discord and replaces the development object. Coordinate manual runs with the operator. Keep the previous file private until a restore succeeds. This filtered file cannot restore production.

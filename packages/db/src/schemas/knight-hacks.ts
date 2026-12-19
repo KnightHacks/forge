@@ -528,6 +528,31 @@ export type InsertHackerProfileRevision =
 export type SelectHackerProfileRevision =
   typeof HackerProfileRevision.$inferSelect;
 
+/**
+ * Legacy rows with a matching revision but no attributable application.
+ * Owner-only history. These flags never establish consent for an event.
+ */
+export const UnlinkedHackerHistory = createTable(
+  "unlinked_hacker_history",
+  (t) => ({
+    legacyId: t.uuid().primaryKey(),
+    profileRevisionId: t
+      .uuid()
+      .notNull()
+      .unique()
+      .references(() => HackerProfileRevision.id, { onDelete: "cascade" }),
+    age: t.integer().notNull(),
+    survey1: t.text().notNull(),
+    survey2: t.text().notNull(),
+    isFirstTime: t.boolean(),
+    agreesToReceiveEmailsFromMlh: t.boolean(),
+    agreesToMlhCodeOfConduct: t.boolean(),
+    agreesToMlhDataSharing: t.boolean(),
+    dateCreated: t.date().notNull(),
+    timeCreated: t.time().notNull(),
+  }),
+).enableRLS();
+
 /** Versioned legal text that a participant accepts for one lifecycle stage. */
 export const HackathonAgreementDefinition = createTable(
   "hackathon_agreement_definition",

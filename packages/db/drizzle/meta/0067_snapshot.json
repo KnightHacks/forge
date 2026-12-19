@@ -1,5 +1,5 @@
 {
-  "id": "a945eb66-2976-43d4-be95-1c11869c5335",
+  "id": "948d20c5-5cde-4a33-9ccf-a5dc2046336c",
   "prevId": "2d9b25fc-ef86-45ef-8ad4-7b16a76bb6de",
   "version": "7",
   "dialect": "postgresql",
@@ -15998,6 +15998,101 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.knight_hacks_unlinked_hacker_history": {
+      "name": "knight_hacks_unlinked_hacker_history",
+      "schema": "",
+      "columns": {
+        "legacy_id": {
+          "name": "legacy_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "profile_revision_id": {
+          "name": "profile_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "age": {
+          "name": "age",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "survey1": {
+          "name": "survey1",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "survey2": {
+          "name": "survey2",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_first_time": {
+          "name": "is_first_time",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agrees_to_receive_emails_from_mlh": {
+          "name": "agrees_to_receive_emails_from_mlh",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agrees_to_mlh_code_of_conduct": {
+          "name": "agrees_to_mlh_code_of_conduct",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agrees_to_mlh_data_sharing": {
+          "name": "agrees_to_mlh_data_sharing",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_created": {
+          "name": "date_created",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "time_created": {
+          "name": "time_created",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "knight_hacks_unlinked_hacker_history_profile_revision_id_knight_hacks_hacker_profile_revision_id_fk": {
+          "name": "knight_hacks_unlinked_hacker_history_profile_revision_id_knight_hacks_hacker_profile_revision_id_fk",
+          "tableFrom": "knight_hacks_unlinked_hacker_history",
+          "tableTo": "knight_hacks_hacker_profile_revision",
+          "columnsFrom": ["profile_revision_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "knight_hacks_unlinked_hacker_history_profileRevisionId_unique": {
+          "name": "knight_hacks_unlinked_hacker_history_profileRevisionId_unique",
+          "nullsNotDistinct": false,
+          "columns": ["profile_revision_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     },
     "public.mcp_activity": {
       "name": "mcp_activity",

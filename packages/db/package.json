@@ -8,6 +8,7 @@
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
     },
+    "./dev-backup": "./scripts/dev-db-backup-sanitizer.ts",
     "./client": {
       "types": "./dist/client.d.ts",
       "default": "./src/client.ts"
