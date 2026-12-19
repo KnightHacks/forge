@@ -29,7 +29,9 @@ No tRPC procedures. Only cron calls `@forge/api/job-board.server`.
    renewals, backoff and `deliveredAt` read the cycle's start time plus real
    elapsed time, so a cycle slowed by rate limits never claims with a lease
    that has already expired.
-2. **Suppress** a fresh claim, with the reason in `deliveryError`, when the
+2. **Suppress** a job whose post isn't in the channel yet (a fresh claim, or
+   a recovering claim whose history shows no part 0 because the worker died
+   before posting), with the reason in `deliveryError`, when the
    job is inactive, more than 48 h past `firstSeenAt`, or an active job with
    the same `companyKey`, track and normalized title was sent in the last
    30 days. If suppression or building the parts throws on a fresh claim,
@@ -37,16 +39,30 @@ No tRPC procedures. Only cron calls `@forge/api/job-board.server`.
    the next claim runs these checks again. A recovering claim that throws
    keeps its lease and recovers from history.
 3. **Build the parts.** Recipients come from `findAlertRecipientsForJob` (#650)
-   at send time, and only in production. Part 0 is the embed plus the first 80
-   pings; each further 80 is a follow-up part. Every part has a marker
-   `[ref job:<id>:<part>]` (in the embed footer or in the text) and a nonce:
+   at send time, and only in production (or when the preview script passes
+   `allowDevMentions`). With 9 or fewer recipients, part 0 is the embed with
+   the pings in its content and there are no other parts. With 10 or more, part
+   0 is the embed alone, with no mentions, and the pings follow in parts 1..n,
+   80 per message. Every part has a marker
+   `ref <code>`, where the code is the first 12 hex characters of sha256 of
+   `job:<id>`, shared by every message for the job; ping messages add the part,
+   `ref <code>-<part>` (the marker is in the embed footer or the ping text). A
+   marker only matches when no digit or dash follows it, so `-1` never matches
+   inside `-10`. Each part also has a nonce:
    the first 16 bytes of sha256 of the key in base64url, 22 characters.
    Parts are sent with `enforce_nonce: true` and
    `allowed_mentions: { parse: [], users }`.
 4. **Recover.** On a recovering claim, read the channel history from the
-   job's `firstSeenAt`, up to 10 pages of 100 messages from the bot. Parts
-   whose marker is found are not sent again; the rest go out with the same
-   nonce. If the history is longer than that, mark the row `uncertain` and
+   job's `firstSeenAt`, up to 10 pages of 100 messages. Only messages written
+   by the bot's own user (`GET /users/@me`, cached once it succeeds; a failed
+   lookup is retried next time) count, so a quote or mirror bot repeating a
+   marker can't stand in for a delivery. Parts whose marker is found are not
+   sent again; the rest go out with the same nonce. Recipients are read again
+   on recovery, so the count can cross 9 between attempts: the post that went
+   out decides the layout. If it carries pings, they're done; if not, the
+   current recipients get ping messages under it. A brief found in history is
+   recorded as sent before its image is read, so a file problem can't block
+   it. If the history is longer than that, mark the row `uncertain` and
    send nothing.
 5. **Settle.**
    - All parts sent: `sent`, with the part 0 message id and `deliveredAt`.
@@ -66,7 +82,9 @@ No tRPC procedures. Only cron calls `@forge/api/job-board.server`.
   this one, and the channel is frozen from `career_<track>_channel`.
 - Claim, recover and settle as for jobs, with marker `digest:<track>:<date>`.
 - Select jobs `sent` with the same `deliveryTrack` and channel and
-  `deliveredAt` in `(windowStart, windowEnd]`. An empty window is
+  `deliveredAt` in `(windowStart, windowEnd]`. A recovering brief already in
+  the channel is recorded as `sent` without syncing the role again. Otherwise
+  (fresh, or the worker died before posting) an empty window is
   `suppressed`.
 - In production, run `reconcileDigestRole` (#650), then ping the role it
   checked with `allowed_mentions.roles`. If the sync fails, or any opt-out
@@ -93,14 +111,40 @@ Known limits:
 - If cron is down at 4 PM, the missed brief is sent late when cron comes
   back, until the next 4 PM. Only the most recent missed day is sent; older
   ones aren't made up.
+- A member who opts out in the moment between the role sync and the post can
+  still be pinged once by that brief.
 - Recovery trusts channel history. The bot needs Read Message History in
   both career channels: without it Discord returns no messages, and a lost
   response could be posted twice once the nonce window passes.
 
+## Previewing in Discord
+
+`pnpm --filter @forge/cron career-delivery:preview --channel <id> --ping
+<your discord id>[,...] [--role <test role id>] [--overflow] [--bulk] [--briefs-only]` seeds
+curated `preview:` jobs in the local database, then runs one delivery cycle
+and one digest cycle with a gateway that always posts to `--channel`.
+`--overflow` adds 85 placeholder members so a follow-up ping message shows;
+`--bulk` adds 8 jobs so a brief shows "+N more"; `--briefs-only` skips the
+jobs and resends just the briefs from the preview jobs already posted there. It never changes role
+membership: `--role` must be a role the testers already hold.
+
+It refuses to run when `NODE_ENV` is production, when `DATABASE_URL` isn't
+local, when the channel is in the Knight Hacks server, or when other jobs are
+pending. The bot needs Send Messages, Embed Links and Read Message History in
+the channel.
+
+## Rollout
+
+Migration 0064 seeds production IDs for both digest roles. The first digest
+with jobs syncs each role to Blade opt-ins, removing it from everyone else.
+Before merge, officers must confirm both roles are new, empty and carry no
+Discord permissions.
+
 ## Discord integration
 
 - `POST /channels/:id/messages` with a nonce and `enforce_nonce`.
-- `GET /channels/:id/messages?after=` for recovery.
+- `GET /channels/:id/messages?after=` for recovery, and `GET /users/@me` for
+  the bot's own id.
 - Through `@forge/utils/discord` `api`, with the existing bot token.
 - No mentions outside production.
 

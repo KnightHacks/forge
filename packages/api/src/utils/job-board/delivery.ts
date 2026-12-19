@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import type {
   APIEmbed,
   APIMessage,
+  APIUser,
   RESTPostAPIChannelMessageJSONBody,
 } from "discord-api-types/v10";
 import { Routes } from "discord-api-types/v10";
@@ -9,7 +11,13 @@ import { Routes } from "discord-api-types/v10";
 import { EVENTS, JOB_BOARD } from "@forge/consts";
 import { and, asc, eq, gt, gte, isNull, lte, ne, or, sql } from "@forge/db";
 import { db } from "@forge/db/client";
-import { Job, JobDigest, JobLocation } from "@forge/db/schemas/job-board";
+import {
+  Job,
+  JobDigest,
+  JobLocation,
+  JobObservation,
+  JobSource,
+} from "@forge/db/schemas/job-board";
 import { logger } from "@forge/utils";
 import * as discord from "@forge/utils/discord";
 import {
@@ -34,12 +42,34 @@ const DUPLICATE_WINDOW_MS = 30 * 24 * 60 * 60_000;
 // Discord allows 100 mentioned users per message; 80 also keeps the text far
 // below the 2,000-character limit.
 const PINGS_PER_MESSAGE = 80;
+// Up to this many pings ride on the post itself (shown above the embed).
+const INLINE_PINGS = 9;
 // How far back recovery reads before giving up (10 pages of 100 messages).
 const HISTORY_PAGES = 10;
 const DIGEST_HOUR = 16;
 const DIGEST_GRACE_MS = 2 * 60_000;
 const DIGEST_VISIBLE_JOBS = 12;
 const DESCRIPTION_LIMIT = 4096;
+/** Uploaded with each brief; embed thumbnails need an image file, not an emoji. */
+const DIGEST_IMAGE = "digest-thumbnail.png";
+
+/**
+ * Loads once and shares the result, but forgets a failure so the next call
+ * tries again. Caching a rejected promise would fail every later call until
+ * the process restarts.
+ */
+export function cachedUntilFailure<T>(load: () => Promise<T>) {
+  let cached: Promise<T> | undefined;
+  return () =>
+    (cached ??= load().catch((error: unknown) => {
+      cached = undefined;
+      throw error;
+    }));
+}
+
+// Read per brief, two a day: no cache to go stale or hold a failure.
+const loadDigestImage = () =>
+  readFile(new URL(`./assets/${DIGEST_IMAGE}`, import.meta.url));
 const DISCORD_EPOCH = 1_420_070_400_000n;
 
 type Track = JOB_BOARD.JobTrack;
@@ -49,18 +79,24 @@ type MessageBody = RESTPostAPIChannelMessageJSONBody;
 export interface ChannelMessage {
   id: string;
   content: string;
-  author: { bot?: boolean };
+  author: { id: string };
   embeds: { footer?: { text: string } }[];
 }
 
 /** Everything that reaches Discord or the Discord config. Tests swap it. */
 export interface JobDeliveryGateway {
-  post: (channelId: string, body: MessageBody) => Promise<{ id: string }>;
+  post: (
+    channelId: string,
+    body: MessageBody,
+    files?: MessageFile[],
+  ) => Promise<{ id: string }>;
   /** Up to 100 messages newer than `afterId`, in any order. */
   listMessagesAfter: (
     channelId: string,
     afterId: string,
   ) => Promise<ChannelMessage[]>;
+  /** The bot's own user id; recovery trusts only messages it wrote. */
+  botUserId: () => Promise<string>;
   guildId: () => Promise<string>;
   channelId: (track: Track) => Promise<string>;
   /** Syncs the digest role with members' opt-ins; returns the role it checked. */
@@ -69,15 +105,21 @@ export interface JobDeliveryGateway {
   ) => Promise<{ roleId: string; revokeFailed: number }>;
 }
 
+const loadBotUser = cachedUntilFailure(
+  () => discord.api.get(Routes.user()) as Promise<APIUser>,
+);
+
 const discordGateway: JobDeliveryGateway = {
-  post: (channelId, body) =>
+  post: (channelId, body, files) =>
     discord.api.post(Routes.channelMessages(channelId), {
       body,
+      ...(files?.length ? { files } : {}),
     }) as Promise<APIMessage>,
   listMessagesAfter: (channelId, afterId) =>
     discord.api.get(Routes.channelMessages(channelId), {
       query: new URLSearchParams({ after: afterId, limit: "100" }),
     }) as Promise<APIMessage[]>,
+  botUserId: () => loadBotUser().then((user) => user.id),
   guildId: getKnightHacksGuildId,
   channelId: (track) =>
     track === "internship"
@@ -86,10 +128,17 @@ const discordGateway: JobDeliveryGateway = {
   syncDigestRole: (track) => reconcileDigestRole(db, track),
 };
 
+/** An image uploaded with a message; embeds point at it as `attachment://name`. */
+export interface MessageFile {
+  name: string;
+  data: Buffer;
+}
+
 /** One message to send, with the marker recovery looks for in history. */
 interface Part {
   key: string;
   body: MessageBody;
+  files?: MessageFile[];
 }
 
 type SendOutcome =
@@ -116,10 +165,32 @@ export function deliveryNonce(key: string) {
     .toString("base64url");
 }
 
-/** Bracketed so `job:x:1` never matches inside `job:x:10`. */
+const shortHash = (text: string) =>
+  createHash("sha256").update(text).digest("hex").slice(0, 12);
+
+/**
+ * A short code recovery searches channel history for. Every message for one
+ * job shares the job's code, so they visibly belong together: the post is
+ * `ref <code>` and its ping messages are `ref <code>-1`, `-2`, and so on. A
+ * brief's code comes from its key, `digest:<track>:<date>`.
+ */
+/** Parts already in the channel: message id, and whether it mentions anyone. */
+type Found = Map<string, { id: string; pinged: boolean }>;
+
 export function deliveryMarker(key: string) {
-  return `[ref ${key}]`;
+  const job = /^(job:.+):(\d+)$/.exec(key);
+  if (!job?.[1]) return `ref ${shortHash(key)}`;
+  const part = Number(job[2]);
+  return `ref ${shortHash(job[1])}${part > 0 ? `-${part}` : ""}`;
 }
+
+/**
+ * Whether a message's text carries this marker. The post's `ref <code>` sits
+ * inside its pings' `ref <code>-1`, and `-1` inside `-10`, so a match must not
+ * run on into another digit or a dash.
+ */
+export const hasMarker = (text: string, key: string) =>
+  new RegExp(`${deliveryMarker(key)}(?![\\w-])`).test(text);
 
 function snowflakeAt(date: Date) {
   return ((BigInt(date.getTime()) - DISCORD_EPOCH) << 22n).toString();
@@ -174,19 +245,25 @@ async function findMarkers(
   since: Date,
   keys: string[],
 ) {
-  const found = new Map<string, string>();
+  const found: Found = new Map();
+  // Another bot could repeat a marker (a quote or mirror bot); only our own
+  // messages prove a delivery.
+  const botId = await gateway.botUserId();
   let after = snowflakeAt(since);
   for (let page = 0; page < HISTORY_PAGES; page++) {
     const messages = await gateway.listMessagesAfter(channelId, after);
     for (const message of messages) {
-      if (!message.author.bot) continue;
+      if (message.author.id !== botId) continue;
       const text = [
         message.content,
         ...message.embeds.map((embed) => embed.footer?.text ?? ""),
       ].join("\n");
       for (const key of keys) {
-        if (!found.has(key) && text.includes(deliveryMarker(key))) {
-          found.set(key, message.id);
+        if (!found.has(key) && hasMarker(text, key)) {
+          found.set(key, {
+            id: message.id,
+            pinged: /<@!?\d/.test(message.content),
+          });
         }
       }
     }
@@ -199,54 +276,63 @@ async function findMarkers(
 }
 
 /**
- * Sends the parts in order. On recovery, parts already in the channel are
- * skipped; the rest go out with the same nonce they had the first time.
+ * On recovery, reads which parts already reached the channel. A fresh claim
+ * has sent nothing, so it skips the read.
+ */
+async function sentParts(
+  gateway: JobDeliveryGateway,
+  channelId: string,
+  since: Date,
+  keys: string[],
+  recovering: boolean,
+): Promise<Found | SendOutcome> {
+  if (!recovering) return new Map();
+  try {
+    return (
+      (await findMarkers(gateway, channelId, since, keys)) ?? {
+        status: "unconfirmed",
+      }
+    );
+  } catch (error) {
+    return { status: "ambiguous", error };
+  }
+}
+
+/**
+ * Sends the parts in order. Parts already in the channel are skipped; the
+ * rest go out with the same nonce they had the first time.
  */
 async function sendParts({
   channelId,
   gateway,
   parts,
-  recovering,
+  found,
   renewLease,
-  since,
 }: {
   channelId: string;
   gateway: JobDeliveryGateway;
   parts: Part[];
-  recovering: boolean;
+  found: Found;
   renewLease: () => Promise<boolean>;
-  since: Date;
 }): Promise<SendOutcome> {
-  let found = new Map<string, string>();
-  if (recovering) {
-    try {
-      const markers = await findMarkers(
-        gateway,
-        channelId,
-        since,
-        parts.map((part) => part.key),
-      );
-      if (!markers) return { status: "unconfirmed" };
-      found = markers;
-    } catch (error) {
-      return { status: "ambiguous", error };
-    }
-  }
-
   const ids: string[] = [];
   for (const [index, part] of parts.entries()) {
     const existing = found.get(part.key);
     if (existing) {
-      ids.push(existing);
+      ids.push(existing.id);
       continue;
     }
     if (!(await renewLease())) return { status: "lost" };
     try {
-      const message = await gateway.post(channelId, {
-        ...part.body,
-        nonce: deliveryNonce(part.key),
-        enforce_nonce: true,
-      });
+      const message = await gateway.post(
+        channelId,
+        {
+          ...part.body,
+          nonce: deliveryNonce(part.key),
+          enforce_nonce: true,
+        },
+        part.files,
+      );
       ids.push(message.id);
     } catch (error) {
       return isRejection(error)
@@ -271,52 +357,111 @@ function mentions(userIds: readonly string[]) {
 
 type DeliveryJob = typeof Job.$inferSelect;
 
-function jobEmbed(job: DeliveryJob, locations: string[], key: string) {
+/** Discord blurple, matching the CS Job Poster embeds members know. */
+const EMBED_COLOR = 0x5865f2;
+
+const CATEGORY_EMOJI: Record<JOB_BOARD.JobCategory, string> = {
+  analyst: "📊",
+  data_ai: "🤖",
+  design: "🎨",
+  hardware: "🔧",
+  it_security: "🔐",
+  other: "🧭",
+  pm: "📋",
+  quant: "📈",
+  swe: "💻",
+};
+
+/** `2026-12-19` in Eastern time, the old bot's date style. */
+const easternDate = (date: Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: EVENTS.CALENDAR_TIME_ZONE,
+  }).format(date);
+
+function footer(key: string, source?: string | null) {
+  // The marker must stay in the footer: recovery searches history for it.
+  return [
+    "Knight Hacks Careers",
+    source ? clip(source, 60) : null,
+    deliveryMarker(key),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function jobEmbed(
+  job: DeliveryJob,
+  locations: string[],
+  key: string,
+  source: string | null,
+) {
   const fields: NonNullable<APIEmbed["fields"]> = [
     { name: "Company", value: clip(job.companyLabel, 1024), inline: true },
+    {
+      name: "Location",
+      value: clip(locations.join(" · ") || "Not listed", 1024),
+      inline: true,
+    },
     {
       name: "Track",
       value: JOB_BOARD.JOB_TRACK_LABELS[job.track],
       inline: true,
     },
-    {
-      name: "Location",
-      value: clip(locations.join(" · ") || "Not listed", 1024),
-    },
   ];
+  if (job.category && job.category !== "other") {
+    const { label } = JOB_BOARD.JOB_CATEGORY_DEFINITIONS[job.category];
+    fields.push({
+      name: "Highlights",
+      value: `${CATEGORY_EMOJI[job.category]} ${label}`,
+    });
+  }
   if (job.postedAt) {
-    const seconds = Math.floor(job.postedAt.getTime() / 1000);
-    fields.push({ name: "Posted", value: `<t:${seconds}:D>`, inline: true });
+    fields.push({ name: "Posted", value: easternDate(job.postedAt) });
   }
   return {
     title: clip(job.title, 256),
     url: job.applyUrl,
+    description: `[Apply here](${job.applyUrl})`,
+    color: EMBED_COLOR,
     fields,
-    footer: { text: `Knight Hacks Careers · ${deliveryMarker(key)}` },
+    footer: { text: footer(key, source) },
   } satisfies APIEmbed;
 }
 
 /**
- * The post carries the first pings; members past the per-message limit are
- * pinged in follow-ups, each with its own marker.
+ * A few pings (up to 9) go on the post, above the embed. More than that would
+ * push the embed down, so the post is the embed alone and the pings follow in
+ * messages under it, 80 per message, each with its own marker. `separate`
+ * forces the second layout; recovery uses it when the post it found carries
+ * no pings, whatever the recipient count is now.
  */
 export function jobParts(
   job: DeliveryJob,
   locations: string[],
   recipients: readonly string[],
+  source: string | null = null,
+  separate = false,
 ): Part[] {
-  const [first = [], ...rest] = chunk(recipients, PINGS_PER_MESSAGE);
   const key = (part: number) => `job:${job.id}:${part}`;
+  const embeds = [jobEmbed(job, locations, key(0), source)];
+  if (!separate && recipients.length > 0 && recipients.length <= INLINE_PINGS) {
+    return [
+      {
+        key: key(0),
+        body: {
+          content: mentions(recipients),
+          embeds,
+          allowed_mentions: { parse: [], users: [...recipients] },
+        },
+      },
+    ];
+  }
   return [
     {
       key: key(0),
-      body: {
-        ...(first.length ? { content: mentions(first) } : {}),
-        embeds: [jobEmbed(job, locations, key(0))],
-        allowed_mentions: { parse: [], users: first },
-      },
+      body: { embeds, allowed_mentions: { parse: [] } },
     },
-    ...rest.map((userIds, index) => ({
+    ...chunk(recipients, PINGS_PER_MESSAGE).map((userIds, index) => ({
       key: key(index + 1),
       body: {
         content: `${mentions(userIds)}\n-# ${deliveryMarker(key(index + 1))}`,
@@ -416,6 +561,7 @@ async function deliverJob(
   claim: NonNullable<Awaited<ReturnType<typeof claimJob>>>,
   gateway: JobDeliveryGateway,
   clock: () => Date,
+  mentions: boolean,
 ): Promise<JobDeliveryOutcome> {
   const { job, token, recovering } = claim;
   const finish = async (
@@ -441,36 +587,11 @@ async function deliverJob(
     });
   }
 
-  let parts: Part[];
-  try {
-    if (!recovering) {
-      const reason = await suppressionReason(job, clock());
-      if (reason) {
-        return finish("suppressed", {
-          deliveryState: "suppressed",
-          deliveryError: reason,
-        });
-      }
-    }
-    const locations = await db
-      .select({ text: JobLocation.sourceText })
-      .from(JobLocation)
-      .where(eq(JobLocation.jobId, job.id));
-    // Mentions come from saved preferences at send time, and never outside
-    // production, where the config falls back to the real channels.
-    const recipients = isProduction()
-      ? await findAlertRecipientsForJob(db, job.id)
-      : [];
-    parts = jobParts(
-      job,
-      locations.map((location) => location.text),
-      recipients,
-    );
-  } catch (error) {
-    // A recovering claim may already have posted, so it waits for its lease
-    // to expire and checks history. A fresh claim has posted nothing: hand it
-    // back as pending so the next claim reruns the closed, stale and
-    // duplicate checks.
+  // A fresh claim has posted nothing, so a failure before sending hands the
+  // job back as pending and the next claim reruns every check. A recovering
+  // claim may already have posted: it waits for its lease to expire and
+  // checks history again.
+  const release = (error: unknown) => {
     if (recovering) throw error;
     logger.error(`Career delivery could not build job ${job.id}`, error);
     return finish("retrying", {
@@ -478,43 +599,112 @@ async function deliverJob(
       deliveryNextAttemptAt: retryAt(job.deliveryAttempts, clock()),
       deliveryError: errorText(error),
     });
+  };
+  const settleJob = (result: SendOutcome) => {
+    const settledAt = clock();
+    return settle(result, {
+      attempts: job.deliveryAttempts,
+      finish,
+      now: settledAt,
+      keepClaim: (values) =>
+        updateClaimedJob(job.id, token, {
+          deliveryLeaseExpiresAt: values.retryAt,
+          deliveryError: values.error,
+        }),
+      retryLater: (values) =>
+        finish("retrying", {
+          deliveryState: "pending",
+          deliveryNextAttemptAt: values.retryAt,
+          deliveryError: values.error,
+        }),
+      sent: (ids, error) =>
+        finish("sent", {
+          deliveryState: "sent",
+          discordMessageId: ids[0],
+          deliveredAt: settledAt,
+          deliveryError: error,
+        }),
+    });
+  };
+
+  let build: (separate: boolean) => Part[];
+  try {
+    const locations = await db
+      .select({ text: JobLocation.sourceText })
+      .from(JobLocation)
+      .where(eq(JobLocation.jobId, job.id));
+    // Mentions come from saved preferences at send time, and never outside
+    // production (where the config falls back to the real channels) unless
+    // the preview script asks for them.
+    const recipients = mentions
+      ? await findAlertRecipientsForJob(db, job.id)
+      : [];
+    const [source] = await db
+      .select({ label: JobSource.label })
+      .from(JobObservation)
+      .innerJoin(JobSource, eq(JobSource.id, JobObservation.sourceId))
+      .where(eq(JobObservation.jobId, job.id))
+      .orderBy(asc(JobObservation.firstSeenAt))
+      .limit(1);
+    build = (separate) =>
+      jobParts(
+        job,
+        locations.map((location) => location.text),
+        recipients,
+        source?.label ?? null,
+        separate,
+      );
+  } catch (error) {
+    return release(error);
   }
 
-  const result = await sendParts({
-    channelId,
+  // Recovery searches for every part of the separate layout: the post plus
+  // each ping message.
+  const found = await sentParts(
     gateway,
-    parts,
+    channelId,
+    job.firstSeenAt,
+    build(true).map((part) => part.key),
     recovering,
-    since: job.firstSeenAt,
-    renewLease: () =>
-      updateClaimedJob(job.id, token, {
-        deliveryLeaseExpiresAt: new Date(clock().getTime() + LEASE_MS),
-      }),
-  });
-  const settledAt = clock();
-  return settle(result, {
-    attempts: job.deliveryAttempts,
-    finish,
-    now: settledAt,
-    keepClaim: (values) =>
-      updateClaimedJob(job.id, token, {
-        deliveryLeaseExpiresAt: values.retryAt,
-        deliveryError: values.error,
-      }),
-    retryLater: (values) =>
-      finish("retrying", {
-        deliveryState: "pending",
-        deliveryNextAttemptAt: values.retryAt,
-        deliveryError: values.error,
-      }),
-    sent: (ids, error) =>
-      finish("sent", {
-        deliveryState: "sent",
-        discordMessageId: ids[0],
-        deliveredAt: settledAt,
-        deliveryError: error,
-      }),
-  });
+  );
+  if (!(found instanceof Map)) return settleJob(found);
+  // Recipients are read again on recovery, so the count can cross 9 between
+  // attempts. The post that went out decides: pings on it means they're
+  // done; a post without them gets its pings in messages under it.
+  const post = found.get(`job:${job.id}:0`);
+  const parts = post
+    ? post.pinged
+      ? build(true).slice(0, 1)
+      : build(true)
+    : build(false);
+  // The post isn't in the channel yet: a fresh claim, or a worker that died
+  // before posting. Either way the closed, stale and repeat checks apply.
+  if (!post) {
+    try {
+      const reason = await suppressionReason(job, clock());
+      if (reason) {
+        return finish("suppressed", {
+          deliveryState: "suppressed",
+          deliveryError: reason,
+        });
+      }
+    } catch (error) {
+      return release(error);
+    }
+  }
+
+  return settleJob(
+    await sendParts({
+      channelId,
+      gateway,
+      parts,
+      found,
+      renewLease: () =>
+        updateClaimedJob(job.id, token, {
+          deliveryLeaseExpiresAt: new Date(clock().getTime() + LEASE_MS),
+        }),
+    }),
+  );
 }
 
 /** Turns a send outcome into the row's next state; shared by jobs and digests. */
@@ -581,10 +771,13 @@ export async function runJobDeliveryCycle({
   now = new Date(),
   limit = 25,
   gateway = discordGateway,
+  allowDevMentions = false,
 }: {
   now?: Date;
   limit?: number;
   gateway?: JobDeliveryGateway;
+  /** Preview only: ping opted-in members outside production too. */
+  allowDevMentions?: boolean;
 } = {}) {
   const counts: Record<JobDeliveryOutcome, number> = {
     sent: 0,
@@ -593,12 +786,13 @@ export async function runJobDeliveryCycle({
     uncertain: 0,
     lost: 0,
   };
+  const mentions = allowDevMentions || isProduction();
   const clock = cycleClock(now);
   for (let index = 0; index < limit; index++) {
     const claim = await claimJob(clock());
     if (!claim) break;
     try {
-      counts[await deliverJob(claim, gateway, clock)]++;
+      counts[await deliverJob(claim, gateway, clock, mentions)]++;
     } catch (error) {
       // The lease expires and recovery picks the job up again.
       logger.error(`Career delivery failed for job ${claim.job.id}`, error);
@@ -762,6 +956,12 @@ type DigestJob = Pick<
   "companyLabel" | "title" | "discordMessageId"
 >;
 
+/** The brief's first line names the track, so both briefs share one title. */
+const DIGEST_TRACKS: Record<Track, { emoji: string; label: string }> = {
+  internship: { emoji: "💼", label: "Internship" },
+  new_grad: { emoji: "🎓", label: "New Grad" },
+};
+
 export function digestEmbed({
   channelId,
   guildId,
@@ -777,25 +977,26 @@ export function digestEmbed({
   scheduledAt: Date;
   track: Track;
 }): APIEmbed {
-  const label = JOB_BOARD.JOB_TRACK_LABELS[track];
+  const { emoji, label } = DIGEST_TRACKS[track];
   const day = new Intl.DateTimeFormat("en-US", {
     timeZone: EVENTS.CALENDAR_TIME_ZONE,
     weekday: "short",
     month: "short",
     day: "numeric",
   }).format(scheduledAt);
-  const header = `**${jobs.length} new ${label.toLowerCase()} role${jobs.length === 1 ? "" : "s"}** since the last brief\n`;
+  const roles = `**${jobs.length}** New ${label} role${jobs.length === 1 ? "" : "s"}`;
+  const header = `# Daily Brief\n**${emoji} ${label}**\n📅 ${day}\n\n${roles} since the last brief!\n`;
   const more = (count: number) => `*+ ${count} more in this channel.*`;
   // Escaping can double a title's length, so rows are added only while the
   // description, plus room for the "+N more" line, fits Discord's limit.
   const budget = DESCRIPTION_LIMIT - more(jobs.length).length - 1;
   const lines: string[] = [];
   let length = header.length;
-  for (const job of jobs.slice(0, DIGEST_VISIBLE_JOBS)) {
+  for (const [index, job] of jobs.slice(0, DIGEST_VISIBLE_JOBS).entries()) {
     const text = escapeMarkdown(
       `${clip(job.companyLabel, 60)} — ${clip(job.title, 110)}`,
     );
-    const line = `• [${text}](https://discord.com/channels/${guildId}/${channelId}/${job.discordMessageId})`;
+    const line = `**${index + 1}.** [${text}](https://discord.com/channels/${guildId}/${channelId}/${job.discordMessageId})`;
     if (length + 1 + line.length > budget) break;
     lines.push(line);
     length += 1 + line.length;
@@ -803,9 +1004,10 @@ export function digestEmbed({
   const hidden = jobs.length - lines.length;
   if (hidden > 0) lines.push(more(hidden));
   return {
-    title: `${label} Daily Brief — ${day}`,
     description: `${header}\n${lines.join("\n")}`,
-    footer: { text: `Knight Hacks Careers · ${deliveryMarker(key)}` },
+    color: EMBED_COLOR,
+    thumbnail: { url: `attachment://${DIGEST_IMAGE}` },
+    footer: { text: footer(key) },
   };
 }
 
@@ -813,6 +1015,7 @@ async function deliverDigest(
   claim: NonNullable<Awaited<ReturnType<typeof claimDigest>>>,
   gateway: JobDeliveryGateway,
   clock: () => Date,
+  mentions: boolean,
 ): Promise<JobDeliveryOutcome> {
   const { digest, token, recovering } = claim;
   const finish = async (
@@ -833,6 +1036,17 @@ async function deliverDigest(
       lastError: `Stopped after ${MAX_ATTEMPTS} attempts. ${digest.lastError ?? ""}`,
     });
   }
+  const buildFailed = (error: unknown) => {
+    // Same rule as jobs: only a fresh claim is safe to hand back, because
+    // nothing has been posted for it yet.
+    if (recovering) throw error;
+    logger.error(`Career digest could not build ${digest.id}`, error);
+    return finish("retrying", {
+      deliveryState: "pending",
+      nextAttemptAt: retryAt(digest.attempts, clock()),
+      lastError: errorText(error),
+    });
+  };
   let jobs: DigestJob[];
   let guildId: string;
   try {
@@ -855,25 +1069,70 @@ async function deliverDigest(
       .orderBy(asc(Job.deliveredAt));
     guildId = await gateway.guildId();
   } catch (error) {
-    // Same rule as jobs: only a fresh claim is safe to hand back, because
-    // nothing has been posted for it yet.
-    if (recovering) throw error;
-    logger.error(`Career digest could not build ${digest.id}`, error);
-    return finish("retrying", {
-      deliveryState: "pending",
-      nextAttemptAt: retryAt(digest.attempts, clock()),
-      lastError: errorText(error),
-    });
+    return buildFailed(error);
   }
-  if (!recovering && jobs.length === 0) {
+
+  const settleDigest = (result: SendOutcome) => {
+    const settledAt = clock();
+    return settle(result, {
+      attempts: digest.attempts,
+      now: settledAt,
+      finish: (outcome, values) =>
+        finish(outcome, {
+          deliveryState: values.deliveryState,
+          lastError: values.deliveryError,
+        }),
+      keepClaim: (values) =>
+        updateClaimedDigest(digest.id, token, {
+          leaseExpiresAt: values.retryAt,
+          lastError: values.error,
+        }),
+      retryLater: (values) =>
+        finish("retrying", {
+          deliveryState: "pending",
+          nextAttemptAt: values.retryAt,
+          lastError: values.error,
+        }),
+      sent: (ids) =>
+        finish("sent", {
+          deliveryState: "sent",
+          discordMessageId: ids[0],
+          deliveredAt: settledAt,
+          lastError: null,
+        }),
+    });
+  };
+
+  const key = `digest:${digest.track}:${digestSchedule(digest.scheduledAt).dateKey}`;
+  const found = await sentParts(
+    gateway,
+    digest.discordChannelId,
+    digest.scheduledAt,
+    [key],
+    recovering,
+  );
+  if (!(found instanceof Map)) return settleDigest(found);
+  const posted = found.get(key);
+  // Already in the channel: record it without syncing the role again.
+  if (posted) return settleDigest({ status: "sent", ids: [posted.id] });
+  // Not posted yet, on a fresh claim or after a worker died before posting.
+  if (jobs.length === 0) {
     return finish("suppressed", {
       deliveryState: "suppressed",
       lastError: "No jobs were posted in this window.",
     });
   }
+  // Loaded only now, so a file problem never blocks recording a brief that
+  // already went out.
+  let image: Buffer;
+  try {
+    image = await loadDigestImage();
+  } catch (error) {
+    return buildFailed(error);
+  }
 
   let roleId: string | null = null;
-  if (isProduction()) {
+  if (mentions) {
     try {
       const sync = await gateway.syncDigestRole(digest.track);
       if (sync.revokeFailed === 0) {
@@ -889,9 +1148,9 @@ async function deliverDigest(
       logger.error(`Career digest role sync failed for ${digest.track}`, error);
     }
   }
-  const key = `digest:${digest.track}:${digestSchedule(digest.scheduledAt).dateKey}`;
   const part: Part = {
     key,
+    files: [{ name: DIGEST_IMAGE, data: image }],
     body: {
       ...(roleId ? { content: `<@&${roleId}>` } : {}),
       embeds: [
@@ -908,56 +1167,33 @@ async function deliverDigest(
     },
   };
 
-  const result = await sendParts({
-    channelId: digest.discordChannelId,
-    gateway,
-    parts: [part],
-    recovering,
-    since: digest.scheduledAt,
-    renewLease: () =>
-      updateClaimedDigest(digest.id, token, {
-        leaseExpiresAt: new Date(clock().getTime() + LEASE_MS),
-      }),
-  });
-  const settledAt = clock();
-  return settle(result, {
-    attempts: digest.attempts,
-    now: settledAt,
-    finish: (outcome, values) =>
-      finish(outcome, {
-        deliveryState: values.deliveryState,
-        lastError: values.deliveryError,
-      }),
-    keepClaim: (values) =>
-      updateClaimedDigest(digest.id, token, {
-        leaseExpiresAt: values.retryAt,
-        lastError: values.error,
-      }),
-    retryLater: (values) =>
-      finish("retrying", {
-        deliveryState: "pending",
-        nextAttemptAt: values.retryAt,
-        lastError: values.error,
-      }),
-    sent: (ids) =>
-      finish("sent", {
-        deliveryState: "sent",
-        discordMessageId: ids[0],
-        deliveredAt: settledAt,
-        lastError: null,
-      }),
-  });
+  return settleDigest(
+    await sendParts({
+      channelId: digest.discordChannelId,
+      gateway,
+      parts: [part],
+      found,
+      renewLease: () =>
+        updateClaimedDigest(digest.id, token, {
+          leaseExpiresAt: new Date(clock().getTime() + LEASE_MS),
+        }),
+    }),
+  );
 }
 
 /** Schedules today's briefs once 4 PM Eastern passes, then sends due ones. */
 export async function runJobDigestCycle({
   now = new Date(),
   gateway = discordGateway,
+  allowDevMentions = false,
 }: {
   now?: Date;
   gateway?: JobDeliveryGateway;
+  /** Preview only: ping the digest role outside production too. */
+  allowDevMentions?: boolean;
 } = {}) {
   await scheduleDigests(now, gateway);
+  const mentions = allowDevMentions || isProduction();
   const clock = cycleClock(now);
   const outcomes: JobDeliveryOutcome[] = [];
   // Two tracks a day; a few extra cover leftover retries.
@@ -965,7 +1201,7 @@ export async function runJobDigestCycle({
     const claim = await claimDigest(clock());
     if (!claim) break;
     try {
-      outcomes.push(await deliverDigest(claim, gateway, clock));
+      outcomes.push(await deliverDigest(claim, gateway, clock, mentions));
     } catch (error) {
       logger.error(`Career digest failed for ${claim.digest.id}`, error);
     }
