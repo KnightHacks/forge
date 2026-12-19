@@ -345,6 +345,8 @@ function previewGateway(
     guildId: () => Promise.resolve(guildId),
     channelId: () => Promise.resolve(channelId),
     // Never touches role membership: it pings the role the tester already holds.
+    // Every post is forced to --channel, so any stored channel is fine.
+    sendableChannels: () => Promise.resolve(null),
     syncDigestRole: () =>
       values.role
         ? Promise.resolve({ roleId: values.role, revokeFailed: 0 })
