@@ -28,6 +28,8 @@ const mode = vi.hoisted(() => ({
   nodeEnv: "production",
   failRecipients: false,
   failImage: false,
+  // Runs while recipients load, after the claim and before the post.
+  whileBuilding: undefined as (() => Promise<void>) | undefined,
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>();
@@ -58,7 +60,9 @@ vi.mock("../../utils/job-board/alert-matching", async (importOriginal) => {
     ) =>
       mode.failRecipients
         ? Promise.reject(new Error("connection reset"))
-        : actual.findAlertRecipientsForJob(...args),
+        : (mode.whileBuilding?.() ?? Promise.resolve()).then(() =>
+            actual.findAlertRecipientsForJob(...args),
+          ),
   };
 });
 
@@ -124,6 +128,9 @@ function fakeDiscord(start = NOW) {
     ),
     syncDigestRole: vi.fn(() =>
       Promise.resolve({ roleId: ROLE, revokeFailed: 0 }),
+    ),
+    sendableChannels: vi.fn(
+      (): Promise<string[] | null> => Promise.resolve(null),
     ),
   };
   return { gateway, messages, record };
@@ -214,6 +221,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
     mode.nodeEnv = "production";
     mode.failRecipients = false;
     mode.failImage = false;
+    mode.whileBuilding = undefined;
     vi.restoreAllMocks();
     await client.execute(
       sql`TRUNCATE ${schema.JobDigest}, ${schema.JobAlertPreference}, ${schema.JobLocation}, ${schema.Job}, ${Member}, ${User} CASCADE`,
@@ -696,6 +704,76 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(load).toHaveBeenCalledTimes(2);
     });
 
+    it("only posts in development channels outside production", async () => {
+      mode.nodeEnv = "development";
+      const allowed = await insertJob();
+      const real = await insertJob({ discordChannelId: NEW_GRAD_CHANNEL });
+      const { gateway, messages } = fakeDiscord();
+      gateway.sendableChannels.mockResolvedValue([CHANNEL]);
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(messages.map((message) => message.channelId)).toEqual([CHANNEL]);
+      expect((await reload(allowed.id))?.deliveryState).toBe("sent");
+      expect((await reload(real.id))?.deliveryState).toBe("pending");
+    });
+
+    it("sends nothing outside production when no development channel is set", async () => {
+      mode.nodeEnv = "development";
+      // The seeded Career channels have no development IDs.
+      const job = await insertJob();
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW });
+
+      expect(result.sent).toBe(0);
+      expect((await reload(job.id))?.deliveryState).toBe("pending");
+    });
+
+    it("suppresses a job closed while its post was being built", async () => {
+      const job = await insertJob();
+      const { gateway, messages } = fakeDiscord();
+      mode.whileBuilding = async () => {
+        await client
+          .update(schema.Job)
+          .set({ active: false, inactiveAt: NOW })
+          .where(eq(schema.Job.id, job.id));
+      };
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(messages).toHaveLength(0);
+      expect((await reload(job.id))?.deliveryState).toBe("suppressed");
+    });
+
+    it("records a post found early in a long channel history", async () => {
+      const job = await insertJob();
+      const { gateway, record } = fakeDiscord();
+      gateway.post.mockImplementationOnce((_channelId, body) => {
+        record(body);
+        return Promise.reject(new Error("socket hang up"));
+      });
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      // More chatter than recovery reads, all after the post.
+      for (let index = 0; index < 1_100; index++) record({ content: "chat" });
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("drops the Apply link text when a long URL would break the limit", async () => {
+      const applyUrl = `https://acme.com/${"a".repeat(4_080)}`;
+      const job = await insertJob({ applyUrl });
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      const embed = messages[0]?.body.embeds?.[0];
+      expect(embed?.description).toBeUndefined();
+      expect(embed?.url).toBe(applyUrl);
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
     it("rechecks a job whose worker died before posting", async () => {
       const job = await insertJob({ active: false, inactiveAt: NOW });
       // Claimed, then the process stopped before the first post.
@@ -969,6 +1047,42 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         .where(eq(schema.JobDigest.track, "internship"));
       expect(row?.deliveryState).toBe("sent");
       expect(messages).toHaveLength(1);
+    });
+
+    it("records a posted brief even when the guild lookup fails", async () => {
+      await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
+      const { gateway, messages, record } = fakeDiscord(AFTER_DIGEST);
+      gateway.post.mockImplementationOnce((_channelId, body) => {
+        record(body);
+        return Promise.reject(new Error("socket hang up"));
+      });
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+      gateway.guildId.mockRejectedValue(new Error("HTTP 503"));
+
+      await delivery.runJobDigestCycle({
+        now: new Date(AFTER_DIGEST.getTime() + 10 * 60_000),
+        gateway,
+      });
+
+      const [row] = await client
+        .select()
+        .from(schema.JobDigest)
+        .where(eq(schema.JobDigest.track, "internship"));
+      expect(row?.deliveryState).toBe("sent");
+      expect(messages).toHaveLength(1);
+    });
+
+    it("schedules no brief for a channel outside the allowed ones", async () => {
+      mode.nodeEnv = "development";
+      await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
+      const { gateway, messages } = fakeDiscord();
+      gateway.sendableChannels.mockResolvedValue([NEW_GRAD_CHANNEL]);
+
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+
+      const rows = await client.select().from(schema.JobDigest);
+      expect(rows.map((row) => row.track)).toEqual(["new_grad"]);
+      expect(messages).toHaveLength(0);
     });
 
     it("retries a brief whose image failed, then sends it", async () => {

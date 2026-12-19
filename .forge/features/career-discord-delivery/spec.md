@@ -33,7 +33,9 @@ twice, and a crash or Discord outage doesn't lose or repeat posts.
   (**1.**–**12.**) and linked to their posts, and "+ N more", with an image in the top
   right. It pings the track's digest role.
   No brief is posted when no jobs were posted that day.
-- Outside production, posts and briefs still go out but ping nobody.
+- Outside production, posts and briefs only go to Career channels that have a
+  development ID set, and ping nobody. With no development ID, nothing is
+  sent, because the setting would otherwise fall back to the real channel.
 
 ## Scope
 
@@ -58,7 +60,8 @@ twice, and a crash or Discord outage doesn't lose or repeat posts.
 - A timeout, 5xx or crash mid-send never produces a second copy of a message
   that already reached the channel.
 - A brief goes out once per track per day.
-- Nothing pings anyone outside production.
+- Nothing pings anyone outside production, except the preview script, which
+  pings the testers and test role it's given.
 
 ## Open questions
 

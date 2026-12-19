@@ -9,8 +9,21 @@ import type {
 import { Routes } from "discord-api-types/v10";
 
 import { EVENTS, JOB_BOARD } from "@forge/consts";
-import { and, asc, eq, gt, gte, isNull, lte, ne, or, sql } from "@forge/db";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "@forge/db";
 import { db } from "@forge/db/client";
+import { DiscordConfig } from "@forge/db/schemas/discord-config";
 import {
   Job,
   JobDigest,
@@ -103,6 +116,12 @@ export interface JobDeliveryGateway {
   syncDigestRole: (
     track: Track,
   ) => Promise<{ roleId: string; revokeFailed: number }>;
+  /**
+   * The channels this run may post in, or null for any. Outside production a
+   * Career channel with no development ID falls back to the real channel, so
+   * only channels with a development ID are allowed there.
+   */
+  sendableChannels: () => Promise<string[] | null>;
 }
 
 const loadBotUser = cachedUntilFailure(
@@ -126,6 +145,19 @@ const discordGateway: JobDeliveryGateway = {
       ? getDiscordConfigId("career_internship_channel")
       : getDiscordConfigId("career_new_grad_channel"),
   syncDigestRole: (track) => reconcileDigestRole(db, track),
+  sendableChannels: async () => {
+    if (isProduction()) return null;
+    const rows = await db
+      .select({ id: DiscordConfig.developmentId })
+      .from(DiscordConfig)
+      .where(
+        inArray(DiscordConfig.key, [
+          "career_internship_channel",
+          "career_new_grad_channel",
+        ]),
+      );
+    return rows.flatMap((row) => (row.id ? [row.id] : []));
+  },
 };
 
 /** An image uploaded with a message; embeds point at it as `attachment://name`. */
@@ -267,7 +299,8 @@ async function findMarkers(
         }
       }
     }
-    if (messages.length < 100) return found;
+    // Every marker found is a full answer, however long the history.
+    if (messages.length < 100 || found.size === keys.length) return found;
     for (const { id } of messages) {
       if (BigInt(id) > BigInt(after)) after = id;
     }
@@ -418,10 +451,13 @@ function jobEmbed(
   if (job.postedAt) {
     fields.push({ name: "Posted", value: easternDate(job.postedAt) });
   }
+  const apply = `[Apply here](${job.applyUrl})`;
   return {
     title: clip(job.title, 256),
     url: job.applyUrl,
-    description: `[Apply here](${job.applyUrl})`,
+    // A very long URL would push this past Discord's limit and get the post
+    // refused on every retry; the title still links to it.
+    ...(apply.length <= DESCRIPTION_LIMIT ? { description: apply } : {}),
     color: EMBED_COLOR,
     fields,
     footer: { text: footer(key, source) },
@@ -475,7 +511,13 @@ const normalizedTitle = (title: unknown) =>
   sql`btrim(regexp_replace(lower(${title}), '[^a-z0-9]+', ' ', 'g'))`;
 
 async function suppressionReason(job: DeliveryJob, now: Date) {
-  if (!job.active) return "Closed before it was posted.";
+  // Read now, not from the claim: ingestion can close the job while the
+  // post is being built.
+  const [current] = await db
+    .select({ active: Job.active })
+    .from(Job)
+    .where(eq(Job.id, job.id));
+  if (!current?.active) return "Closed before it was posted.";
   if (now.getTime() - job.firstSeenAt.getTime() > STALE_MS) {
     return "More than 48 hours old when delivery reached it.";
   }
@@ -501,23 +543,26 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
     : null;
 }
 
-async function claimJob(now: Date) {
+async function claimJob(now: Date, channels: string[] | null) {
   return db.transaction(async (tx) => {
     const [due] = await tx
       .select({ id: Job.id, state: Job.deliveryState })
       .from(Job)
       .where(
-        or(
-          and(
-            eq(Job.deliveryState, "pending"),
-            or(
-              isNull(Job.deliveryNextAttemptAt),
-              lte(Job.deliveryNextAttemptAt, now),
+        and(
+          channels ? inArray(Job.discordChannelId, channels) : undefined,
+          or(
+            and(
+              eq(Job.deliveryState, "pending"),
+              or(
+                isNull(Job.deliveryNextAttemptAt),
+                lte(Job.deliveryNextAttemptAt, now),
+              ),
             ),
-          ),
-          and(
-            eq(Job.deliveryState, "sending"),
-            lte(Job.deliveryLeaseExpiresAt, now),
+            and(
+              eq(Job.deliveryState, "sending"),
+              lte(Job.deliveryLeaseExpiresAt, now),
+            ),
           ),
         ),
       )
@@ -788,8 +833,9 @@ export async function runJobDeliveryCycle({
   };
   const mentions = allowDevMentions || isProduction();
   const clock = cycleClock(now);
+  const channels = await gateway.sendableChannels();
   for (let index = 0; index < limit; index++) {
-    const claim = await claimJob(clock());
+    const claim = await claimJob(clock(), channels);
     if (!claim) break;
     try {
       counts[await deliverJob(claim, gateway, clock, mentions)]++;
@@ -867,7 +913,11 @@ export function digestSchedule(now: Date) {
   };
 }
 
-async function scheduleDigests(now: Date, gateway: JobDeliveryGateway) {
+async function scheduleDigests(
+  now: Date,
+  gateway: JobDeliveryGateway,
+  channels: string[] | null,
+) {
   // Wait out the grace period so a job post still finishing at 4 PM commits
   // its deliveredAt before the brief reads the window. Without it, a job
   // stamped 3:59:59 but saved after the read misses both days' briefs.
@@ -882,6 +932,7 @@ async function scheduleDigests(now: Date, gateway: JobDeliveryGateway) {
       logger.error(`Career digest has no ${track} channel`, error);
       continue;
     }
+    if (channels && !channels.includes(channelId)) continue;
     await db
       .insert(JobDigest)
       .values({
@@ -895,23 +946,26 @@ async function scheduleDigests(now: Date, gateway: JobDeliveryGateway) {
   }
 }
 
-async function claimDigest(now: Date) {
+async function claimDigest(now: Date, channels: string[] | null) {
   return db.transaction(async (tx) => {
     const [due] = await tx
       .select({ id: JobDigest.id, state: JobDigest.deliveryState })
       .from(JobDigest)
       .where(
-        or(
-          and(
-            eq(JobDigest.deliveryState, "pending"),
-            or(
-              isNull(JobDigest.nextAttemptAt),
-              lte(JobDigest.nextAttemptAt, now),
+        and(
+          channels ? inArray(JobDigest.discordChannelId, channels) : undefined,
+          or(
+            and(
+              eq(JobDigest.deliveryState, "pending"),
+              or(
+                isNull(JobDigest.nextAttemptAt),
+                lte(JobDigest.nextAttemptAt, now),
+              ),
             ),
-          ),
-          and(
-            eq(JobDigest.deliveryState, "sending"),
-            lte(JobDigest.leaseExpiresAt, now),
+            and(
+              eq(JobDigest.deliveryState, "sending"),
+              lte(JobDigest.leaseExpiresAt, now),
+            ),
           ),
         ),
       )
@@ -1048,7 +1102,6 @@ async function deliverDigest(
     });
   };
   let jobs: DigestJob[];
-  let guildId: string;
   try {
     jobs = await db
       .select({
@@ -1067,7 +1120,6 @@ async function deliverDigest(
         ),
       )
       .orderBy(asc(Job.deliveredAt));
-    guildId = await gateway.guildId();
   } catch (error) {
     return buildFailed(error);
   }
@@ -1122,11 +1174,13 @@ async function deliverDigest(
       lastError: "No jobs were posted in this window.",
     });
   }
-  // Loaded only now, so a file problem never blocks recording a brief that
-  // already went out.
+  // Loaded only now, so a file or Discord problem never blocks recording a
+  // brief that already went out.
   let image: Buffer;
+  let guildId: string;
   try {
     image = await loadDigestImage();
+    guildId = await gateway.guildId();
   } catch (error) {
     return buildFailed(error);
   }
@@ -1192,13 +1246,16 @@ export async function runJobDigestCycle({
   /** Preview only: ping the digest role outside production too. */
   allowDevMentions?: boolean;
 } = {}) {
-  await scheduleDigests(now, gateway);
-  const mentions = allowDevMentions || isProduction();
+  // Started before scheduling, so a slow schedule step still counts against
+  // the first claim's lease.
   const clock = cycleClock(now);
+  const mentions = allowDevMentions || isProduction();
+  const channels = await gateway.sendableChannels();
+  await scheduleDigests(now, gateway, channels);
   const outcomes: JobDeliveryOutcome[] = [];
   // Two tracks a day; a few extra cover leftover retries.
   for (let index = 0; index < 4; index++) {
-    const claim = await claimDigest(clock());
+    const claim = await claimDigest(clock(), channels);
     if (!claim) break;
     try {
       outcomes.push(await deliverDigest(claim, gateway, clock, mentions));

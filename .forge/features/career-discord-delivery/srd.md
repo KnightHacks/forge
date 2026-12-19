@@ -130,8 +130,8 @@ membership: `--role` must be a role the testers already hold.
 
 It refuses to run when `NODE_ENV` is production, when `DATABASE_URL` isn't
 local, when the channel is in the Knight Hacks server, or when other jobs are
-pending. The bot needs Send Messages, Embed Links and Read Message History in
-the channel.
+pending. The bot needs Send Messages, Embed Links, Attach Files (the brief
+image) and Read Message History in the channel.
 
 ## Rollout
 
@@ -146,7 +146,11 @@ Discord permissions.
 - `GET /channels/:id/messages?after=` for recovery, and `GET /users/@me` for
   the bot's own id.
 - Through `@forge/utils/discord` `api`, with the existing bot token.
-- No mentions outside production.
+- No mentions outside production (the preview script can enable them).
+- Outside production, the cron only claims jobs and briefs whose channel is
+  one of the Career channels' development IDs. A Career channel setting
+  without one resolves to the production channel, so with no development IDs
+  set it sends nothing.
 
 ## Configurability review
 
