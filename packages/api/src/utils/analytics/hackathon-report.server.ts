@@ -10,11 +10,11 @@ import {
   Event,
   Hackathon,
   HackathonClass,
-  Hacker,
   HackerAttendee,
   HackerCheckInAttempt,
   HackerDiscordRoleGrant,
   HackerEventAttendee,
+  HackerProfileRevision,
 } from "@forge/db/schemas/knight-hacks";
 import { graduationTermYearFromDate } from "@forge/validators";
 
@@ -131,30 +131,32 @@ async function loadHackathonAnalyticsSources(hackathonId: string) {
           checkedInAt: HackerAttendee.checkedInAt,
           classColor: HackathonClass.color,
           className: HackathonClass.name,
-          country: Hacker.country,
-          dob: Hacker.dob,
-          firstName: Hacker.firstName,
-          foodAllergies: Hacker.foodAllergies,
-          gender: Hacker.gender,
-          gradDate: Hacker.gradDate,
+          country: HackerProfileRevision.country,
+          dob: HackerProfileRevision.dob,
+          firstName: HackerProfileRevision.firstName,
+          foodAllergies: HackerProfileRevision.foodAllergies,
+          gender: HackerProfileRevision.gender,
+          gradDate: HackerProfileRevision.gradDate,
           hackerAttId: HackerAttendee.id,
-          hackerFirstTime: Hacker.isFirstTime,
           hackathonId: HackerAttendee.hackathonId,
           isFirstTime: HackerAttendee.isFirstTime,
           isVip: HackerAttendee.isVip,
-          lastName: Hacker.lastName,
-          levelOfStudy: Hacker.levelOfStudy,
-          major: Hacker.major,
+          lastName: HackerProfileRevision.lastName,
+          levelOfStudy: HackerProfileRevision.levelOfStudy,
+          major: HackerProfileRevision.major,
           points: HackerAttendee.points,
-          raceOrEthnicity: Hacker.raceOrEthnicity,
-          school: Hacker.school,
-          shirtSize: Hacker.shirtSize,
+          raceOrEthnicity: HackerProfileRevision.raceOrEthnicity,
+          school: HackerProfileRevision.school,
+          shirtSize: HackerProfileRevision.shirtSize,
           status: HackerAttendee.status,
           timeApplied: HackerAttendee.timeApplied,
           timeConfirmed: HackerAttendee.timeConfirmed,
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
         .leftJoin(HackathonClass, eq(HackathonClass.id, HackerAttendee.classId))
         .where(eq(HackerAttendee.hackathonId, hackathonId)),
       db
@@ -370,25 +372,27 @@ export async function getHackerAnalyticsProfile(input: {
       checkedInAt: HackerAttendee.checkedInAt,
       classColor: HackathonClass.color,
       className: HackathonClass.name,
-      dob: Hacker.dob,
-      firstName: Hacker.firstName,
-      gender: Hacker.gender,
-      gradDate: Hacker.gradDate,
+      dob: HackerProfileRevision.dob,
+      firstName: HackerProfileRevision.firstName,
+      gender: HackerProfileRevision.gender,
+      gradDate: HackerProfileRevision.gradDate,
       hackathonStartDate: Hackathon.startDate,
-      hackerFirstTime: Hacker.isFirstTime,
       isFirstTime: HackerAttendee.isFirstTime,
       isVip: HackerAttendee.isVip,
-      lastName: Hacker.lastName,
-      levelOfStudy: Hacker.levelOfStudy,
-      major: Hacker.major,
+      lastName: HackerProfileRevision.lastName,
+      levelOfStudy: HackerProfileRevision.levelOfStudy,
+      major: HackerProfileRevision.major,
       points: HackerAttendee.points,
-      raceOrEthnicity: Hacker.raceOrEthnicity,
-      school: Hacker.school,
-      shirtSize: Hacker.shirtSize,
+      raceOrEthnicity: HackerProfileRevision.raceOrEthnicity,
+      school: HackerProfileRevision.school,
+      shirtSize: HackerProfileRevision.shirtSize,
       status: HackerAttendee.status,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
     .innerJoin(Hackathon, eq(Hackathon.id, HackerAttendee.hackathonId))
     .leftJoin(HackathonClass, eq(HackathonClass.id, HackerAttendee.classId))
     .where(
@@ -459,9 +463,9 @@ export async function getHackerAnalyticsProfile(input: {
             ),
     },
     firstTimeStatus:
-      (row.isFirstTime ?? row.hackerFirstTime) === null
+      row.isFirstTime === null
         ? "Unknown"
-        : (row.isFirstTime ?? row.hackerFirstTime)
+        : row.isFirstTime
           ? "First-time hacker"
           : "Returning hacker",
     gender: row.gender,

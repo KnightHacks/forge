@@ -1,9 +1,11 @@
 ---
 name: postgres-drizzle
-description: How to write and review PostgreSQL schemas, Drizzle queries, and migrations in Forge — table shape in packages/db/src/schemas, constraints, indexes, relations, transactions, and generated migrations in packages/db/drizzle. Use this whenever adding or changing a table or column, writing a non-trivial Drizzle query, generating or reviewing a migration, or diagnosing a slow query. Pair it with forge-api for where queries live and with docs/DATABASE-USAGE.md for what existing tables mean, even when the change looks like a one-column tweak.
+description: "How to write and review PostgreSQL schemas, Drizzle queries, and migrations in Forge \u2014 table shape in packages/db/src/schemas, constraints, indexes, relations, transactions, and generated migrations in packages/db/drizzle. Use this whenever adding or changing a table or column, writing a non-trivial Drizzle query, generating or reviewing a migration, or diagnosing a slow query. Pair it with forge-api for where queries live and with docs/DATABASE-USAGE.md for what existing tables mean, even when the change looks like a one-column tweak."
 ---
 
 # Postgres and Drizzle
+
+Before implementation, read all five [global decisions](../../../docs/contributing/principles.md#global-decisions) and the decisions for the affected capability.
 
 Forge is on `drizzle-orm` ^0.45 and `drizzle-kit` ^0.31. That is the 0.x
 `relations()` API, not v1 `defineRelations()`. Most Drizzle examples online, and
@@ -142,7 +144,7 @@ pnpm db:migrate    # apply pending migrations to DATABASE_URL
 - Never edit or delete a migration that has been applied anywhere. Fix forward
   with a new one.
 - Schema changes need explicit human approval (`AGENTS.md`). Put data-change,
-  rollout, and rollback notes in the feature's `srd.md`. Drizzle generates no
+  rollout, and rollback notes in the PR or a linked runbook. Drizzle generates no
   down migrations, so rollback is a new forward migration or a restore.
 
 ## Performance

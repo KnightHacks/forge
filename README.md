@@ -5,33 +5,20 @@
   <h1>Forge</h1>
 </div>
 
-> [!NOTE]
->
-> Interested in learning more about this repository? Please join [Knight Hacks' community Discord server](https://discord.gg/ynr44H6KAY)!
+We’re [Knight Hacks](https://club.knighthacks.org/about), a student-run software engineering organization at the University of Central Florida. Forge is where we build the software that runs Knight Hacks.
 
-## 👋 Introduction
+## What we do
 
-Welcome to Knight Hacks' monorepo, Forge! It contains the source code for all applications created by our development team!
+Our [Club](https://club.knighthacks.org/) brings students together year-round in Orlando for workshops and socials. Kickstart pairs students with mentors. In Project Launch, teams spend a semester building a project to demo at our showcase.
 
-New to the project? Start with our [Getting Started Guide](/docs/GETTING-STARTED.md).
+Students from across the country come to UCF for our [annual Hackathon](https://club.knighthacks.org/hackathons). Over one weekend, Hackers form teams, build projects and demo them to judges. You can show up without a team or an idea.
 
-## 🗺 Layout
+## What we build
 
-- [`.github`](/.github) Contains all of our GitHub-related files
-- [`apps`](/apps) Applications we've built and maintain
-- [`docs`](/docs) Documentation for contributors and developers
-- [`packages`](/packages) Packages we share across our applications
-- [`tooling`](/tooling) Configuration files for tools we use when building our applications
-- [`turbo/generators`](/turbo/generators) A CLI tool to generate boilerplate for a new package under [`packages`](/packages)
+When a Member checks in at a workshop or pays dues, they use [Blade](https://blade.knighthacks.org/). Members use [Guild](https://guild.knighthacks.org/) to find mentors and collaborators. During the Hackathon, Hackers use the [event site](apps/2026) to find their schedule, and organizers use Blade to run judging.
 
-## 👏 Contributing
+The students who use these tools also build them. If you’ve spotted something you’d like to improve, [set up Forge](docs/GETTING-STARTED.md) and [make your first change](CONTRIBUTING.md).
 
-If you would like to contribute to this repository, please read our [contributing guide](./CONTRIBUTING.md)!
+[Architecture](docs/ARCHITECTURE.md) · [Open pull requests](https://github.com/KnightHacks/forge/pulls) · [Discord](https://discord.gg/ynr44H6KAY) · [MIT license](LICENSE)
 
-## ❓ FAQ
-
-If you have any questions, please ask them in [our community Discord server](https://discord.gg/ynr44H6KAY)!
-
-## 📝 License
-
-This repository is licensed under the [MIT License](./LICENSE).
+Find a feature in the [verification map](docs/verification/features.md) or follow a [flow across apps](docs/verification/flows.md).

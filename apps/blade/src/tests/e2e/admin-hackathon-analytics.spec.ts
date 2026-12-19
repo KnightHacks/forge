@@ -3,7 +3,6 @@ import { expect, test } from "playwright/test";
 
 import type {
   InsertEvent,
-  InsertHacker,
   InsertHackerAttendee,
 } from "@forge/db/schemas/knight-hacks";
 import { PERMISSIONS } from "@forge/consts";
@@ -13,10 +12,10 @@ import { Permissions, Roles, User } from "@forge/db/schemas/auth";
 import {
   Event,
   Hackathon,
-  Hacker,
   HackerAttendee,
   HackerEventAttendee,
 } from "@forge/db/schemas/knight-hacks";
+import { seedHackerProfiles } from "@forge/db/testing";
 
 const PATH = "/admin/analytics?scope=hackathon";
 const USER_ID = "60000000-0000-4000-8000-000000000001";
@@ -130,7 +129,8 @@ async function seed() {
     startDate: priorStart,
     theme: "E2E",
   });
-  await db.insert(Hacker).values(
+  await seedHackerProfiles(
+    db,
     HACKER_IDS.map((id, index) => {
       const firstName = [
         "Avery",
@@ -144,7 +144,6 @@ async function seed() {
       if (!firstName || !userId)
         throw new Error("Invalid hacker fixture index");
       return {
-        age: 18 + index,
         country: "United States of America",
         discordUser: `hack-analytics-hacker-${index}`,
         dob: `${2007 - index}-02-03`,
@@ -164,10 +163,8 @@ async function seed() {
         raceOrEthnicity: index % 2 === 0 ? "Asian" : "White",
         school: "University of Central Florida",
         shirtSize: index % 2 === 0 ? "M" : "L",
-        survey1: "Build with friends",
-        survey2: "Learn something new",
         userId,
-      } satisfies InsertHacker;
+      } as const;
     }),
   );
   await db.insert(HackerAttendee).values(
@@ -177,7 +174,8 @@ async function seed() {
       return {
         checkedInAt:
           index < 3 ? new Date(start.getTime() + index * 20 * 60 * 1000) : null,
-        hackerId,
+        profileId: hackerId,
+        profileRevisionId: hackerId,
         hackathonId: HACK_ID,
         id,
         isFirstTime: index % 2 === 0,
@@ -259,10 +257,14 @@ test.describe("admin Hackathon Analytics", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await signIn(page);
     await expect(
-      page.getByRole("main").getByText("Hackathon intelligence"),
+      page
+        .getByRole("main")
+        .getByRole("button", { name: "Hackathon analytics" }),
     ).toBeVisible();
     await expect(page.getByText("Knight Hacks Analytics E2E")).toBeVisible();
-    await expect(page.getByText("Organizer action brief")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Organizer action brief" }),
+    ).toBeVisible();
 
     const comparison = page.getByRole("combobox", {
       name: "Comparison hackathon",

@@ -470,6 +470,13 @@
       "when": 1794624690930,
       "tag": "0066_sad_gorgon",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797647736923,
+      "tag": "0067_retire_hacker",
+      "breakpoints": true
     }
   ]
 }

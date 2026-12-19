@@ -1,12 +1,13 @@
 ---
 name: forge-api
-description: How to add or change tRPC procedures in packages/api: procedure anatomy, the capability and scope access tiers, permission guards, audit coverage, transactions, and where workflow logic belongs. Use this whenever touching anything under packages/api — routers, procedures, permission checks, audit events, or utils/<domain> modules — and whenever someone mentions permProcedure, controlPerms, permissions, audit logging, or removing/renaming a procedure. Also use it before any change to who can call something, even if the request sounds like a small tweak.
+description: Change or review Forge tRPC procedures, access guards, audit coverage, transactions and API consumers.
 ---
 
 # Forge API
 
-`@forge/api` is the platform layer: 18 routers, 179 client-callable procedures.
-Apps are clients of it, including the Discord bot and cron.
+Before implementation, read all five [global decisions](../../../docs/contributing/principles.md#global-decisions) and the decisions for the affected capability.
+
+Start at the [router registry](../../../packages/api/src/root.ts) and check the [access guide](../../../docs/API-AND-PERMISSIONS.md) before changing a procedure.
 
 ## Procedure anatomy
 
@@ -16,7 +17,7 @@ Same order every time:
 2. Call the access guard — before any work
 3. Validate input from `@forge/validators`
 4. Do the work
-5. Write an audit event if it mutates
+5. Check administrative reads and writes against the audit policy
 6. Return a typed shape, not a raw Drizzle row
 
 Procedure types: `publicProcedure` for genuinely public reads,
@@ -31,10 +32,10 @@ point — an unnamed distinction is one contributors rediscover by accident.
 
 **Capability** — a union across all of a user's roles. Gates whether a route or
 nav destination is reachable at all. This is `permissions.controlPerms.or([...],
-ctx)` and it covers 87 procedures. Holding a permission via _any_ role grants it.
+ctx)`. Holding a permission via _any_ role grants it.
 
 **Scope** — an exact match against the _granting_ role. Gates which rows are
-readable or editable. Only two domains have one:
+readable or editable. Check the granting role in these examples.
 
 - `issues` — `issueAccessForRoles` matches the issue's owning team against the
   role that granted the permission. Holding `EDIT_ISSUES` via Dev Team does not
@@ -42,10 +43,10 @@ readable or editable. Only two domains have one:
 - `forms` — `evaluateFormSectionAccess` intersects your role IDs against a
   section's editor and viewer lists.
 
-Everything else is capability-only because it has nothing to scope.
+Check ownership and resource constraints in each procedure.
 
 Put both in `packages/api/src/utils/<domain>/access.ts`. `email/access.ts` is the
-model: fifteen lines of named `require*` functions. The access decision gets a
+model for named `require*` functions. The access decision gets a
 name instead of an inline array of permission keys, every rule for a domain sits
 in one place, and it is unit-testable with no database.
 
@@ -64,9 +65,7 @@ forensics needs.
 
 New permission-aware procedures must be declared in
 `packages/api/src/utils/audit/coverage.ts`, as audited or excluded. The coverage
-test discovers routers from the filesystem and will fail otherwise. It used to
-read a hand-maintained list of 10 of 18 routers, which is how a `permProcedure`
-shipped with no declared policy and nothing noticed.
+test discovers routers from the filesystem and will fail otherwise.
 
 ## Where workflow logic lives
 
@@ -99,21 +98,13 @@ schemas, the client, and migrations; it must not own product queries.
 ## Contracts
 
 Adding, removing, or renaming a procedure changes a contract. The API surface
-snapshot in `packages/api/src/tests/root/api-surface.test.ts` pins all 179 paths
-and will fail — update it in the same commit, so the diff shows what clients
-gained or lost. Treat the `.snap` file as the authority on the current count,
-not this sentence; it drifted once already.
+snapshot in `packages/api/src/tests/root/api-surface.test.ts` records the client paths. Check each change before updating it in the same commit.
 
 Two naming schemes coexist deliberately, and mixing them produces a confusing
 failure. The snapshot uses **client namespaces** (`memberAdmin.*`), while
 `utils/audit/coverage.ts` uses **router file names** (`member-admin.*`).
 
-**Before removing or renaming anything, search every app.** `apps/club` and
-`apps/guild` deploy separately and reach Blade over HTTP, so a break there is
-invisible to Blade's tests and to typecheck. Guild Collective deferred
-`guild.getPublicClubTeamRoster` with a test asserting its absence while
-`apps/club` kept calling it; the Club team page rendered empty from that merge
-onward and no gate caught it.
+**Before removing or renaming a procedure, search every app.** Check Club HTTP consumers, Guild local callers and the Hacker SDK. A green Blade build alone cannot verify them.
 
 ## REST
 

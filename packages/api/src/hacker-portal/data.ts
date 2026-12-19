@@ -212,7 +212,6 @@ export async function loadParticipantApplication(
       className: HackathonClass.name,
       confirmedAt: HackerAttendee.timeConfirmed,
       firstTime: HackerAttendee.isFirstTime,
-      hackerId: HackerAttendee.hackerId,
       isVip: HackerAttendee.isVip,
       profileId: HackerAttendee.profileId,
       profileRevision: HackerProfileRevision.revision,

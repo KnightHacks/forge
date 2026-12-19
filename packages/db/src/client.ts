@@ -93,3 +93,10 @@ export function createDatabase(clientPool: Pool): ForgeDatabase {
 // `$client` too — otherwise the pool is invisible to callers that need to shut
 // it down, such as the disposable-database test harness.
 export const db: ForgeDatabase = createDatabase(pool);
+
+/** Open an independent pool for a temporary database on the same server. */
+export function openBackupDatabase(database: string) {
+  const url = new URL(env.DATABASE_URL);
+  url.pathname = "/" + database;
+  return createDatabase(new Pool({ connectionString: url.toString() }));
+}

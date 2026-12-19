@@ -11,12 +11,7 @@ import {
   teamDataSanitizerSql,
   unclassifiedDatabaseTables,
 } from "../../scripts/dev-db-backup-sanitizer";
-import * as auditSchema from "../schemas/audit";
-import * as authSchema from "../schemas/auth";
-import * as clubTeamSchema from "../schemas/club-team";
-import * as discordSchema from "../schemas/discord";
-import * as discordConfigSchema from "../schemas/discord-config";
-import * as knightHacksSchema from "../schemas/knight-hacks";
+import { db } from "../client";
 import { canRunDatabaseTests, provisionDisposableDatabase } from "../testing";
 
 /**
@@ -24,26 +19,13 @@ import { canRunDatabaseTests, provisionDisposableDatabase } from "../testing";
  * listed by hand — a list written by hand is the thing that failed here.
  */
 function schemaTableNames() {
-  const modules = [
-    auditSchema,
-    authSchema,
-    clubTeamSchema,
-    discordSchema,
-    discordConfigSchema,
-    knightHacksSchema,
-  ];
-
-  return [
-    ...new Set(
-      modules
-        // `unknown[]`, not the inferred `any[]`: these modules export types
-        // alongside tables, so the values are only narrowed by the `is` guard
-        // on the next line and must not be trusted before it.
-        .flatMap((module): unknown[] => Object.values(module))
-        .filter((value): value is Table => is(value, Table))
-        .map((table) => getTableName(table)),
-    ),
-  ].sort();
+  // Read the registered modules, including Career and MCP. A second list of
+  // imports here missed whole schemas even though every test was green.
+  const entries: unknown[] = Object.values(db._.fullSchema);
+  return entries
+    .filter((value): value is Table => is(value, Table))
+    .map((table) => getTableName(table))
+    .sort();
 }
 
 describe("development database backup sanitizer", () => {

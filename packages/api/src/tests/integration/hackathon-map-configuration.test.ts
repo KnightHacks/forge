@@ -26,7 +26,6 @@ type Schemas = typeof import("@forge/db/schemas/knight-hacks");
 const userId = randomUUID();
 const hackathonId = randomUUID();
 const otherId = randomUUID();
-const hackerId = randomUUID();
 const profileId = randomUUID();
 const profileRevisionId = randomUUID();
 const instant = new Date("2026-10-01T12:00:00Z");
@@ -143,14 +142,6 @@ describe.runIf(canRunDatabaseTests())("hackathon map configuration", () => {
       dob: "2005-02-14",
       gradDate: "2028-05-01",
     } as const;
-    await db.insert(schemas.Hacker).values({
-      ...profile,
-      id: hackerId,
-      userId,
-      age: 21,
-      survey1: "",
-      survey2: "",
-    });
     await db
       .insert(schemas.HackerProfile)
       .values({ ...profile, id: profileId, userId });
@@ -159,7 +150,6 @@ describe.runIf(canRunDatabaseTests())("hackathon map configuration", () => {
       .values({ ...profile, id: profileRevisionId, profileId, revision: 1 });
     await db.insert(schemas.HackerAttendee).values(
       [hackathonId, otherId].map((id) => ({
-        hackerId,
         profileId,
         profileRevisionId,
         hackathonId: id,

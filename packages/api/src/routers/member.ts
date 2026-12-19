@@ -7,8 +7,8 @@ import { db } from "@forge/db/client";
 import { Permissions, User } from "@forge/db/schemas/auth";
 import {
   FormResponse,
-  Hacker,
   HackerAttendee,
+  HackerProfile,
   HackerTeamMember,
   Member,
 } from "@forge/db/schemas/knight-hacks";
@@ -103,8 +103,11 @@ export const memberRouter = {
             HackerAttendee,
             eq(HackerAttendee.id, HackerTeamMember.attendeeId),
           )
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
-          .where(eq(Hacker.userId, userId))
+          .innerJoin(
+            HackerProfile,
+            eq(HackerProfile.id, HackerAttendee.profileId),
+          )
+          .where(eq(HackerProfile.userId, userId))
           .limit(1);
         if (teamMembership)
           throw new TRPCError({

@@ -25,9 +25,10 @@ import {
   EmailSend,
   Hackathon,
   HackathonStatusEmail,
-  Hacker,
   HackerAttendee,
   HackerParticipantCommand,
+  HackerProfile,
+  HackerProfileRevision,
   HackerTeamMember,
 } from "@forge/db/schemas/knight-hacks";
 import {
@@ -48,6 +49,7 @@ import {
 
 import type { WriteDb } from "../utils/db";
 import type { StatusMailRecipient } from "../utils/hacker/status-mail";
+import { createOrReviseProfile } from "../hacker-portal/profile";
 import { createTRPCRouter, permProcedure } from "../trpc";
 import {
   captureAdminAuditActor,
@@ -83,20 +85,20 @@ const ROSTER_COLUMNS = {
   attendeeId: HackerAttendee.id,
   blacklistReason: HackerAttendee.blacklistReason,
   blacklistedAt: HackerAttendee.blacklistedAt,
-  discordUser: Hacker.discordUser,
-  email: Hacker.email,
+  discordUser: HackerProfileRevision.discordUser,
+  email: HackerProfileRevision.email,
   firstTimeStatus: sql<"first" | "returning" | "unknown">`case
-    when coalesce(${HackerAttendee.isFirstTime}, ${Hacker.isFirstTime}) = true then 'first'
-    when coalesce(${HackerAttendee.isFirstTime}, ${Hacker.isFirstTime}) = false then 'returning'
+    when ${HackerAttendee.isFirstTime} = true then 'first'
+    when ${HackerAttendee.isFirstTime} = false then 'returning'
     else 'unknown'
   end`,
-  firstName: Hacker.firstName,
-  gradDate: Hacker.gradDate,
-  lastName: Hacker.lastName,
-  levelOfStudy: Hacker.levelOfStudy,
-  phoneNumber: Hacker.phoneNumber,
+  firstName: HackerProfileRevision.firstName,
+  gradDate: HackerProfileRevision.gradDate,
+  lastName: HackerProfileRevision.lastName,
+  levelOfStudy: HackerProfileRevision.levelOfStudy,
+  phoneNumber: HackerProfileRevision.phoneNumber,
   points: HackerAttendee.points,
-  school: Hacker.school,
+  school: HackerProfileRevision.school,
   // Read from the send this attendee's mail rode on, never from
   // `EmailSendRecipient` — those rows are deleted once a send passes retention,
   // so a join through them would stop resolving exactly when an officer is
@@ -106,29 +108,7 @@ const ROSTER_COLUMNS = {
   status: HackerAttendee.status,
 } as const;
 
-const effectiveFirstTime = sql<
-  boolean | null
->`coalesce(${HackerAttendee.isFirstTime}, ${Hacker.isFirstTime})`;
-
-/**
- * Age as of today, derived from the date of birth.
- *
- * `Hacker.age` is captured once when someone applies and never revisited — the
- * application lives in the legacy site, which has no reason to come back and
- * age everyone up on their birthday. Two thirds of the roster is stale as a
- * result, always understated, by up to two years for anyone who applied to an
- * earlier hackathon.
- *
- * Derived rather than repaired on read. A lazy write-back cannot fix the
- * *filter*, which runs in SQL across rows nobody has read yet, so "18 and over"
- * would still miss whoever has not been looked at since their birthday — and it
- * would put a write on a read path, which on a pool of ten connections with no
- * timeout is how this process deadlocks.
- *
- * The stored column stays as it is: it is an honest record of what someone
- * declared when they applied.
- */
-const currentAge = sql<number>`date_part('year', age(${Hacker.dob}))::int`;
+const currentAge = sql<number>`date_part('year', age(${HackerProfileRevision.dob}))::int`;
 
 /** Every filter the roster supports, composed as AND. */
 function rosterWhere(hackathonId: string, filter: HackerRosterFilter) {
@@ -151,24 +131,30 @@ function rosterWhere(hackathonId: string, filter: HackerRosterFilter) {
   // unions of several thousand literals, while the filter carries whatever an
   // officer picked out of the data.
   if (filter.schools?.length) {
-    clauses.push(sql`${Hacker.school} in ${filter.schools}`);
+    clauses.push(sql`${HackerProfileRevision.school} in ${filter.schools}`);
   }
   if (filter.levelsOfStudy?.length) {
-    clauses.push(sql`${Hacker.levelOfStudy} in ${filter.levelsOfStudy}`);
+    clauses.push(
+      sql`${HackerProfileRevision.levelOfStudy} in ${filter.levelsOfStudy}`,
+    );
   }
   if (filter.majors?.length) {
-    clauses.push(sql`${Hacker.major} in ${filter.majors}`);
+    clauses.push(sql`${HackerProfileRevision.major} in ${filter.majors}`);
   }
   if (filter.racesOrEthnicities?.length) {
     clauses.push(
-      sql`${Hacker.raceOrEthnicity}::text in ${filter.racesOrEthnicities}`,
+      sql`${HackerProfileRevision.raceOrEthnicity}::text in ${filter.racesOrEthnicities}`,
     );
   }
   if (filter.genders?.length) {
-    clauses.push(sql`${Hacker.gender}::text in ${filter.genders}`);
+    clauses.push(
+      sql`${HackerProfileRevision.gender}::text in ${filter.genders}`,
+    );
   }
   if (filter.shirtSizes?.length) {
-    clauses.push(sql`${Hacker.shirtSize}::text in ${filter.shirtSizes}`);
+    clauses.push(
+      sql`${HackerProfileRevision.shirtSize}::text in ${filter.shirtSizes}`,
+    );
   }
   if (filter.ageMin !== undefined) {
     clauses.push(sql`${currentAge} >= ${filter.ageMin}`);
@@ -179,25 +165,25 @@ function rosterWhere(hackathonId: string, filter: HackerRosterFilter) {
   if (filter.firstTimeStatus) {
     clauses.push(
       filter.firstTimeStatus === "first"
-        ? sql`${effectiveFirstTime} = true`
+        ? sql`${HackerAttendee.isFirstTime} = true`
         : filter.firstTimeStatus === "returning"
-          ? sql`${effectiveFirstTime} = false`
-          : sql`${effectiveFirstTime} is null`,
+          ? sql`${HackerAttendee.isFirstTime} = false`
+          : sql`${HackerAttendee.isFirstTime} is null`,
     );
   } else if (filter.isFirstTime !== undefined) {
     // Compatibility for bookmarked pre-cutover filters. Unlike the old profile
     // filter, null remains unknown and never silently joins Returning.
-    clauses.push(sql`${effectiveFirstTime} = ${filter.isFirstTime}`);
+    clauses.push(sql`${HackerAttendee.isFirstTime} = ${filter.isFirstTime}`);
   }
   if (filter.hasDietaryNeeds !== undefined) {
     // Blank and null both mean "nothing to accommodate" — the form writes an
     // empty string when someone tabs through the field.
-    const stated = sql`coalesce(nullif(btrim(${Hacker.foodAllergies}), ''), null) is not null`;
+    const stated = sql`coalesce(nullif(btrim(${HackerProfileRevision.foodAllergies}), ''), null) is not null`;
     clauses.push(filter.hasDietaryNeeds ? stated : sql`not (${stated})`);
   }
   if (filter.graduationYears?.length) {
     clauses.push(
-      sql`extract(year from ${Hacker.gradDate}) in ${filter.graduationYears}`,
+      sql`extract(year from ${HackerProfileRevision.gradDate}) in ${filter.graduationYears}`,
     );
   }
   if (filter.graduationTerms?.length) {
@@ -205,8 +191,8 @@ function rosterWhere(hackathonId: string, filter: HackerRosterFilter) {
     // Jun–Jul Summer, Aug–Dec Fall.
     clauses.push(
       sql`(case
-            when extract(month from ${Hacker.gradDate}) <= 5 then 'Spring'
-            when extract(month from ${Hacker.gradDate}) <= 7 then 'Summer'
+            when extract(month from ${HackerProfileRevision.gradDate}) <= 5 then 'Spring'
+            when extract(month from ${HackerProfileRevision.gradDate}) <= 7 then 'Summer'
             else 'Fall'
           end) in ${filter.graduationTerms}`,
     );
@@ -223,9 +209,9 @@ function rosterWhere(hackathonId: string, filter: HackerRosterFilter) {
     const term = `%${filter.search.toLowerCase()}%`;
     clauses.push(
       or(
-        sql`lower(${Hacker.firstName}) like ${term}`,
-        sql`lower(${Hacker.lastName}) like ${term}`,
-        sql`lower(${Hacker.email}) like ${term}`,
+        sql`lower(${HackerProfileRevision.firstName}) like ${term}`,
+        sql`lower(${HackerProfileRevision.lastName}) like ${term}`,
+        sql`lower(${HackerProfileRevision.email}) like ${term}`,
       ),
     );
   }
@@ -254,7 +240,10 @@ function rosterQuery(executor: WriteDb = db) {
   return executor
     .select(ROSTER_COLUMNS)
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
     .leftJoin(EmailSend, eq(EmailSend.id, HackerAttendee.lastStatusSendId));
 }
 
@@ -393,7 +382,6 @@ interface ApplicationDeleteTarget {
   attendeeId: string;
   blacklistedAt: Date | null;
   firstName: string;
-  hackerId: string;
   hackathonId: string;
   lastName: string;
   userId: string;
@@ -470,16 +458,19 @@ export const hackerRouter = createTRPCRouter({
       // schools, and it re-runs on every roster mount and hackathon switch.
       const rows = await db
         .selectDistinct({
-          gender: Hacker.gender,
-          gradYear: sql<number>`extract(year from ${Hacker.gradDate})::int`,
-          levelOfStudy: Hacker.levelOfStudy,
-          major: Hacker.major,
-          raceOrEthnicity: Hacker.raceOrEthnicity,
-          school: Hacker.school,
-          shirtSize: Hacker.shirtSize,
+          gender: HackerProfileRevision.gender,
+          gradYear: sql<number>`extract(year from ${HackerProfileRevision.gradDate})::int`,
+          levelOfStudy: HackerProfileRevision.levelOfStudy,
+          major: HackerProfileRevision.major,
+          raceOrEthnicity: HackerProfileRevision.raceOrEthnicity,
+          school: HackerProfileRevision.school,
+          shirtSize: HackerProfileRevision.shirtSize,
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
         .where(eq(HackerAttendee.hackathonId, input.hackathonId));
 
       const distinct = (values: string[]) =>
@@ -518,56 +509,82 @@ export const hackerRouter = createTRPCRouter({
       const [row] = await db
         .select({
           age: currentAge,
-          ageAtApplication: Hacker.age,
-          dob: Hacker.dob,
+          editableProfile: {
+            country: HackerProfile.country,
+            dob: HackerProfile.dob,
+            discordUser: HackerProfile.discordUser,
+            email: HackerProfile.email,
+            firstName: HackerProfile.firstName,
+            foodAllergies: HackerProfile.foodAllergies,
+            gender: HackerProfile.gender,
+            githubProfileUrl: HackerProfile.githubProfileUrl,
+            gradDate: HackerProfile.gradDate,
+            lastName: HackerProfile.lastName,
+            levelOfStudy: HackerProfile.levelOfStudy,
+            linkedinProfileUrl: HackerProfile.linkedinProfileUrl,
+            major: HackerProfile.major,
+            phoneNumber: HackerProfile.phoneNumber,
+            raceOrEthnicity: HackerProfile.raceOrEthnicity,
+            school: HackerProfile.school,
+            shirtSize: HackerProfile.shirtSize,
+            websiteUrl: HackerProfile.websiteUrl,
+            revision: HackerProfile.revision,
+          },
+          ageAtApplication: sql<number>`coalesce(${HackerAttendee.ageAtApplication}, date_part('year', age(${HackerAttendee.timeApplied}, ${HackerProfileRevision.dob}))::int)`,
+          dob: HackerProfileRevision.dob,
           attendeeId: HackerAttendee.id,
           blacklistReason: HackerAttendee.blacklistReason,
           blacklistedAt: HackerAttendee.blacklistedAt,
-          country: Hacker.country,
-          discordUser: Hacker.discordUser,
+          country: HackerProfileRevision.country,
+          discordUser: HackerProfileRevision.discordUser,
           // The Discord account behind the application, so an organiser can
           // reach someone whose email bounced. `User.discordUserId` is the
-          // stable snowflake; `Hacker.discordUser` is the handle they typed and
+          // stable snowflake; `HackerProfileRevision.discordUser` is the handle they typed and
           // can be stale or wrong.
           discordUserId: User.discordUserId,
-          gender: Hacker.gender,
-          hackerUserId: Hacker.userId,
-          email: Hacker.email,
-          firstName: Hacker.firstName,
-          foodAllergies: Hacker.foodAllergies,
-          githubProfileUrl: Hacker.githubProfileUrl,
-          gradDate: Hacker.gradDate,
-          isFirstTime: effectiveFirstTime,
+          gender: HackerProfileRevision.gender,
+          hackerUserId: HackerProfile.userId,
+          email: HackerProfileRevision.email,
+          firstName: HackerProfileRevision.firstName,
+          foodAllergies: HackerProfileRevision.foodAllergies,
+          githubProfileUrl: HackerProfileRevision.githubProfileUrl,
+          gradDate: HackerProfileRevision.gradDate,
+          isFirstTime: HackerAttendee.isFirstTime,
           isVip: HackerAttendee.isVip,
           firstTimeStatus: sql<"first" | "returning" | "unknown">`case
-            when ${effectiveFirstTime} = true then 'first'
-            when ${effectiveFirstTime} = false then 'returning'
+            when ${HackerAttendee.isFirstTime} = true then 'first'
+            when ${HackerAttendee.isFirstTime} = false then 'returning'
             else 'unknown'
           end`,
-          lastName: Hacker.lastName,
-          levelOfStudy: Hacker.levelOfStudy,
-          linkedinProfileUrl: Hacker.linkedinProfileUrl,
-          major: Hacker.major,
-          phoneNumber: Hacker.phoneNumber,
+          lastName: HackerProfileRevision.lastName,
+          levelOfStudy: HackerProfileRevision.levelOfStudy,
+          linkedinProfileUrl: HackerProfileRevision.linkedinProfileUrl,
+          major: HackerProfileRevision.major,
+          phoneNumber: HackerProfileRevision.phoneNumber,
           points: HackerAttendee.points,
-          raceOrEthnicity: Hacker.raceOrEthnicity,
-          resumeUrl: Hacker.resumeUrl,
-          school: Hacker.school,
+          raceOrEthnicity: HackerProfileRevision.raceOrEthnicity,
+          resumeUrl: HackerProfileRevision.resumeUrl,
+          school: HackerProfileRevision.school,
           sendError: EmailSend.safeError,
           sendStatus: EmailSend.status,
-          shirtSize: Hacker.shirtSize,
+          shirtSize: HackerProfileRevision.shirtSize,
           status: HackerAttendee.status,
-          // Older applications kept these answers on the hacker record.
-          survey1: sql<string>`coalesce(${HackerAttendee.survey1}, ${Hacker.survey1})`,
-          survey2: sql<string>`coalesce(${HackerAttendee.survey2}, ${Hacker.survey2})`,
+          survey1: sql<string>`coalesce(${HackerAttendee.survey1}, '')`,
+          survey2: sql<string>`coalesce(${HackerAttendee.survey2}, '')`,
           timeApplied: HackerAttendee.timeApplied,
           timeConfirmed: HackerAttendee.timeConfirmed,
-          websiteUrl: Hacker.websiteUrl,
+          websiteUrl: HackerProfileRevision.websiteUrl,
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
-        // Left, not inner: an application can outlive the account that made it.
-        .leftJoin(User, eq(User.id, Hacker.userId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
+        .innerJoin(
+          HackerProfile,
+          eq(HackerProfile.id, HackerAttendee.profileId),
+        )
+        .leftJoin(User, eq(User.id, HackerProfile.userId))
         .leftJoin(EmailSend, eq(EmailSend.id, HackerAttendee.lastStatusSendId))
         .where(
           and(
@@ -592,6 +609,11 @@ export const hackerRouter = createTRPCRouter({
 
       return {
         ...redactHackerBlacklist(row, ctx),
+        editableProfile:
+          ctx.session.permissions.IS_OFFICER ||
+          ctx.session.permissions.EDIT_HACKERS
+            ? row.editableProfile
+            : null,
         discord,
         deliveryFailed: row.sendStatus === "failed",
         name: `${row.firstName} ${row.lastName}`.trim(),
@@ -651,7 +673,10 @@ export const hackerRouter = createTRPCRouter({
           total: count(),
         })
         .from(HackerAttendee)
-        .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+        .innerJoin(
+          HackerProfileRevision,
+          eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+        )
         .leftJoin(EmailSend, eq(EmailSend.id, HackerAttendee.lastStatusSendId))
         .where(
           and(
@@ -731,15 +756,22 @@ export const hackerRouter = createTRPCRouter({
         const [attendee] = await tx
           .select({
             blacklistedAt: HackerAttendee.blacklistedAt,
-            email: Hacker.email,
-            firstName: Hacker.firstName,
-            hackerUserId: Hacker.userId,
+            email: HackerProfileRevision.email,
+            firstName: HackerProfileRevision.firstName,
+            hackerUserId: HackerProfile.userId,
             hackathonId: HackerAttendee.hackathonId,
-            lastName: Hacker.lastName,
+            lastName: HackerProfileRevision.lastName,
             status: HackerAttendee.status,
           })
           .from(HackerAttendee)
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+          .innerJoin(
+            HackerProfileRevision,
+            eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+          )
+          .innerJoin(
+            HackerProfile,
+            eq(HackerProfile.id, HackerAttendee.profileId),
+          )
           .where(eq(HackerAttendee.id, input.attendeeId))
           .for("update", { of: HackerAttendee })
           .limit(1);
@@ -1087,7 +1119,6 @@ export const hackerRouter = createTRPCRouter({
               clearedCommandCount: deletion.clearedCommandCount,
               deletedCount: deleting.length,
               hackathonId: input.hackathonId,
-              legacySnapshotDeletedCount: deletion.legacySnapshotDeletedCount,
               skippedCount: skipped.length,
               subjectsTruncated: deleting.length > BULK_AUDIT_SUBJECT_LIMIT,
             },
@@ -1127,13 +1158,16 @@ export const hackerRouter = createTRPCRouter({
         // total they each saw.
         const [attendee] = await tx
           .select({
-            firstName: Hacker.firstName,
+            firstName: HackerProfileRevision.firstName,
             hackathonId: HackerAttendee.hackathonId,
-            lastName: Hacker.lastName,
+            lastName: HackerProfileRevision.lastName,
             points: HackerAttendee.points,
           })
           .from(HackerAttendee)
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+          .innerJoin(
+            HackerProfileRevision,
+            eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+          )
           .where(eq(HackerAttendee.id, input.attendeeId))
           .for("update", { of: HackerAttendee })
           .limit(1);
@@ -1178,33 +1212,24 @@ export const hackerRouter = createTRPCRouter({
       });
     }),
 
-  /**
-   * Corrects an application in place.
-   *
-   * Officers retype phone numbers off a badge and fix a typo'd email that
-   * bounced; without this the only remedy was asking the applicant to reapply.
-   * Scoped to the fields that actually get corrected — school, major and the
-   * MLH consent answers are the applicant's own answers, not an officer's to
-   * rewrite.
-   */
+  /** Officer corrections use the same revision rules as portal edits. */
   updateProfile: permProcedure
     .input(hackerUpdateProfileSchema)
     .mutation(async ({ ctx, input }) => {
       requireHackerEdit(ctx);
       const auditActor = await captureAdminAuditActor(ctx.session.user);
-      const { attendeeId, ...patch } = input;
+      const { attendeeId, expectedRevision, ...patch } = input;
 
       return db.transaction(async (tx) => {
         const [attendee] = await tx
-          .select({
-            hackerId: HackerAttendee.hackerId,
-            firstName: Hacker.firstName,
-            lastName: Hacker.lastName,
-          })
+          .select({ profile: HackerProfile, databaseNow: sql<Date>`now()` })
           .from(HackerAttendee)
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+          .innerJoin(
+            HackerProfile,
+            eq(HackerProfile.id, HackerAttendee.profileId),
+          )
           .where(eq(HackerAttendee.id, attendeeId))
-          .for("update", { of: HackerAttendee })
+          .for("update", { of: HackerProfile })
           .limit(1);
         if (!attendee) {
           throw new TRPCError({
@@ -1227,10 +1252,23 @@ export const hackerRouter = createTRPCRouter({
 
         const { isVip, ...profileChanges } = changes;
         if (Object.keys(profileChanges).length > 0) {
-          await tx
-            .update(Hacker)
-            .set(profileChanges)
-            .where(eq(Hacker.id, attendee.hackerId));
+          const {
+            id: _id,
+            userId,
+            revision: _revision,
+            createdAt: _createdAt,
+            updatedAt: _updatedAt,
+            resumeUrl: _resumeUrl,
+            ...fields
+          } = attendee.profile;
+          await createOrReviseProfile({
+            actorId: ctx.session.user.id,
+            expectedRevision,
+            fields: { ...fields, ...profileChanges },
+            now: new Date(attendee.databaseNow),
+            tx,
+            userId,
+          });
         }
         // VIP belongs to this application, not the reusable hacker profile.
         if (isVip !== undefined) {
@@ -1255,7 +1293,7 @@ export const hackerRouter = createTRPCRouter({
                 relation: "primary",
                 targetId: attendeeId,
                 targetLabel:
-                  `${attendee.firstName} ${attendee.lastName}`.trim(),
+                  `${attendee.profile.firstName} ${attendee.profile.lastName}`.trim(),
                 targetType: "hacker_attendee",
               },
             ],
@@ -1276,11 +1314,14 @@ export const hackerRouter = createTRPCRouter({
       return db.transaction(async (tx) => {
         const [attendee] = await tx
           .select({
-            firstName: Hacker.firstName,
-            lastName: Hacker.lastName,
+            firstName: HackerProfileRevision.firstName,
+            lastName: HackerProfileRevision.lastName,
           })
           .from(HackerAttendee)
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+          .innerJoin(
+            HackerProfileRevision,
+            eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+          )
           .where(eq(HackerAttendee.id, input.attendeeId))
           .for("update", { of: HackerAttendee })
           .limit(1);
@@ -1340,9 +1381,7 @@ export const hackerRouter = createTRPCRouter({
   /**
    * Removes one hackathon application so the participant can submit it again.
    *
-   * The reusable profile and account deliberately survive. The legacy Hacker
-   * row is only a compatibility snapshot, but old data can share one across
-   * hackathons, so it is removed only when this was its final attendee row.
+   * Keep the account, reusable profile and its revisions.
    */
   deleteApplication: permProcedure
     .input(hackerDeleteApplicationSchema)
@@ -1360,14 +1399,20 @@ export const hackerRouter = createTRPCRouter({
           .select({
             attendeeId: HackerAttendee.id,
             blacklistedAt: HackerAttendee.blacklistedAt,
-            firstName: Hacker.firstName,
-            hackerId: HackerAttendee.hackerId,
+            firstName: HackerProfileRevision.firstName,
             hackathonId: HackerAttendee.hackathonId,
-            lastName: Hacker.lastName,
-            userId: Hacker.userId,
+            lastName: HackerProfileRevision.lastName,
+            userId: HackerProfile.userId,
           })
           .from(HackerAttendee)
-          .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+          .innerJoin(
+            HackerProfileRevision,
+            eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+          )
+          .innerJoin(
+            HackerProfile,
+            eq(HackerProfile.id, HackerAttendee.profileId),
+          )
           .where(eq(HackerAttendee.id, input.attendeeId))
           .for("update", { of: HackerAttendee })
           .limit(1);
@@ -1388,7 +1433,6 @@ export const hackerRouter = createTRPCRouter({
         }
 
         const deletion = await deleteApplications(tx, [application]);
-        const legacySnapshotDeleted = deletion.legacySnapshotDeletedCount === 1;
 
         await createAdminAuditEvent(
           {
@@ -1397,7 +1441,6 @@ export const hackerRouter = createTRPCRouter({
             metadata: {
               clearedCommandCount: deletion.clearedCommandCount,
               hackathonId: application.hackathonId,
-              legacySnapshotDeleted,
             },
             subjects: [
               {
@@ -1458,15 +1501,19 @@ async function resolveBulkTargets(
     .select({
       attendeeId: HackerAttendee.id,
       blacklistedAt: HackerAttendee.blacklistedAt,
-      email: Hacker.email,
-      firstName: Hacker.firstName,
+      email: HackerProfileRevision.email,
+      firstName: HackerProfileRevision.firstName,
       timeApplied: HackerAttendee.timeApplied,
-      userId: Hacker.userId,
-      lastName: Hacker.lastName,
+      userId: HackerProfile.userId,
+      lastName: HackerProfileRevision.lastName,
       status: HackerAttendee.status,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
     .where(
       and(
         eq(HackerAttendee.hackathonId, input.hackathonId),
@@ -1476,7 +1523,7 @@ async function resolveBulkTargets(
 
   // `of` matters: without it Postgres takes the lock on every table in the
   // join, so a bulk of two thousand would hold row locks on two thousand
-  // `Hacker` rows for the life of the transaction — blocking those people from
+  // profile rows for the life of the transaction — blocking those people from
   // editing their own profiles in the club app until the officer commits.
   const rows = await (lock ? base.for("update", { of: HackerAttendee }) : base);
 
@@ -1486,7 +1533,7 @@ async function resolveBulkTargets(
   /**
    * Addresses already claimed by an earlier applicant in this selection.
    *
-   * `Hacker.email` is not unique, so two attendee rows in one hackathon can
+   * `HackerProfileRevision.email` is not unique, so two attendee rows in one hackathon can
    * share an address. `EmailSendRecipient` is unique on
    * `(sendId, normalizedEmail)`, so only one of them could ever be mailed —
    * and collapsing silently meant the second person moved to `accepted`, was
@@ -1607,15 +1654,18 @@ async function resolveBulkDeleteTargets(
     .select({
       attendeeId: HackerAttendee.id,
       blacklistedAt: HackerAttendee.blacklistedAt,
-      email: Hacker.email,
-      firstName: Hacker.firstName,
-      hackerId: HackerAttendee.hackerId,
+      email: HackerProfileRevision.email,
+      firstName: HackerProfileRevision.firstName,
       hackathonId: HackerAttendee.hackathonId,
-      lastName: Hacker.lastName,
-      userId: Hacker.userId,
+      lastName: HackerProfileRevision.lastName,
+      userId: HackerProfile.userId,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
     .where(
       and(
         eq(HackerAttendee.hackathonId, input.hackathonId),
@@ -1653,7 +1703,6 @@ async function deleteApplications(
   applications: ApplicationDeleteTarget[],
 ) {
   const attendeeIds = applications.map((row) => row.attendeeId);
-  const hackerIds = [...new Set(applications.map((row) => row.hackerId))];
   const userIds = [...new Set(applications.map((row) => row.userId))];
   const hackathonIds = [...new Set(applications.map((row) => row.hackathonId))];
 
@@ -1673,20 +1722,7 @@ async function deleteApplications(
     .delete(HackerAttendee)
     .where(inArray(HackerAttendee.id, attendeeIds));
 
-  const remaining = await tx
-    .selectDistinct({ hackerId: HackerAttendee.hackerId })
-    .from(HackerAttendee)
-    .where(inArray(HackerAttendee.hackerId, hackerIds));
-  const retainedHackerIds = new Set(remaining.map((row) => row.hackerId));
-  const deletedHackerIds = hackerIds.filter(
-    (hackerId) => !retainedHackerIds.has(hackerId),
-  );
-  if (deletedHackerIds.length > 0) {
-    await tx.delete(Hacker).where(inArray(Hacker.id, deletedHackerIds));
-  }
-
   return {
     clearedCommandCount: clearedCommands.length,
-    legacySnapshotDeletedCount: deletedHackerIds.length,
   };
 }

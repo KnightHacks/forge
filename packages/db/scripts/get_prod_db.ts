@@ -174,7 +174,7 @@ FROM (
   ORDER BY
     u.discord_user_id,
     EXISTS (SELECT 1 FROM knight_hacks_member m WHERE m.user_id = u.id) DESC,
-    EXISTS (SELECT 1 FROM knight_hacks_hacker h WHERE h.user_id = u.id) DESC,
+    EXISTS (SELECT 1 FROM knight_hacks_hacker_profile h WHERE h.user_id = u.id) DESC,
     u.created_at ASC
 ) chosen
 ON CONFLICT (provider, provider_account_id) DO UPDATE

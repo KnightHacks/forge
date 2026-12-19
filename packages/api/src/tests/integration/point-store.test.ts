@@ -129,7 +129,6 @@ describe.skipIf(!canRunDatabaseTests())("point store", () => {
     } as const;
     const profileId = randomUUID(),
       revisionId = randomUUID(),
-      hackerId = randomUUID(),
       attendeeId = randomUUID();
     await db.insert(schema.HackerProfile).values({ ...profile, id: profileId });
     await db.insert(schema.HackerProfileRevision).values({
@@ -139,18 +138,9 @@ describe.skipIf(!canRunDatabaseTests())("point store", () => {
       revision: 1,
       createdBy: participant.id,
     });
-    await db.insert(schema.Hacker).values({
-      ...profile,
-      id: hackerId,
-      age: 21,
-      isFirstTime: false,
-      survey1: "",
-      survey2: "",
-    });
     await db.insert(schema.HackerAttendee).values({
       id: attendeeId,
       hackathonId,
-      hackerId,
       profileId,
       profileRevisionId: revisionId,
       points: options.points ?? 100,

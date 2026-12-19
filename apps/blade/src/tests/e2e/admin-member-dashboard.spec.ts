@@ -13,7 +13,7 @@ import {
   FormResponse,
   FormSections,
   FormsSchemas,
-  Hacker,
+  HackerProfile,
   Member,
 } from "@forge/db/schemas/knight-hacks";
 import {
@@ -229,7 +229,9 @@ async function cleanupE2EData() {
   await db
     .delete(FormResponse)
     .where(inArray(FormResponse.userId, testUserIds));
-  await db.delete(Hacker).where(inArray(Hacker.userId, testUserIds));
+  await db
+    .delete(HackerProfile)
+    .where(inArray(HackerProfile.userId, testUserIds));
   await db.delete(Member).where(inArray(Member.userId, testUserIds));
   await db.delete(Permissions).where(inArray(Permissions.userId, testUserIds));
   await db.delete(User).where(inArray(User.id, testUserIds));
@@ -302,18 +304,14 @@ async function seedE2EData() {
     responseData: aliceResponseData,
     userId: ALICE_USER_ID,
   });
-  await db.insert(Hacker).values({
-    age: 24,
-    agreesToMLHCodeOfConduct: true,
-    agreesToMLHDataSharing: true,
-    agreesToReceiveEmailsFromMLH: true,
+  await db.insert(HackerProfile).values({
+    country: "United States of America",
     discordUser: "admin-target-00",
     dob: "2001-02-03",
     email: "admin-hacker-alice@example.test",
     firstName: "Alice",
     gender: "Woman",
     gradDate: "2027-05-02",
-    isFirstTime: false,
     lastName: "Archive",
     levelOfStudy: "Undergraduate University (3+ year)",
     major: "Computer Science",
@@ -322,8 +320,6 @@ async function seedE2EData() {
     resumeUrl: null,
     school: "University of Central Florida",
     shirtSize: "M",
-    survey1: "Build useful things.",
-    survey2: "Learn with friends.",
     userId: ALICE_USER_ID,
   });
   await db.insert(Session).values({
@@ -580,10 +576,16 @@ test.describe("admin member dashboard", () => {
 
     await signInAs(page, ALICE_USER_ID, "/dashboard");
     await expect(page).toHaveURL(new RegExp(`${MEMBER_DASHBOARD_PATH}$`));
-    await expect(page.getByTestId("member-navigation-rail")).toBeVisible();
+    // During navigation the outgoing and incoming layouts can briefly coexist.
+    const rail = page
+      .getByTestId("member-navigation-rail")
+      .filter({ visible: true });
+    await expect(rail).toHaveCount(1);
+    await expect(rail).toBeVisible();
     await page.getByRole("link", { name: "Members", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${ADMIN_PATH}$`));
-    await expect(page.getByTestId("member-navigation-rail")).toBeVisible();
+    await expect(rail).toHaveCount(1);
+    await expect(rail).toBeVisible();
   });
 
   test("persists member payment availability across reloads", async ({
@@ -847,9 +849,9 @@ test.describe("admin member dashboard", () => {
     const sharedResume = (await getAliceMember())?.resumeUrl;
     expect(sharedResume).toContain(ALICE_USER_ID);
     await db
-      .update(Hacker)
+      .update(HackerProfile)
       .set({ resumeUrl: sharedResume })
-      .where(eq(Hacker.userId, ALICE_USER_ID));
+      .where(eq(HackerProfile.userId, ALICE_USER_ID));
     await page.getByRole("button", { name: "Remove resume" }).click();
     await expect(page.getByText("Resume removed.")).toBeVisible();
     await expect
@@ -857,8 +859,8 @@ test.describe("admin member dashboard", () => {
       .toBeNull();
     expect(
       (
-        await db.query.Hacker.findFirst({
-          where: eq(Hacker.userId, ALICE_USER_ID),
+        await db.query.HackerProfile.findFirst({
+          where: eq(HackerProfile.userId, ALICE_USER_ID),
         })
       )?.resumeUrl,
     ).toBe(sharedResume);
@@ -944,8 +946,8 @@ test.describe("admin member dashboard", () => {
       }),
     ).not.toBeNull();
     expect(
-      await db.query.Hacker.findFirst({
-        where: eq(Hacker.userId, ALICE_USER_ID),
+      await db.query.HackerProfile.findFirst({
+        where: eq(HackerProfile.userId, ALICE_USER_ID),
       }),
     ).not.toBeNull();
     expect(

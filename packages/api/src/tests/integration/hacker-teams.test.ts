@@ -8,6 +8,7 @@ import { eq } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import { permissionBitstring } from "../support/permissions";
@@ -84,13 +85,12 @@ describe.skipIf(!canRunDatabaseTests())("hacker teams", () => {
         name: `Hacker ${i}`,
         email: `${userId}@example.test`,
       });
-      await db.insert(schema.Hacker).values({
+      await seedHackerProfiles(db, {
         id: hackerId,
         userId,
         firstName: `Hacker${i}`,
         lastName: "Teammate",
         discordUser: userId,
-        age: 21,
         email: `${userId}@example.test`,
         phoneNumber: userId,
         school: "University of Central Florida",
@@ -98,12 +98,11 @@ describe.skipIf(!canRunDatabaseTests())("hacker teams", () => {
         shirtSize: "M",
         dob: "2005-02-14",
         gradDate: "2028-05-01",
-        survey1: "",
-        survey2: "",
       });
       await db.insert(schema.HackerAttendee).values({
         id: attendeeId,
-        hackerId,
+        profileId: hackerId,
+        profileRevisionId: hackerId,
         hackathonId,
         status: "confirmed",
         points: 0,

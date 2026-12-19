@@ -2,10 +2,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Session } from "@forge/auth/server";
 import type { DisposableDatabase } from "@forge/db/testing";
-import { and, eq, inArray } from "@forge/db";
+import { and, eq, gt, inArray } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import { permissionBitstring } from "../support/permissions";
@@ -194,7 +195,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
     );
 
     const hackerFixture = (id: string, suffix: string) => ({
-      age: 20,
       discordUser: `hacker-${suffix}`,
       dob: "2006-01-01",
       email: `hacker-${suffix}@example.test`,
@@ -206,24 +206,27 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       phoneNumber: "0000000000",
       school: "University of Central Florida" as const,
       shirtSize: "M" as const,
-      survey1: "",
-      survey2: "",
-      userId: OFFICER_USER,
+      userId: id,
     });
 
-    await client
-      .insert(knightHacks.Hacker)
-      .values([
-        hackerFixture(PLAIN_HACKER, "plain"),
-        hackerFixture(BLOCKED_HACKER, "blocked"),
-        hackerFixture(UNREADY_HACKER, "unready"),
-        hackerFixture(SECOND_HACKER, "second"),
-      ]);
+    await client.insert(auth.User).values(
+      HACKER_SUFFIXES.map(([id, suffix]) => ({
+        id,
+        discordUserId: `discord-${suffix}`,
+      })),
+    );
+    await seedHackerProfiles(client, [
+      hackerFixture(PLAIN_HACKER, "plain"),
+      hackerFixture(BLOCKED_HACKER, "blocked"),
+      hackerFixture(UNREADY_HACKER, "unready"),
+      hackerFixture(SECOND_HACKER, "second"),
+    ]);
 
     await client.insert(knightHacks.HackerAttendee).values([
       {
         hackathonId: READY_HACKATHON,
-        hackerId: PLAIN_HACKER,
+        profileId: PLAIN_HACKER,
+        profileRevisionId: PLAIN_HACKER,
         id: PLAIN_ATTENDEE,
         status: "pending",
       },
@@ -232,19 +235,22 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
         blacklistedAt: new Date(),
         blacklistedBy: OFFICER_USER,
         hackathonId: READY_HACKATHON,
-        hackerId: BLOCKED_HACKER,
+        profileId: BLOCKED_HACKER,
+        profileRevisionId: BLOCKED_HACKER,
         id: BLACKLISTED_ATTENDEE,
         status: "pending",
       },
       {
         hackathonId: UNREADY_HACKATHON,
-        hackerId: UNREADY_HACKER,
+        profileId: UNREADY_HACKER,
+        profileRevisionId: UNREADY_HACKER,
         id: UNREADY_ATTENDEE,
         status: "pending",
       },
       {
         hackathonId: READY_HACKATHON,
-        hackerId: SECOND_HACKER,
+        profileId: SECOND_HACKER,
+        profileRevisionId: SECOND_HACKER,
         id: SECOND_ATTENDEE,
         status: "pending",
       },
@@ -259,28 +265,53 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
   // for the wrong reason, because the blacklist guard throws the identical
   // PRECONDITION_FAILED code.
   afterEach(async () => {
+    // Restore revision one after officer edits so later tests start with the original email.
+    await client
+      .update(knightHacks.HackerAttendee)
+      .set({ profileRevisionId: PLAIN_HACKER })
+      .where(eq(knightHacks.HackerAttendee.profileId, PLAIN_HACKER));
+    await client
+      .delete(knightHacks.HackerProfileRevision)
+      .where(
+        and(
+          eq(knightHacks.HackerProfileRevision.profileId, PLAIN_HACKER),
+          gt(knightHacks.HackerProfileRevision.revision, 1),
+        ),
+      );
+    await client
+      .update(knightHacks.HackerProfile)
+      .set({
+        revision: 1,
+        email: "hacker-plain@example.test",
+        phoneNumber: "0000000000",
+      })
+      .where(eq(knightHacks.HackerProfile.id, PLAIN_HACKER));
     await client
       .update(auth.Roles)
       .set({ permissions: permissionBitstring("IS_OFFICER") })
       .where(eq(auth.Roles.id, OFFICER_ROLE));
     await client
-      .update(knightHacks.Hacker)
+      .update(knightHacks.HackerAttendee)
       .set({ isFirstTime: false, survey1: "", survey2: "" })
-      .where(eq(knightHacks.Hacker.id, PLAIN_HACKER));
+      .where(eq(knightHacks.HackerAttendee.id, PLAIN_ATTENDEE));
     // Date of birth, which the age tests move.
     await client
-      .update(knightHacks.Hacker)
-      .set({ age: 20, dob: "2006-01-01" })
-      .where(eq(knightHacks.Hacker.id, PLAIN_HACKER));
+      .update(knightHacks.HackerAttendee)
+      .set({ ageAtApplication: 20 })
+      .where(eq(knightHacks.HackerAttendee.id, PLAIN_ATTENDEE));
+    await client
+      .update(knightHacks.HackerProfileRevision)
+      .set({ dob: "2006-01-01" })
+      .where(eq(knightHacks.HackerProfileRevision.id, PLAIN_HACKER));
     // Emails too. The duplicate-email test rewrites one, and restoring it in the
     // test body means a failure before that line leaks the collision into every
     // later test — which today is masked only by declaration order, since the
     // one test that would break happens to be declared earlier in the file.
     for (const [id, suffix] of HACKER_SUFFIXES) {
       await client
-        .update(knightHacks.Hacker)
+        .update(knightHacks.HackerProfileRevision)
         .set({ email: `hacker-${suffix}@example.test` })
-        .where(eq(knightHacks.Hacker.id, id));
+        .where(eq(knightHacks.HackerProfileRevision.id, id));
     }
     // Template health, for the same reason as the emails: these two restores
     // used to sit after the assertion in their own tests, so a failure there
@@ -350,21 +381,17 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       survey1: "First paragraph.\n\nSecond paragraph.",
       survey2: "Build with friends.",
     },
-    { label: "legacy answers", survey1: null, survey2: null },
+    { label: "missing answers", survey1: null, survey2: null },
     { label: "intentionally empty answers", survey1: "", survey2: "" },
   ])("returns $label in applicant details", async ({ survey1, survey2 }) => {
-    await client
-      .update(knightHacks.Hacker)
-      .set({ survey1: "Legacy motivation.", survey2: "Legacy goals." })
-      .where(eq(knightHacks.Hacker.id, PLAIN_HACKER));
     await client
       .update(knightHacks.HackerAttendee)
       .set({ survey1, survey2 })
       .where(eq(knightHacks.HackerAttendee.id, PLAIN_ATTENDEE));
 
     const detail = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
-    expect(detail.survey1).toBe(survey1 ?? "Legacy motivation.");
-    expect(detail.survey2).toBe(survey2 ?? "Legacy goals.");
+    expect(detail.survey1).toBe(survey1 ?? "");
+    expect(detail.survey2).toBe(survey2 ?? "");
     const roster = await caller.hacker.listForHackathon({
       hackathonId: READY_HACKATHON,
     });
@@ -481,6 +508,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
         .where(eq(auth.Roles.id, OFFICER_ROLE));
       await expect(
         caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           email: "updated-hacker@example.test",
         }),
@@ -711,9 +739,9 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
   describe("gaps the first review found", () => {
     it("checks in selected hackers without requiring or sending email", async () => {
       await client
-        .update(knightHacks.Hacker)
+        .update(knightHacks.HackerProfileRevision)
         .set({ email: "   " })
-        .where(eq(knightHacks.Hacker.id, UNREADY_HACKER));
+        .where(eq(knightHacks.HackerProfileRevision.id, UNREADY_HACKER));
       const input = {
         attendeeIds: [UNREADY_ATTENDEE],
         hackathonId: UNREADY_HACKATHON,
@@ -1061,9 +1089,9 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
     it("filters by first hackathon in both directions", async () => {
       await client
-        .update(knightHacks.Hacker)
+        .update(knightHacks.HackerAttendee)
         .set({ isFirstTime: true })
-        .where(eq(knightHacks.Hacker.id, PLAIN_HACKER));
+        .where(eq(knightHacks.HackerAttendee.id, PLAIN_ATTENDEE));
 
       const first = await caller.hacker.listForHackathon({
         filter: { isFirstTime: true },
@@ -1189,16 +1217,16 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
   });
 
   describe("two applicants sharing an email", () => {
-    // `Hacker.email` is not unique, and `EmailSendRecipient` is unique on
+    // `HackerProfileRevision.email` is not unique, and `EmailSendRecipient` is unique on
     // (sendId, normalizedEmail) — so only one of them could ever be mailed.
     // Collapsing silently meant the second person moved to accepted, was never
     // told, and never appeared in the Delivery pane either, because the send
     // they pointed at had succeeded.
     it("reports the duplicate rather than moving them unmailed", async () => {
       await client
-        .update(knightHacks.Hacker)
+        .update(knightHacks.HackerProfileRevision)
         .set({ email: "hacker-plain@example.test" })
-        .where(eq(knightHacks.Hacker.id, SECOND_HACKER));
+        .where(eq(knightHacks.HackerProfileRevision.id, SECOND_HACKER));
 
       const result = await caller.hacker.confirmBulk({
         attendeeIds: [PLAIN_ATTENDEE, SECOND_ATTENDEE],
@@ -1242,9 +1270,13 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       const born = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
       born.setFullYear(born.getFullYear() - 20);
       await client
-        .update(knightHacks.Hacker)
-        .set({ age: 19, dob: born.toISOString().slice(0, 10) })
-        .where(eq(knightHacks.Hacker.id, PLAIN_HACKER));
+        .update(knightHacks.HackerAttendee)
+        .set({ ageAtApplication: 19 })
+        .where(eq(knightHacks.HackerAttendee.id, PLAIN_ATTENDEE));
+      await client
+        .update(knightHacks.HackerProfileRevision)
+        .set({ dob: born.toISOString().slice(0, 10) })
+        .where(eq(knightHacks.HackerProfileRevision.id, PLAIN_HACKER));
 
       const detail = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
       expect(detail.age).toBe(20);
@@ -1257,9 +1289,13 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       const born = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
       born.setFullYear(born.getFullYear() - 20);
       await client
-        .update(knightHacks.Hacker)
-        .set({ age: 19, dob: born.toISOString().slice(0, 10) })
-        .where(eq(knightHacks.Hacker.id, PLAIN_HACKER));
+        .update(knightHacks.HackerAttendee)
+        .set({ ageAtApplication: 19 })
+        .where(eq(knightHacks.HackerAttendee.id, PLAIN_ATTENDEE));
+      await client
+        .update(knightHacks.HackerProfileRevision)
+        .set({ dob: born.toISOString().slice(0, 10) })
+        .where(eq(knightHacks.HackerProfileRevision.id, PLAIN_HACKER));
 
       // The filter runs in SQL over rows nobody has read, so repairing on read
       // would leave this applicant out of their own age bracket.
@@ -1332,7 +1368,8 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       const otherAttendee = "60000000-0000-4000-8000-0000000000ff";
       await client.insert(knightHacks.HackerAttendee).values({
         id: otherAttendee,
-        hackerId: PLAIN_HACKER,
+        profileId: PLAIN_HACKER,
+        profileRevisionId: PLAIN_HACKER,
         hackathonId: UNREADY_HACKATHON,
         status: "pending",
       });
@@ -1343,6 +1380,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           .where(eq(auth.Roles.id, OFFICER_ROLE));
         await expect(
           caller.hacker.updateProfile({
+            expectedRevision: 1,
             attendeeId: PLAIN_ATTENDEE,
             isVip: true,
           }),
@@ -1353,6 +1391,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           .where(eq(auth.Roles.id, OFFICER_ROLE));
         const before = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
         await caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           isVip: true,
         });
@@ -1368,6 +1407,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           caller.hacker.get({ attendeeId: otherAttendee }),
         ).resolves.toMatchObject({ isVip: false });
         await caller.hacker.updateProfile({
+          expectedRevision: 1,
           attendeeId: PLAIN_ATTENDEE,
           isVip: false,
         });
@@ -1381,10 +1421,102 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
       }
     });
 
+    it("records one officer revision across open applications and preserves frozen snapshots", async () => {
+      const cases = [
+        { name: "future", status: "accepted", start: 10 },
+        { name: "started", status: "confirmed", start: -1 },
+        { name: "withdrawn", status: "withdrawn", start: 10 },
+        { name: "denied", status: "denied", start: 10 },
+      ] as const;
+      const applications = [];
+      for (const { name, status, start } of cases) {
+        const [event] = await client
+          .insert(knightHacks.Hackathon)
+          .values({
+            name,
+            displayName: name,
+            theme: "Test",
+            applicationOpen: since(-10),
+            applicationDeadline: since(-5),
+            confirmationDeadline: since(-3),
+            startDate: since(start),
+            endDate: since(15),
+          })
+          .returning();
+        if (!event) throw new Error("Missing Hackathon");
+        const [row] = await client
+          .insert(knightHacks.HackerAttendee)
+          .values({
+            hackathonId: event.id,
+            profileId: PLAIN_HACKER,
+            profileRevisionId: PLAIN_HACKER,
+            status,
+          })
+          .returning();
+        if (!row) throw new Error("Missing application");
+        applications.push(row);
+      }
+      try {
+        const email = "corrected@example.test";
+        const stale = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
+        if (!stale.editableProfile) throw new Error("Expected edit access");
+        await caller.hacker.updateProfile({
+          expectedRevision: 1,
+          attendeeId: PLAIN_ATTENDEE,
+          email,
+          isVip: true,
+        });
+        const [profile] = await client
+          .select()
+          .from(knightHacks.HackerProfile)
+          .where(eq(knightHacks.HackerProfile.id, PLAIN_HACKER));
+        expect(profile).toMatchObject({ email, revision: 2 });
+        await expect(
+          caller.hacker.updateProfile({
+            attendeeId: PLAIN_ATTENDEE,
+            email: "stale@example.test",
+            expectedRevision: stale.editableProfile.revision,
+            isVip: false,
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(
+          caller.hacker.get({ attendeeId: PLAIN_ATTENDEE }),
+        ).resolves.toMatchObject({
+          isVip: true,
+          editableProfile: { email, revision: 2 },
+        });
+        const revisions = await client
+          .select()
+          .from(knightHacks.HackerProfileRevision)
+          .where(eq(knightHacks.HackerProfileRevision.profileId, PLAIN_HACKER))
+          .orderBy(knightHacks.HackerProfileRevision.revision);
+        expect(revisions).toMatchObject([
+          { email: "hacker-plain@example.test" },
+          { email, createdBy: OFFICER_USER },
+        ]);
+        for (const row of applications) {
+          const detail = await caller.hacker.get({ attendeeId: row.id });
+          expect(detail.editableProfile).toMatchObject({ email, revision: 2 });
+          expect(detail.email).toBe(
+            row.status === "accepted" ? email : "hacker-plain@example.test",
+          );
+          expect(detail.isVip).toBe(false);
+        }
+      } finally {
+        await client.delete(knightHacks.Hackathon).where(
+          inArray(
+            knightHacks.Hackathon.id,
+            applications.map((row) => row.hackathonId),
+          ),
+        );
+      }
+    });
+
     it("writes only the fields that were sent", async () => {
       const before = await caller.hacker.get({ attendeeId: PLAIN_ATTENDEE });
 
       await caller.hacker.updateProfile({
+        expectedRevision: 1,
         attendeeId: PLAIN_ATTENDEE,
         phoneNumber: "4075550100",
       });
@@ -1400,6 +1532,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
     it("clears dietary needs when asked, and reports a no-op", async () => {
       await caller.hacker.updateProfile({
+        expectedRevision: 1,
         attendeeId: PLAIN_ATTENDEE,
         foodAllergies: null,
       });
@@ -1408,6 +1541,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
       // Nothing sent is not an error; it is simply nothing to do.
       const nothing = await caller.hacker.updateProfile({
+        expectedRevision: 1,
         attendeeId: PLAIN_ATTENDEE,
       });
       expect(nothing.updated).toBe(false);
@@ -1510,9 +1644,9 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
   describe("two applicants sharing an email, continued", () => {
     async function shareAnAddress() {
       await client
-        .update(knightHacks.Hacker)
+        .update(knightHacks.HackerProfileRevision)
         .set({ email: "hacker-plain@example.test" })
-        .where(eq(knightHacks.Hacker.id, SECOND_HACKER));
+        .where(eq(knightHacks.HackerProfileRevision.id, SECOND_HACKER));
     }
 
     // The officer is shown the preview and acts on it. If confirm partitions
@@ -1705,7 +1839,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
     ) {
       const suffix = `0000000000f${sequence}`;
       const userId = `10000000-0000-4000-8000-${suffix}`;
-      const hackerId = `70000000-0000-4000-8000-${suffix}`;
       const attendeeId = `60000000-0000-4000-8000-${suffix}`;
       const profileId = `90000000-0000-4000-8000-${suffix}`;
       const profileRevisionId = `91000000-0000-4000-8000-${suffix}`;
@@ -1740,19 +1873,9 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
         resumeUrl: null,
         userId,
       });
-      await client.insert(knightHacks.Hacker).values({
-        ...profileFields,
-        age: 20,
-        id: hackerId,
-        resumeUrl: null,
-        survey1: "",
-        survey2: "",
-        userId,
-      });
       await client.insert(knightHacks.HackerProfileRevision).values({
         ...profileFields,
         id: profileRevisionId,
-        legacyHackerId: hackerId,
         profileId,
         resumeUrl: null,
         revision: 1,
@@ -1761,7 +1884,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
         blacklistReason: blacklisted ? "Officer-reviewed deletion." : null,
         blacklistedAt: blacklisted ? new Date() : null,
         blacklistedBy: blacklisted ? OFFICER_USER : null,
-        hackerId,
         hackathonId: READY_HACKATHON,
         id: attendeeId,
         profileId,
@@ -1782,7 +1904,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
       return {
         attendeeId,
-        hackerId,
         profileId,
         profileRevisionId,
         userId,
@@ -1829,17 +1950,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
               inArray(
                 knightHacks.HackerParticipantCommand.userId,
                 fixtures.map((row) => row.userId),
-              ),
-            ),
-        ).resolves.toEqual([]);
-        await expect(
-          client
-            .select({ id: knightHacks.Hacker.id })
-            .from(knightHacks.Hacker)
-            .where(
-              inArray(
-                knightHacks.Hacker.id,
-                fixtures.map((row) => row.hackerId),
               ),
             ),
         ).resolves.toEqual([]);
@@ -1966,7 +2076,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
 
     it("removes the application while preserving the reusable profile", async () => {
       const userId = "10000000-0000-4000-8000-0000000000f1";
-      const hackerId = "70000000-0000-4000-8000-0000000000f1";
       const attendeeId = "60000000-0000-4000-8000-0000000000f1";
       const profileId = "90000000-0000-4000-8000-0000000000f1";
       const profileRevisionId = "91000000-0000-4000-8000-0000000000f1";
@@ -2003,25 +2112,14 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           resumeUrl: null,
           userId,
         });
-        await client.insert(knightHacks.Hacker).values({
-          ...profileFields,
-          age: 20,
-          id: hackerId,
-          resumeUrl: null,
-          survey1: "",
-          survey2: "",
-          userId,
-        });
         await client.insert(knightHacks.HackerProfileRevision).values({
           ...profileFields,
           id: profileRevisionId,
-          legacyHackerId: hackerId,
           profileId,
           resumeUrl: null,
           revision: 1,
         });
         await client.insert(knightHacks.HackerAttendee).values({
-          hackerId,
           hackathonId: READY_HACKATHON,
           id: attendeeId,
           profileId,
@@ -2076,42 +2174,34 @@ describe.skipIf(!canRunDatabaseTests())("hacker management guards", () => {
           .delete(knightHacks.HackerTeam)
           .where(eq(knightHacks.HackerTeam.id, team.id));
 
-        const [application, legacy, profile, revision, command] =
-          await Promise.all([
-            client
-              .select({ id: knightHacks.HackerAttendee.id })
-              .from(knightHacks.HackerAttendee)
-              .where(eq(knightHacks.HackerAttendee.id, attendeeId)),
-            client
-              .select({ id: knightHacks.Hacker.id })
-              .from(knightHacks.Hacker)
-              .where(eq(knightHacks.Hacker.id, hackerId)),
-            client
-              .select({ id: knightHacks.HackerProfile.id })
-              .from(knightHacks.HackerProfile)
-              .where(eq(knightHacks.HackerProfile.id, profileId)),
-            client
-              .select({ id: knightHacks.HackerProfileRevision.id })
-              .from(knightHacks.HackerProfileRevision)
-              .where(
-                eq(knightHacks.HackerProfileRevision.id, profileRevisionId),
-              ),
-            client
-              .select({ id: knightHacks.HackerParticipantCommand.id })
-              .from(knightHacks.HackerParticipantCommand)
-              .where(
-                and(
-                  eq(knightHacks.HackerParticipantCommand.userId, userId),
-                  eq(
-                    knightHacks.HackerParticipantCommand.hackathonId,
-                    READY_HACKATHON,
-                  ),
+        const [application, profile, revision, command] = await Promise.all([
+          client
+            .select({ id: knightHacks.HackerAttendee.id })
+            .from(knightHacks.HackerAttendee)
+            .where(eq(knightHacks.HackerAttendee.id, attendeeId)),
+          client
+            .select({ id: knightHacks.HackerProfile.id })
+            .from(knightHacks.HackerProfile)
+            .where(eq(knightHacks.HackerProfile.id, profileId)),
+          client
+            .select({ id: knightHacks.HackerProfileRevision.id })
+            .from(knightHacks.HackerProfileRevision)
+            .where(eq(knightHacks.HackerProfileRevision.id, profileRevisionId)),
+          client
+            .select({ id: knightHacks.HackerParticipantCommand.id })
+            .from(knightHacks.HackerParticipantCommand)
+            .where(
+              and(
+                eq(knightHacks.HackerParticipantCommand.userId, userId),
+                eq(
+                  knightHacks.HackerParticipantCommand.hackathonId,
+                  READY_HACKATHON,
                 ),
               ),
-          ]);
+            ),
+        ]);
 
         expect(application).toHaveLength(0);
-        expect(legacy).toHaveLength(0);
         expect(profile).toHaveLength(1);
         expect(revision).toHaveLength(1);
         expect(command).toHaveLength(0);

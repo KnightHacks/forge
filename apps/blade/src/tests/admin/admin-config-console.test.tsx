@@ -207,8 +207,7 @@ const roles: ClubRoleRow[] = [
 /**
  * Locates the two renderings by the tokens that *are* the mechanism. jsdom
  * loads no CSS, so both trees are mounted at once and nothing else tells them
- * apart — this is the labelled class contract `test-cases.md` allows, not a
- * layout assertion.
+ * apart. The class names identify each rendering here. Browser tests cover layout.
  */
 function renderings(root: HTMLElement) {
   return {

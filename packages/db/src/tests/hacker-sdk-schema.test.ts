@@ -32,12 +32,7 @@ describe("Hacker SDK additive storage", () => {
       ]),
     );
     expect(Object.keys(getTableColumns(HackerProfileRevision))).toEqual(
-      expect.arrayContaining([
-        "createdAt",
-        "legacyHackerId",
-        "profileId",
-        "revision",
-      ]),
+      expect.arrayContaining(["createdAt", "profileId", "revision"]),
     );
     expect(Object.keys(getTableColumns(HackerAttendee))).toEqual(
       expect.arrayContaining([

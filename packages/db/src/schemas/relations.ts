@@ -27,7 +27,6 @@ import {
   HackathonPortalClient,
   HackathonPortalSession,
   HackathonPortalSessionCredential,
-  Hacker,
   HackerAgreementAcceptance,
   HackerAttendee,
   HackerCheckInPass,
@@ -419,10 +418,6 @@ export const HackerProfileRelations = relations(
 export const HackerProfileRevisionRelations = relations(
   HackerProfileRevision,
   ({ one }) => ({
-    legacyHacker: one(Hacker, {
-      fields: [HackerProfileRevision.legacyHackerId],
-      references: [Hacker.id],
-    }),
     profile: one(HackerProfile, {
       fields: [HackerProfileRevision.profileId],
       references: [HackerProfile.id],

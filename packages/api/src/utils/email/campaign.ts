@@ -15,8 +15,8 @@ import {
   EmailSendRecipient,
   EmailTemplateRevision,
   Hackathon,
-  Hacker,
   HackerAttendee,
+  HackerProfileRevision,
   Member,
 } from "@forge/db/schemas/knight-hacks";
 import { getDefaultEmailProviderGateway } from "@forge/email";
@@ -83,8 +83,8 @@ export async function loadAudienceCandidates(
       .where(eq(Roles.emailAudienceEnabled, true)),
     db
       .select({
-        email: Hacker.email,
-        firstName: Hacker.firstName,
+        email: HackerProfileRevision.email,
+        firstName: HackerProfileRevision.firstName,
         hackathonApplicationUrl: Hackathon.applicationUrl,
         hackathonConfirmationDeadline: Hackathon.confirmationDeadline,
         hackathonDisplayName: Hackathon.displayName,
@@ -92,12 +92,15 @@ export async function loadAudienceCandidates(
         hackathonId: HackerAttendee.hackathonId,
         hackathonName: Hackathon.name,
         hackathonStartDate: Hackathon.startDate,
-        hackerId: Hacker.id,
-        lastName: Hacker.lastName,
+        hackerId: HackerAttendee.profileId,
+        lastName: HackerProfileRevision.lastName,
         status: HackerAttendee.status,
       })
       .from(HackerAttendee)
-      .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+      .innerJoin(
+        HackerProfileRevision,
+        eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+      )
       .innerJoin(Hackathon, eq(Hackathon.id, HackerAttendee.hackathonId)),
   ]);
   const roleNamesByUser = new Map<string, string[]>();

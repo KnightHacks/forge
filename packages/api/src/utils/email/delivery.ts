@@ -7,7 +7,9 @@ import {
   EmailSend,
   EmailSendEvent,
   EmailSendRecipient,
-  Hacker,
+  HackerAttendee,
+  HackerProfile,
+  HackerProfileRevision,
   Member,
 } from "@forge/db/schemas/knight-hacks";
 import {
@@ -81,7 +83,7 @@ async function loadCurrentDevelopmentAudienceEmails(
     /*
       Their hackathon application address counts too.
 
-      Status mail resolves recipients from `Hacker.email`, which people fill in
+      Status mail resolves recipients from `HackerProfileRevision.email`, which people fill in
       with a personal address and officers correct after a bounce — so it is
       routinely not the address on their member record. Checking only member and
       account emails refused a send to a sitting officer because his application
@@ -89,9 +91,14 @@ async function loadCurrentDevelopmentAudienceEmails(
       team account and exactly who development mail is meant to reach.
     */
     db
-      .select({ hackerEmail: Hacker.email })
-      .from(Hacker)
-      .innerJoin(Permissions, eq(Permissions.userId, Hacker.userId))
+      .select({ hackerEmail: HackerProfileRevision.email })
+      .from(HackerAttendee)
+      .innerJoin(
+        HackerProfileRevision,
+        eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+      )
+      .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
+      .innerJoin(Permissions, eq(Permissions.userId, HackerProfile.userId))
       .innerJoin(Roles, eq(Roles.id, Permissions.roleId))
       .where(roleCondition),
   ]);
