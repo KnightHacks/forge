@@ -30,6 +30,16 @@ Current phase: Implementation, awaiting review
   - The remaining test gaps.
   - The duplicate helpers (`escapeMarkdown`, `retryAt`, `easternParts`).
 
+- 2026-12-19: Fixed CodeRabbit round 2 (recovery trusts only our bot's
+  messages; a worker that died before posting gets the suppression checks
+  again; officer sign-off on the seeded digest roles is a rollout gate; the
+  opt-out race is a known limit). Redesigned the job post and daily brief
+  embeds: CS Job Poster layout for posts; up to 9 pings on the post, more in
+  messages under it; shorter `ref` codes shared by a job's messages; briefs
+  with a heading, track, date, bold count, numbered rows and the Knight Hacks
+  logo. Added the `career-delivery:preview` script. Fixed 4 issues from
+  review. Merged `main`.
+
 ## Open questions
 
 - Lead sign-off on the repeat check.

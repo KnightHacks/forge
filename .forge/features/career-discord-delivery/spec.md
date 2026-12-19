@@ -18,13 +18,20 @@ twice, and a crash or Discord outage doesn't lose or repeat posts.
 
 ## User-visible interface
 
-- **Job post:** an embed in the track's channel with the title (linking to
-  the application), company, track, locations and posted date. Matched
-  members are pinged in the message text. Past 80 members, the remaining
-  pings go in short follow-up messages under it.
+- **Job post:** an embed in the track's channel in CS Job Poster's layout:
+  blurple, the title linking to the application, "Apply here", Company ·
+  Location · Track on one row, a Highlights field with the category's emoji,
+  the posted date (`2026-12-19`, Eastern) and the source in the footer. Logos
+  and the hiring cycle are deferred to a follow-up issue. Matched
+  members are pinged on the post itself (above the embed) when there are 9 or
+  fewer. With 10 or more, the post is the embed alone and the pings follow in
+  their own messages under it, 80 per message, so the post stays readable.
 - **Daily brief:** at 4 PM Eastern, one embed per track in that track's
-  channel: the number of new roles since the last brief, up to 12 of them
-  linked to their posts, and "+ N more". It pings the track's digest role.
+  channel, headed "# Daily Brief" (a Markdown heading, larger than an embed title). It shows the track ("💼 Internship" or "🎓 New
+  Grad"), then 📅 and the date, then after a blank line the count ("**3** New
+  Internship roles since the last brief!"), then up to 12 of them numbered in bold
+  (**1.**–**12.**) and linked to their posts, and "+ N more", with an image in the top
+  right. It pings the track's digest role.
   No brief is posted when no jobs were posted that day.
 - Outside production, posts and briefs still go out but ping nobody.
 
