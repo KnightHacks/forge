@@ -11,8 +11,8 @@ export default function CareerLoading() {
         <Skeleton className="h-9 w-32" />
         <Skeleton className="h-9 w-28" />
       </div>
-      <Skeleton className="h-[3.375rem] w-full rounded-lg sm:w-[17rem]" />
-      <Skeleton className="h-56 w-full rounded-lg" />
+      <Skeleton className="h-[3.375rem] w-full rounded-lg sm:w-[27rem]" />
+      <Skeleton className="h-96 w-full rounded-lg" />
     </main>
   );
 }

@@ -104,6 +104,13 @@ function searchParam<T extends z.ZodType>(schema: T) {
   );
 }
 
+// PostgreSQL text cannot contain a null byte, including one decoded from %00.
+const searchTextSchema = z
+  .string()
+  .trim()
+  .max(JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH)
+  .refine((value) => !value.includes("\0"), "Invalid search text.");
+
 /**
  * Explore filters. Blade keeps these in the URL, so every field accepts the
  * string form a search param arrives in. Unknown params are dropped instead of
@@ -113,13 +120,12 @@ export const jobSearchInputSchema = z.object({
   category: searchParam(jobCategorySchema.optional()),
   cityKey: searchParam(usCityKeySchema.optional()),
   company: searchParam(companyKeySchema.optional()),
+  companyQuery: searchParam(searchTextSchema.optional()),
   includeInactive: searchParam(z.stringbool().or(z.boolean()).default(false)),
   limit: searchParam(limitSchema),
   page: searchParam(pageSchema),
   postedWithin: searchParam(z.enum(JOB_BOARD.JOB_POSTED_WITHIN).optional()),
-  query: searchParam(
-    z.string().trim().max(JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH).optional(),
-  ),
+  query: searchParam(searchTextSchema.optional()),
   remoteUs: searchParam(z.stringbool().or(z.boolean()).default(false)),
   sort: searchParam(z.enum(JOB_BOARD.JOB_SORTS).default("newest")),
   state: searchParam(
@@ -256,17 +262,10 @@ export const applicationIdInputSchema = z
 export const peopleInProcessInputSchema = z
   .object({
     company: companyKeySchema.optional(),
-    companyQuery: z
-      .string()
-      .trim()
-      .max(JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH)
-      .optional(),
+    companyQuery: searchTextSchema.optional(),
     limit: limitSchema,
     page: pageSchema,
-    role: z
-      .string()
-      .trim()
-      .max(JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH)
+    role: searchTextSchema
       .transform((value) => (value.length > 0 ? value : undefined))
       .optional(),
     stage: applicationStageSchema.optional(),

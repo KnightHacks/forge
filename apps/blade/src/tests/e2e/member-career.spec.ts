@@ -15,6 +15,7 @@ import {
   hideDevIndicator,
   pauseWrite,
   signInAs,
+  trackerPath,
 } from "./member-career-fixture";
 
 const ownerId = "ca656000-0000-4000-8000-000000000001";
@@ -70,6 +71,7 @@ test("tracks an application and respects visibility for another member", async (
   await expect(
     page.getByRole("heading", { name: "Career", exact: true }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "My Applications" }).click();
 
   await saveFixtureListing(page);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -233,14 +235,16 @@ test("can save the eleventh listing and close the picker without trapping Back",
   await signInAs(page, ownerId, "/member/dashboard");
   const openCareer = page.getByRole("link", { name: "Open Career" });
   await openCareer.click();
+  const openTracker = page.getByRole("link", { name: "My Applications" });
+  await openTracker.click();
   const openPicker = page.getByRole("button", { name: "Save a listing" });
   await openPicker.click();
   const picker = page.getByRole("dialog", { name: "Save a listing" });
   await picker.getByRole("button", { name: "Close", exact: true }).click();
   await expect(picker).toHaveCount(0);
   await page.goBack();
-  await expect(page).toHaveURL(/\/member\/dashboard$/);
-  await openCareer.click();
+  await expect(page).toHaveURL(careerPath);
+  await openTracker.click();
   await openPicker.click();
   await picker.getByLabel("Company or role").fill(companyLabel);
   await expect(picker.getByText("Saved", { exact: true })).toHaveCount(10);
@@ -278,11 +282,12 @@ test("can save the eleventh listing and close the picker without trapping Back",
     page.getByRole("button", { name: `Edit Internship 11 at ${companyLabel}` }),
   ).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/member\/dashboard$/);
+  await expect(page).toHaveURL(careerPath);
 
+  // Links from when My Applications was the default tab still open it.
   await page.goto(`${careerPath}?selected=new`);
   await picker.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(careerPath + "$"));
+  await expect(page).toHaveURL(trackerPath);
   await expect(openPicker).toBeVisible();
 });
 
@@ -292,7 +297,10 @@ test("refreshes the tracker after saving from a deleted application link", async
   const deletedId = "ca656000-0000-4000-8000-000000000005";
   await signInAs(page, viewerId, "/member/dashboard");
   await page.goto(`${careerPath}?tab=applications&selected=${deletedId}`);
-  const missing = page.getByText("This application is no longer available.");
+  // By role, because Next briefly keeps a hidden copy while the page streams in.
+  const missing = page
+    .getByRole("status")
+    .filter({ hasText: "This application is no longer available." });
   await expect(missing).toBeVisible();
 
   await saveFixtureListing(page);
@@ -312,7 +320,7 @@ test("locks the submitted privacy choice and notes during an update", async ({
   await db
     .insert(JobApplication)
     .values({ jobId, memberId: await careerMemberId(ownerId) });
-  await signInAs(page, ownerId, careerPath);
+  await signInAs(page, ownerId, trackerPath);
   await page
     .getByRole("button", { name: `Edit ${title} at ${company}` })
     .click();
@@ -356,7 +364,7 @@ test("locks the submitted privacy choice and notes during an update", async ({
 });
 
 test("refreshes after Back during a pending listing save", async ({ page }) => {
-  await signInAs(page, ownerId, careerPath);
+  await signInAs(page, ownerId, trackerPath);
   await page.getByRole("button", { name: "Save a listing" }).click();
   const picker = page.getByRole("dialog", { name: "Save a listing" });
   await picker.getByLabel("Company or role").fill(company);
@@ -373,7 +381,7 @@ test("refreshes after Back during a pending listing save", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: `Edit ${title} at ${company}` }),
   ).toBeVisible();
-  await expect(page).toHaveURL(careerPath);
+  await expect(page).toHaveURL(trackerPath);
 });
 
 for (const secondTitle of ["Hardware Engineer", title]) {
@@ -388,7 +396,7 @@ for (const secondTitle of ["Hardware Engineer", title]) {
       .values({ jobId, memberId, visibility: "private" });
     if (secondTitle !== title)
       await db.insert(JobApplication).values({ jobId: secondJobId, memberId });
-    await signInAs(page, ownerId, careerPath);
+    await signInAs(page, ownerId, trackerPath);
     await page
       .getByRole("button", { name: `Edit ${title} at ${company}` })
       .click();
@@ -422,7 +430,7 @@ for (const secondTitle of ["Hardware Engineer", title]) {
     }
     await next.getByRole("button", { name: "Save changes" }).click();
     await expect(next).toHaveCount(0);
-    await expect(page).toHaveURL(careerPath);
+    await expect(page).toHaveURL(trackerPath);
     await page
       .getByRole("button", { name: `Edit ${secondTitle} at ${company}` })
       .click();
@@ -439,7 +447,7 @@ test("a late removal leaves a reopened draft available to copy", async ({
   await db
     .insert(JobApplication)
     .values({ jobId, memberId: await careerMemberId(ownerId) });
-  await signInAs(page, ownerId, careerPath);
+  await signInAs(page, ownerId, trackerPath);
   const edit = page.getByRole("button", {
     name: `Edit ${title} at ${company}`,
   });
@@ -467,7 +475,7 @@ test("a deletion in another tab preserves a failed draft until dismissal and all
   await db
     .insert(JobApplication)
     .values({ jobId, memberId: await careerMemberId(ownerId) });
-  await signInAs(page, ownerId, careerPath);
+  await signInAs(page, ownerId, trackerPath);
   await page
     .getByRole("button", { name: `Edit ${title} at ${company}` })
     .click();
@@ -497,7 +505,7 @@ test("distinguishes listings with the same company and title by track and locati
     kind: "remote_us",
     sourceText: "Remote - US",
   });
-  await signInAs(page, ownerId, careerPath);
+  await signInAs(page, ownerId, trackerPath);
   await page.getByRole("button", { name: "Save a listing" }).click();
   const picker = page.getByRole("dialog", { name: "Save a listing" });
   await picker.getByLabel("Company or role").fill(company);

@@ -89,6 +89,7 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
     category: undefined,
     cityKey: undefined,
     company: undefined,
+    companyQuery: undefined,
     includeInactive: undefined,
     limit: undefined,
     page: undefined,
@@ -223,6 +224,12 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
     expect(withInactive.total).toBe(2);
     expect((await search(alex, { company: "globex" })).total).toBe(0);
     expect((await search(alex, { track: "new_grad" })).total).toBe(0);
+    for (const [companyQuery, total] of [
+      ["CM", 1],
+      ["%", 0],
+    ] as const) {
+      expect((await search(alex, { companyQuery })).total).toBe(total);
+    }
 
     await client.insert(jobBoard.JobLocation).values({
       jobId: openJobId,
@@ -234,6 +241,10 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
       { id: openJobId, locations: [{ kind: "remote_us" }] },
     ]);
     expect((await search(alex, { state: "WA" })).total).toBe(0);
+    expect(remote.cityLabel).toBeNull();
+    expect((await search(alex, { cityKey: "12-53000" })).cityLabel).toBe(
+      "Orlando, FL",
+    );
   });
 
   it("writes a dated history entry for each progress change and none for a notes edit", async () => {

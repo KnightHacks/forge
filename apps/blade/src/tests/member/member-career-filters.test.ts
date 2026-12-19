@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  jobDateLabel,
+  jobDescriptionText,
+  jobLocationLabels,
+} from "~/app/_components/member/career/job-display";
+import {
+  exploreHref,
+  exploreSearchInput,
+  getExploreFilters,
   getPeopleFilters,
   peopleHref,
 } from "~/app/_components/member/career/params";
@@ -33,5 +41,74 @@ describe("People in Process links", () => {
       page: "-1",
     });
     expect(peopleHref(filters)).toBe("/member/career?tab=people&stage=applied");
+  });
+});
+
+describe("Explore Jobs links", () => {
+  it("keeps every filter in the URL, including when a job is opened", () => {
+    const href =
+      "/member/career?q=engineer&type=internship&company=acorn&category=swe&location=FL&posted=week&sort=company&page=2";
+    const params = Object.fromEntries(
+      new URL(href, "https://blade.test").searchParams,
+    );
+    const filters = getExploreFilters(params);
+    expect(exploreHref(filters)).toBe(href);
+    expect(exploreHref(filters, { jobId: "1" })).toBe(`${href}&job=1`);
+  });
+
+  it("drops malformed fields without dropping the valid ones", () => {
+    const filters = getExploreFilters({
+      category: "chef",
+      company: "bad\0name",
+      location: "ZZ",
+      page: "-1",
+      q: "x".repeat(500),
+      sort: "random",
+      type: "new_grad",
+    });
+    expect(exploreHref(filters)).toBe("/member/career?type=new_grad");
+  });
+
+  it.each([
+    ["remote", { cityKey: undefined, remoteUs: true, state: undefined }],
+    ["FL", { cityKey: undefined, remoteUs: false, state: "FL" }],
+    ["12-53000", { cityKey: "12-53000", remoteUs: false, state: undefined }],
+  ])("searches %s as one kind of location", (location, expected) => {
+    expect(exploreSearchInput(getExploreFilters({ location }))).toMatchObject(
+      expected,
+    );
+  });
+});
+
+describe("job details from sources", () => {
+  it("shows the posted date while filtering by it", () => {
+    const job = { firstSeenAt: new Date(), postedAt: null };
+    const newest = getExploreFilters({});
+    const postedThisWeek = getExploreFilters({ posted: "week" });
+    expect(jobDateLabel(job, newest)).toBe("Added today");
+    expect(jobDateLabel(job, postedThisWeek)).toBe("Posted date not listed");
+  });
+
+  it("lists the location being filtered by first", () => {
+    const city = { cityKey: null, cityName: null, kind: "city" as const };
+    const locations = [
+      { ...city, sourceText: "Atlanta, GA", state: "GA" },
+      { ...city, sourceText: "Orlando, FL", state: "FL" },
+    ];
+    expect(jobLocationLabels(locations, "FL")).toEqual([
+      "Orlando, FL",
+      "Atlanta, GA",
+    ]);
+  });
+
+  it.each([
+    ["Plain text\n\nwith x < 5", "Plain text\n\nwith x < 5"],
+    [
+      "<p>Build &amp; ship</p><ul><li>One</li><li><p>Two</p></li></ul>",
+      "Build & ship\n• One\n• Two",
+    ],
+    ["&lt;p&gt;You&amp;rsquo;ll learn&lt;/p&gt;", "You’ll learn"],
+  ])("shows a description as readable text", (description, expected) => {
+    expect(jobDescriptionText(description)).toBe(expected);
   });
 });

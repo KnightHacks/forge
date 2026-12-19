@@ -30,6 +30,12 @@ export function containsPattern(text: string) {
   return `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
+/** Part of a company name, as a member would type it. */
+export function companyNameCondition(text: string) {
+  const pattern = containsPattern(text);
+  return or(ilike(Job.companyLabel, pattern), ilike(Job.companyKey, pattern));
+}
+
 function locationCondition(input: JobSearchInput): SQL | undefined {
   // Location filters widen each other: a member who picks Orlando and U.S.
   // remote wants jobs in either, not jobs that are somehow both.
@@ -57,6 +63,9 @@ export function jobSearchConditions(
   if (input.track) conditions.push(eq(Job.track, input.track));
   if (input.category) conditions.push(eq(Job.category, input.category));
   if (input.company) conditions.push(eq(Job.companyKey, input.company));
+  if (input.companyQuery) {
+    conditions.push(companyNameCondition(input.companyQuery));
+  }
   if (input.postedWithin) {
     // A job with no source posted date fails this comparison and drops out.
     const days = JOB_BOARD.JOB_POSTED_WITHIN_DAYS[input.postedWithin];

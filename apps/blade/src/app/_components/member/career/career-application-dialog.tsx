@@ -102,6 +102,7 @@ export function SaveListingDialog({
       category: undefined,
       cityKey: undefined,
       company: undefined,
+      companyQuery: undefined,
       includeInactive: false,
       limit: 10,
       page,

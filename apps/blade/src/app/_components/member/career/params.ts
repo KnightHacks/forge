@@ -1,22 +1,98 @@
 import { JOB_BOARD } from "@forge/consts";
-import { peopleInProcessInputSchema } from "@forge/validators";
+import {
+  jobSearchInputSchema,
+  peopleInProcessInputSchema,
+} from "@forge/validators";
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function getPage(value: SearchParams[string]) {
+  const page = typeof value === "string" ? Number(value) : 1;
+  return Number.isSafeInteger(page) && page > 0 ? Math.min(page, 100_000) : 1;
+}
+
+export const REMOTE_US_LOCATION = "remote";
+
+function isUsState(value: string) {
+  return Object.hasOwn(JOB_BOARD.US_STATE_NAMES, value);
+}
+
+/** One location from the URL: `remote`, a state code, or a city key. */
+function getExploreLocation(value: SearchParams[string]) {
+  if (value === REMOTE_US_LOCATION) return value;
+  const { cityKey, state } = jobSearchInputSchema.shape;
+  const code = state.safeParse(value).data;
+  if (code && isUsState(code)) return code;
+  return cityKey.safeParse(value).data;
+}
+
+export function getExploreFilters(params: SearchParams) {
+  // A malformed field in an old link shouldn't clear the other filters.
+  const fields = jobSearchInputSchema.shape;
+  return {
+    category: fields.category.safeParse(params.category).data,
+    companyQuery:
+      fields.companyQuery.safeParse(params.company).data || undefined,
+    location: getExploreLocation(params.location),
+    page: getPage(params.page),
+    postedWithin: fields.postedWithin.safeParse(params.posted).data,
+    query: fields.query.safeParse(params.q).data || undefined,
+    sort: fields.sort.safeParse(params.sort).data ?? "newest",
+    track: fields.track.safeParse(params.type).data,
+  };
+}
+
+export type ExploreFilters = ReturnType<typeof getExploreFilters>;
+
+export function exploreSearchInput({ location, ...filters }: ExploreFilters) {
+  const remoteUs = location === REMOTE_US_LOCATION;
+  const state = location && isUsState(location) ? location : undefined;
+  return {
+    ...filters,
+    cityKey: remoteUs || state ? undefined : location,
+    company: undefined,
+    includeInactive: false,
+    limit: JOB_BOARD.JOB_SEARCH_DEFAULT_LIMIT,
+    remoteUs,
+    state,
+  };
+}
+
+/** Job and company links carry the filters, so going back restores the list. */
+export function exploreHref(
+  filters: ExploreFilters,
+  view: { companyKey?: string; jobId?: string } = {},
+) {
+  const params = new URLSearchParams();
+  const query = filters.query?.trim();
+  const company = filters.companyQuery?.trim();
+  if (query) params.set("q", query);
+  if (filters.track) params.set("type", filters.track);
+  if (company) params.set("company", company);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.location) params.set("location", filters.location);
+  if (filters.postedWithin) params.set("posted", filters.postedWithin);
+  if (filters.sort !== "newest") params.set("sort", filters.sort);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (view.companyKey) params.set("companyView", view.companyKey);
+  if (view.jobId) params.set("job", view.jobId);
+  const search = params.toString();
+  return search ? `/member/career?${search}` : "/member/career";
+}
 
 export function getPeopleStage(value: unknown) {
   const stage = peopleInProcessInputSchema.shape.stage.safeParse(value).data;
   return stage === "saved" ? undefined : stage;
 }
 
-export function getPeopleFilters(
-  params: Record<string, string | string[] | undefined>,
-) {
-  const page = typeof params.page === "string" ? Number(params.page) : 1;
+export function getPeopleFilters(params: SearchParams) {
   // A malformed field in an old link shouldn't clear the other filters.
   const fields = peopleInProcessInputSchema.shape;
   return {
     companyQuery:
       fields.companyQuery.safeParse(params.company).data || undefined,
     limit: JOB_BOARD.JOB_SEARCH_DEFAULT_LIMIT,
-    page: Number.isSafeInteger(page) && page > 0 ? Math.min(page, 100_000) : 1,
+    page: getPage(params.page),
     role: fields.role.safeParse(params.role).data,
     stage: getPeopleStage(params.stage),
   };

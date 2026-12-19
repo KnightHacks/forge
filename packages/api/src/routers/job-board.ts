@@ -1,7 +1,7 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 
-import { and, count, desc, eq, ilike, inArray, or } from "@forge/db";
+import { and, count, desc, eq, ilike, inArray } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Job, JobApplication } from "@forge/db/schemas/job-board";
 import {
@@ -20,6 +20,7 @@ import {
 
 import type { CommunityApplication } from "../utils/job-board/community";
 import { protectedProcedure } from "../trpc";
+import { getUsCity } from "../utils/career/us-cities";
 import { requireJobBoardMember } from "../utils/job-board/access";
 import * as alertPreferences from "../utils/job-board/alert-preferences";
 import {
@@ -34,6 +35,7 @@ import {
 } from "../utils/job-board/community";
 import * as digestSubscriptions from "../utils/job-board/digest-subscriptions";
 import {
+  companyNameCondition,
   containsPattern,
   jobSearchConditions,
   jobSearchOrder,
@@ -72,7 +74,10 @@ export const jobBoardRouter = {
         db.select({ total: count() }).from(Job).where(where),
       ]);
 
+      const city = input.cityKey ? getUsCity(input.cityKey) : undefined;
       return {
+        // The URL only carries the city's key, so Blade needs its name.
+        cityLabel: city ? (city.distinctLabel ?? city.label) : null,
         jobs: await withLocations(jobs),
         limit: input.limit,
         page: input.page,
@@ -179,11 +184,10 @@ export const jobBoardRouter = {
     .input(peopleInProcessInputSchema)
     .query(async ({ ctx, input }) => {
       await requireJobBoardMember(ctx.session.user.id);
-      const pattern = input.companyQuery && containsPattern(input.companyQuery);
       const filter = and(
         input.company ? eq(Job.companyKey, input.company) : undefined,
-        pattern
-          ? or(ilike(Job.companyLabel, pattern), ilike(Job.companyKey, pattern))
+        input.companyQuery
+          ? companyNameCondition(input.companyQuery)
           : undefined,
         input.role ? ilike(Job.title, containsPattern(input.role)) : undefined,
         input.stage ? eq(JobApplication.stage, input.stage) : undefined,

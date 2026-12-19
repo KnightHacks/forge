@@ -1,0 +1,131 @@
+import { expect, test } from "playwright/test";
+
+import { eq, inArray } from "@forge/db";
+import { db } from "@forge/db/client";
+import { Job, JobApplication, JobLocation } from "@forge/db/schemas/job-board";
+
+import {
+  careerMemberId,
+  careerPath,
+  company,
+  createCareerListing,
+  createCareerMember,
+  deleteCareerMember,
+  hideDevIndicator,
+  signInAs,
+} from "./member-career-fixture";
+
+const viewerId = "ca655000-0000-4000-8000-000000000001";
+const applicantId = "ca655000-0000-4000-8000-000000000002";
+const orlandoJobId = "ca655000-0000-4000-8000-000000000003";
+const remoteJobId = "ca655000-0000-4000-8000-000000000004";
+const jobIds = [orlandoJobId, remoteJobId];
+
+async function cleanFixtures() {
+  await db.delete(JobApplication).where(inArray(JobApplication.jobId, jobIds));
+  await db.delete(Job).where(inArray(Job.id, jobIds));
+  await deleteCareerMember(viewerId);
+  await deleteCareerMember(applicantId);
+}
+
+test.beforeEach(async () => {
+  await cleanFixtures();
+  await createCareerMember(viewerId, "Riley");
+  await createCareerMember(applicantId, "Jordan");
+  await createCareerListing(orlandoJobId, "Simulation Intern", "internship");
+  await createCareerListing(remoteJobId, "Remote Engineer", "new_grad");
+  await db
+    .update(Job)
+    .set({ description: "<p>Build <b>simulators</b></p>" })
+    .where(eq(Job.id, orlandoJobId));
+  await db.insert(JobLocation).values([
+    {
+      cityKey: "12-53000",
+      jobId: orlandoJobId,
+      kind: "city",
+      sourceText: "Orlando, FL",
+      state: "FL",
+    },
+    { jobId: remoteJobId, kind: "remote_us", sourceText: "Remote - US" },
+  ]);
+  await db.insert(JobApplication).values({
+    jobId: orlandoJobId,
+    memberId: await careerMemberId(applicantId),
+    stage: "applied",
+  });
+});
+
+test.afterAll(cleanFixtures);
+
+test("filters jobs, saves one, and keeps the filters on the way back", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await signInAs(page, viewerId, careerPath);
+  await expect(
+    page.getByRole("link", { name: "Explore Jobs" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  const jobs = page.getByRole("region", { name: "Explore Jobs" });
+  const location = jobs.getByLabel("Location");
+  async function chooseLocation(search: string, option: string) {
+    await location.click();
+    await page.getByPlaceholder("City, state, or remote").fill(search);
+    await page.getByRole("option", { name: option, exact: true }).click();
+    await expect(location).toHaveText(option);
+  }
+
+  await page.getByLabel("Company", { exact: true }).fill("acorn career");
+  await expect(jobs.getByText("2 open jobs")).toBeVisible();
+  await chooseLocation("remote", "Remote (U.S.)");
+  await expect(jobs.getByRole("listitem")).toHaveText([/Remote Engineer/]);
+  await chooseLocation("flor", "Florida");
+  await expect(jobs.getByRole("listitem")).toHaveText([/Simulation Intern/]);
+  await chooseLocation("orl", "Orlando, FL");
+  await expect(page).toHaveURL(/company=acorn\+career&location=12-53000$/);
+  await page.reload();
+  await expect(location).toHaveText("Orlando, FL");
+  await expect(jobs.getByText("1 open job")).toBeVisible();
+  const listUrl = page.url();
+
+  await page.getByRole("link", { name: "Simulation Intern" }).click();
+  const job = page.getByRole("region", { name: "Simulation Intern" });
+  await expect(job.getByText("Build simulators")).toBeVisible();
+  await expect(job.getByText("Jordan Career")).toBeVisible();
+  await expect(job.getByRole("link", { name: /^Apply/ })).toHaveAttribute(
+    "href",
+    `https://example.test/career-fixture/${orlandoJobId}`,
+  );
+  await job.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(job.getByRole("link", { name: "Saved · Edit" })).toBeFocused();
+
+  await job.getByRole("link", { name: company }).click();
+  const companyView = page.getByRole("region", { name: company });
+  await expect(
+    companyView.getByText("2 open jobs · 1 shared application"),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 780 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("career-company-mobile.png"),
+    style: hideDevIndicator,
+  });
+  await companyView.getByRole("link", { name: "Back to jobs" }).click();
+  await expect(page).toHaveURL(listUrl);
+
+  await page.getByRole("link", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(careerPath);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await expect(page.getByLabel("Company", { exact: true })).toHaveValue("");
+  await expect(location).toHaveText("Any location");
+
+  await page.goto(`${careerPath}?job=not-a-job`);
+  await expect(
+    page
+      .getByRole("region", { name: "Not available" })
+      .getByText("This job is no longer available."),
+  ).toBeVisible();
+});
