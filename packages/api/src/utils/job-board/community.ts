@@ -1,6 +1,7 @@
 import type { SQL } from "@forge/db";
 import { JOB_BOARD } from "@forge/consts";
 import {
+  alias,
   and,
   asc,
   count,
@@ -8,9 +9,10 @@ import {
   desc,
   eq,
   exists,
+  gt,
   inArray,
   ne,
-  or,
+  notExists,
 } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
@@ -118,11 +120,11 @@ export async function countCommunityApplications(filter: SQL | undefined) {
 /**
  * Members who interviewed at each company, counted once however many jobs.
  *
- * Someone rejected or withdrawn still counts if their history shows they got
- * that far. Other stages go by the current one, so undoing a mistake works.
+ * This reads the history, so someone later rejected still counts. Moving back to
+ * applied undoes a stage picked by mistake, and it stays undone after that.
  */
 export function membersInterviewedByCompany() {
-  const interviewed = [...JOB_BOARD.APPLICATION_INTERVIEWED_STAGES];
+  const later = alias(JobApplicationHistory, "later_history");
   return db
     .select({
       companyKey: Job.companyKey,
@@ -132,22 +134,30 @@ export function membersInterviewedByCompany() {
     .innerJoin(Job, eq(Job.id, JobApplication.jobId))
     .where(
       communityWhere(
-        or(
-          inArray(JobApplication.stage, interviewed),
-          and(
-            inArray(JobApplication.stage, ["rejected", "withdrawn"]),
-            exists(
-              db
-                .select({ id: JobApplicationHistory.id })
-                .from(JobApplicationHistory)
-                .where(
-                  and(
-                    eq(JobApplicationHistory.applicationId, JobApplication.id),
-                    inArray(JobApplicationHistory.stage, interviewed),
-                  ),
+        exists(
+          db
+            .select({ id: JobApplicationHistory.id })
+            .from(JobApplicationHistory)
+            .where(
+              and(
+                eq(JobApplicationHistory.applicationId, JobApplication.id),
+                inArray(JobApplicationHistory.stage, [
+                  ...JOB_BOARD.APPLICATION_INTERVIEWED_STAGES,
+                ]),
+                notExists(
+                  db
+                    .select({ id: later.id })
+                    .from(later)
+                    .where(
+                      and(
+                        eq(later.applicationId, JobApplication.id),
+                        inArray(later.stage, ["saved", "applied"]),
+                        gt(later.changedAt, JobApplicationHistory.changedAt),
+                      ),
+                    ),
                 ),
+              ),
             ),
-          ),
         ),
       ),
     )

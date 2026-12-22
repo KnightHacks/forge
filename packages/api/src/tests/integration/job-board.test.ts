@@ -459,6 +459,19 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
     await alex.updateApplication({ applicationId: id, stage: "rejected" });
     expect(await interviewedAt("initech")).toBe(0);
 
+    // A stage picked by mistake stays undone, even after a rejection.
+    const move = (
+      stage: "applied" | "online_assessment" | "recruiter_screen",
+    ) => alex.updateApplication({ applicationId: id, stage });
+    await move("recruiter_screen");
+    await move("applied");
+    await alex.updateApplication({ applicationId: id, stage: "rejected" });
+    expect(await interviewedAt("initech")).toBe(0);
+    // Some companies send an assessment after the first call.
+    await move("recruiter_screen");
+    await move("online_assessment");
+    expect(await interviewedAt("initech")).toBe(1);
+
     // A rejection after an interview counts, even for a job that has closed.
     const blakes = await blake.saveApplication({
       jobId: ended,

@@ -30,7 +30,7 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
-Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn.
+Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn. Moving an application back to applied SHALL undo an earlier interview stage.
 
 #### Scenario: CAREER-003-S1 Two Members prepare for the same interview
 

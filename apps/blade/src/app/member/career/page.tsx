@@ -263,7 +263,7 @@ export default async function MemberCareerPage({
                   href={href}
                   aria-current={id === tab ? "page" : undefined}
                   className={cn(
-                    "group flex min-h-11 items-center justify-center rounded-sm border-b-2 text-center text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "group flex min-h-11 min-w-11 items-center justify-center rounded-sm border-b-2 text-center text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     id === tab ? "border-primary" : "border-transparent",
                   )}
                 >

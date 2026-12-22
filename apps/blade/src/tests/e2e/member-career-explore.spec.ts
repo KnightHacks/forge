@@ -167,6 +167,7 @@ test("finds a company while typing and returns to the same list", async ({
     /Acorn Career Fixtures2 open jobs$/,
     /Birch Career Fixtures1 open job$/,
   ]);
+  await expect(page).toHaveURL(/q=career\+fixtures&sort=open_jobs$/);
   const listUrl = page.url();
 
   await companies.getByRole("link", { name: company }).click();
