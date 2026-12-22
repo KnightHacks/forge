@@ -238,6 +238,7 @@ exports[`client-facing API surface > exposes exactly the documented procedure pa
   "jobBoard.removeAlertPreference",
   "jobBoard.removeApplication",
   "jobBoard.saveApplication",
+  "jobBoard.searchCompanies",
   "jobBoard.searchJobs",
   "jobBoard.setDigestSubscription",
   "jobBoard.updateAlertPreference",
