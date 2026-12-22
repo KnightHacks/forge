@@ -122,13 +122,16 @@ export function CareerCompanyFilter({
   return (
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-      <DrawerContent>
+      {/* The list gives way on short screens so the search box stays in view. */}
+      <DrawerContent className="max-h-[90dvh]">
         <DrawerTitle className="sr-only">Companies</DrawerTitle>
-        <div className="mt-4 border-t">{list}</div>
+        <div className="mt-4 flex min-h-0 flex-col border-t">{list}</div>
       </DrawerContent>
     </Drawer>
   );
 }
+
+const searchUnavailable = "Company search is unavailable.";
 
 /** Mounted while the box is open, so each opening starts from a fresh list. */
 function CompanyList({
@@ -200,76 +203,92 @@ function CompanyList({
   }
 
   let emptyMessage = "No companies with open jobs match.";
-  if (results.isError) emptyMessage = "Company search is unavailable.";
+  if (results.isError) emptyMessage = searchUnavailable;
   else if (waiting || results.isPending) emptyMessage = "Searching…";
 
   return (
-    <Command shouldFilter={false} value={active} onValueChange={setHighlighted}>
-      <CommandInput
-        ref={input}
-        className="min-w-0 text-base md:text-sm"
-        placeholder="Search companies"
-        maxLength={JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH}
-        value={search}
-        onValueChange={(next) => {
-          setSearch(next);
-          setHighlighted("");
-        }}
-      />
-      <CommandList
-        aria-multiselectable="true"
-        onScroll={({ currentTarget: list }) => {
-          const left = list.scrollHeight - list.scrollTop - list.clientHeight;
-          if (left < 200 && results.hasNextPage && !results.isFetching) {
-            void results.fetchNextPage();
-          }
-        }}
+    <div className="flex min-h-0 flex-col">
+      <Command
+        className="h-auto min-h-0"
+        shouldFilter={false}
+        value={active}
+        onValueChange={setHighlighted}
       >
-        <CommandEmpty>{emptyMessage}</CommandEmpty>
-        <CommandGroup>
-          {companies.map((company) => {
-            const checked = chosenKeys.has(company.companyKey);
-            return (
-              <CommandItem
-                key={company.companyKey}
-                aria-checked={checked}
-                className="pointer-coarse:min-h-11 min-h-9 gap-2.5"
-                disabled={full && !checked}
-                value={company.companyKey}
-                onSelect={() => pick(company)}
-              >
-                <CompanyMark
-                  name={company.companyLabel}
-                  className="size-6 rounded-md text-xs"
-                />
-                <span className="min-w-0 flex-1 break-words">
-                  {company.companyLabel}
-                </span>
-                <span
-                  className={cn(
-                    "grid size-4 shrink-0 place-items-center rounded-sm border border-muted-foreground/60",
-                    checked &&
-                      "border-primary bg-primary text-primary-foreground",
-                  )}
-                  aria-hidden="true"
+        <CommandInput
+          ref={input}
+          className="min-w-0 text-base md:text-sm"
+          placeholder="Search companies"
+          maxLength={JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH}
+          value={search}
+          onValueChange={(next) => {
+            setSearch(next);
+            setHighlighted("");
+          }}
+        />
+        <CommandList
+          aria-multiselectable="true"
+          onScroll={({ currentTarget: list }) => {
+            const left = list.scrollHeight - list.scrollTop - list.clientHeight;
+            if (left < 200 && results.hasNextPage && !results.isFetching) {
+              void results.fetchNextPage();
+            }
+          }}
+        >
+          <CommandEmpty>{emptyMessage}</CommandEmpty>
+          <CommandGroup>
+            {companies.map((company) => {
+              const checked = chosenKeys.has(company.companyKey);
+              return (
+                <CommandItem
+                  key={company.companyKey}
+                  aria-checked={checked}
+                  className="pointer-coarse:min-h-11 min-h-9 gap-2.5"
+                  disabled={full && !checked}
+                  value={company.companyKey}
+                  onSelect={() => pick(company)}
                 >
-                  {checked && <Check className="!size-3" />}
-                </span>
-              </CommandItem>
-            );
-          })}
-        </CommandGroup>
-        {results.isFetchingNextPage && (
-          <p className="py-2 text-center text-xs text-muted-foreground">
-            Loading more…
-          </p>
-        )}
-      </CommandList>
+                  <CompanyMark
+                    name={company.companyLabel}
+                    className="size-6 rounded-md text-xs"
+                  />
+                  <span className="min-w-0 flex-1 break-words">
+                    {company.companyLabel}
+                  </span>
+                  <span
+                    className={cn(
+                      "grid size-4 shrink-0 place-items-center rounded-sm border border-muted-foreground/60",
+                      checked &&
+                        "border-primary bg-primary text-primary-foreground",
+                    )}
+                    aria-hidden="true"
+                  >
+                    {checked && <Check className="!size-3" />}
+                  </span>
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+          {results.isFetchingNextPage && (
+            <p className="py-2 text-center text-sm text-muted-foreground">
+              Loading more…
+            </p>
+          )}
+        </CommandList>
+      </Command>
+      {results.isError && companies.length > 0 && (
+        <p
+          role="alert"
+          className="border-t px-3 py-2 text-sm text-muted-foreground"
+        >
+          {searchUnavailable}
+        </p>
+      )}
       {full && (
-        <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+        <p className="border-t px-3 py-2 text-sm text-muted-foreground">
           You can pick up to {JOB_BOARD.JOB_SEARCH_MAX_COMPANIES} companies.
         </p>
       )}
+      {/* Inside Command, Enter on these would pick the highlighted company. */}
       <div className="flex items-center justify-between gap-2 border-t p-2">
         <Button
           type="button"
@@ -291,6 +310,6 @@ function CompanyList({
           Done
         </Button>
       </div>
-    </Command>
+    </div>
   );
 }
