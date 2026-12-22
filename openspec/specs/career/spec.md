@@ -54,3 +54,46 @@ Members SHALL be able to subscribe to company or location alerts independently o
 - GIVEN a Member follows an employer and a city for internships and has disabled daily digests
 - WHEN that employer posts an internship in that city
 - THEN Cron mentions the Member once and leaves their digest preference unchanged
+
+### Requirement: CAREER-005 Post each new opening once, even after a failure
+
+Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days.
+
+#### Scenario: CAREER-005-S1 Discord accepts a post but the reply is lost
+
+- GIVEN Cron sent an internship post and lost Discord’s reply
+- WHEN the next cycle retries the job
+- THEN Cron finds the post in the channel and records it without posting again
+
+#### Scenario: CAREER-005-S2 A company closes a job before it is posted
+
+- GIVEN a new opening is waiting to be posted
+- WHEN its source reports it closed
+- THEN Cron posts nothing for it
+
+### Requirement: CAREER-006 Send one daily brief per track
+
+At 4 PM Eastern, Cron SHALL send one brief to each track that had new posts that day. The brief SHALL ping the track’s digest role and link each role to its post. The internship brief SHALL list roles under every season. The new graduate brief SHALL group roles by category.
+
+#### Scenario: CAREER-006-S1 Internships from one season and one unknown season
+
+- GIVEN Cron posted a Summer 2027 internship and an internship with no stated season that day
+- WHEN 4 PM Eastern passes
+- THEN one internship brief lists the first under Summer and the second under Season not listed
+- AND Winter, Spring and Fall show that they have no roles
+
+#### Scenario: CAREER-006-S2 A quiet day
+
+- GIVEN Cron posted no new graduate jobs since the last brief
+- WHEN 4 PM Eastern passes
+- THEN Cron sends no new graduate brief
+
+### Requirement: CAREER-007 Keep development runs out of the Career channels
+
+Outside production, Cron SHALL post only to Career channels that have a development ID and SHALL mention no one.
+
+#### Scenario: CAREER-007-S1 A contributor runs Cron locally
+
+- GIVEN neither Career channel has a development ID
+- WHEN Cron runs outside production
+- THEN Cron posts nothing to Discord
