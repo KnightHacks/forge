@@ -14,7 +14,7 @@ import type * as JobBoardSchema from "@forge/db/schemas/job-board";
 import type { DisposableDatabase } from "@forge/db/testing";
 import { eq, sql } from "@forge/db";
 import { User } from "@forge/db/schemas/auth";
-import { Member } from "@forge/db/schemas/knight-hacks";
+import { Company, Member } from "@forge/db/schemas/knight-hacks";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
@@ -45,7 +45,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 vi.mock("../../env", () => ({
-  env: {},
+  // Placeholders: the storage client is built on import but never reached.
+  env: {
+    MINIO_ENDPOINT: "minio.invalid",
+    MINIO_ACCESS_KEY: "x",
+    MINIO_SECRET_KEY: "x",
+  },
   isBladeE2E: false,
   get nodeEnv() {
     return mode.nodeEnv;
@@ -128,6 +133,10 @@ function fakeDiscord(start = NOW) {
     ),
     syncDigestRole: vi.fn(() =>
       Promise.resolve({ roleId: ROLE, revokeFailed: 0 }),
+    ),
+    companyLogo: vi.fn(
+      (_companyId: string): Promise<Delivery.MessageFile | null> =>
+        Promise.resolve(null),
     ),
     sendableChannels: vi.fn(
       (): Promise<string[] | null> => Promise.resolve(null),
@@ -408,9 +417,10 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         { name: "Company", value: "Acme", inline: true },
         { name: "Location", value: "Orlando, FL", inline: true },
         { name: "Track", value: "Internship", inline: true },
-        { name: "Highlights", value: "💻 SWE" },
+        { name: "Cycle", value: "Not listed", inline: true },
         // 03:00 UTC is still the 19th in Eastern time.
-        { name: "Posted", value: "2026-11-19" },
+        { name: "Posted", value: "2026-11-19", inline: true },
+        { name: "Highlights", value: "💻 SWE" },
       ]);
       expect(embed?.footer?.text).toBe(
         `Knight Hacks Careers · SimplifyJobs Summer 2027 · ${delivery.deliveryMarker(`job:${job.id}:0`)}`,
@@ -755,6 +765,95 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       await delivery.runJobDeliveryCycle({ now: NOW, gateway });
       // More chatter than recovery reads, all after the post.
       for (let index = 0; index < 1_100; index++) record({ content: "chat" });
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("shows an internship's season, never a new grad's", async () => {
+      await insertJob({ title: "SWE Intern - Summer 2027" });
+      await insertJob({ title: "SWE Intern" });
+      await insertJob({
+        title: "New Grad SWE (Summer 2027 start)",
+        track: "new_grad",
+        deliveryTrack: "new_grad",
+        discordChannelId: NEW_GRAD_CHANNEL,
+      });
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      const season = (index: number) =>
+        messages[index]?.body.embeds?.[0]?.fields?.find(
+          (field) => field.name === "Cycle",
+        )?.value;
+      expect(messages).toHaveLength(3);
+      expect(messages.map((_, index) => season(index)).sort()).toEqual([
+        "Not listed",
+        "Summer 2027",
+        undefined,
+      ]);
+    });
+
+    it("shows the company's logo, or the Knight Hacks logo without one", async () => {
+      const [company] = await client
+        .insert(Company)
+        .values({ displayName: "Acme", normalizedDisplayName: "acme" })
+        .returning();
+      await insertJob({ companyId: company?.id });
+      await insertJob();
+      const { gateway, messages, record } = fakeDiscord();
+      const logo = { name: "company-logo.png", data: Buffer.from("acme") };
+      gateway.companyLogo.mockResolvedValue(logo);
+      const files: (Delivery.MessageFile[] | undefined)[] = [];
+      gateway.post.mockImplementation((_channelId, body, attached) => {
+        files.push(attached);
+        return Promise.resolve(record(body));
+      });
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(gateway.companyLogo).toHaveBeenCalledTimes(1);
+      expect(gateway.companyLogo).toHaveBeenCalledWith(company?.id);
+      expect(files.map((attached) => attached?.[0]?.name)).toEqual([
+        "company-logo.png",
+        "digest-thumbnail.png",
+      ]);
+      expect(
+        messages.map((message) => message.body.embeds?.[0]?.thumbnail?.url),
+      ).toEqual([
+        "attachment://company-logo.png",
+        "attachment://digest-thumbnail.png",
+      ]);
+    });
+
+    it("falls back to the Knight Hacks logo when the company's can't load", async () => {
+      const [company] = await client
+        .insert(Company)
+        .values({ displayName: "Acme", normalizedDisplayName: "acme" })
+        .returning();
+      const job = await insertJob({ companyId: company?.id });
+      const { gateway, messages } = fakeDiscord();
+      gateway.companyLogo.mockRejectedValue(new Error("MinIO timeout"));
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(messages[0]?.body.embeds?.[0]?.thumbnail?.url).toBe(
+        "attachment://digest-thumbnail.png",
+      );
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("records a found post without reading any logo", async () => {
+      const job = await insertJob();
+      const { gateway, record } = fakeDiscord();
+      gateway.post.mockImplementationOnce((_channelId, body) => {
+        record(body);
+        return Promise.reject(new Error("socket hang up"));
+      });
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      mode.failImage = true;
 
       await delivery.runJobDeliveryCycle({ now: later(1), gateway });
 
@@ -1133,11 +1232,11 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
     it.each([
       [
         "internship",
-        "**💼 Internship**\n📅 Fri, Nov 20\n\n**2** New Internship roles",
+        " - 💼 Internship\n📅 Fri, Nov 20\n\n**2** fresh Internship roles",
       ],
       [
         "new_grad",
-        "**🎓 New Grad**\n📅 Fri, Nov 20\n\n**2** New New Grad roles",
+        " - 🎓 New Grad\n📅 Fri, Nov 20\n\n**2** fresh New Grad roles",
       ],
     ] as const)(
       "lays out the %s brief as track, date, count, then listings",
@@ -1157,13 +1256,155 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
 
         // A heading in the description: larger than an embed title.
         expect(embed.title).toBeUndefined();
+        // No known seasons: every season shows its empty note. No category:
+        // the new-grad rows count as Other.
+        const seasons =
+          track === "internship"
+            ? "### ❄️ Winter\n*Nowhere to be seen 👀*\n" +
+              "### 🌸 Spring\n*Still hibernating... 🐻*\n" +
+              "### ☀️ Summer\n*Gone fishing 🎣*\n" +
+              "### 🍂 Fall\n*Just tumbleweeds 🌵*\n" +
+              "### ❓ Season not listed\n"
+            : "### 🧭 Other\n";
         expect(embed.description).toBe(
-          `# Daily Brief\n${opening} since the last brief!\n\n` +
-            `**1.** [Acme — Role 1](https://discord.com/channels/${GUILD}/${CHANNEL}/500000000000000001)\n` +
-            `**2.** [Acme — Role 2](https://discord.com/channels/${GUILD}/${CHANNEL}/500000000000000002)`,
+          `# Daily Brief${opening} since the last brief!\n${seasons}` +
+            `**1.** [Acme — Role 1](https://discord.com/channels/${GUILD}/${CHANNEL}/500000000000000001)\n-# Location not listed\n` +
+            `**2.** [Acme — Role 2](https://discord.com/channels/${GUILD}/${CHANNEL}/500000000000000002)\n-# Location not listed`,
         );
       },
     );
+
+    it("lists every season in the internship brief, unknown seasons last", () => {
+      const link = (id: string) =>
+        `https://discord.com/channels/${GUILD}/${CHANNEL}/50000000000000000${id}`;
+      const job = (id: string, seasons: string[]) => ({
+        companyLabel: "Acme",
+        title: `Role ${id}`,
+        discordMessageId: `50000000000000000${id}`,
+        seasons,
+      });
+      const embed = delivery.digestEmbed({
+        channelId: CHANNEL,
+        guildId: GUILD,
+        jobs: [
+          job("1", []),
+          job("2", ["Summer 2027"]),
+          job("3", ["Fall 2026", "Winter 2027"]),
+        ],
+        key: "digest:internship:2026-11-20",
+        scheduledAt: SCHEDULED,
+        track: "internship",
+      });
+
+      const description = embed.description ?? "";
+      // Counted once, though listed under two seasons.
+      expect(description).toContain("**3** fresh Internship roles");
+      expect(description.split("since the last brief!\n")[1]).toBe(
+        [
+          "### ❄️ Winter",
+          `**1.** [Acme — Role 3](${link("3")})\n-# Location not listed`,
+          "### 🌸 Spring",
+          "*Still hibernating... 🐻*",
+          "### ☀️ Summer",
+          `**2.** [Acme — Role 2](${link("2")})\n-# Location not listed`,
+          "### 🍂 Fall",
+          `**3.** [Acme — Role 3](${link("3")})\n-# Location not listed`,
+          "### ❓ Season not listed",
+          `**4.** [Acme — Role 1](${link("1")})\n-# Location not listed`,
+        ].join("\n"),
+      );
+    });
+
+    it("groups the new-grad brief by category, only those with jobs", () => {
+      const link = (id: string) =>
+        `https://discord.com/channels/${GUILD}/${CHANNEL}/50000000000000000${id}`;
+      const job = (id: string, category: "swe" | "it_security" | null) => ({
+        companyLabel: "Acme",
+        title: `Role ${id}`,
+        discordMessageId: `50000000000000000${id}`,
+        category,
+      });
+      const embed = delivery.digestEmbed({
+        channelId: CHANNEL,
+        guildId: GUILD,
+        jobs: [
+          job("1", "it_security"),
+          job("2", null),
+          job("3", "swe"),
+          job("4", "it_security"),
+        ],
+        key: "digest:new_grad:2026-11-20",
+        scheduledAt: SCHEDULED,
+        track: "new_grad",
+      });
+
+      expect(embed.description?.split("since the last brief!\n")[1]).toBe(
+        [
+          "### 💻 SWE",
+          `**1.** [Acme — Role 3](${link("3")})\n-# Location not listed`,
+          "### 🔐 IT / Security",
+          `**2.** [Acme — Role 1](${link("1")})\n-# Location not listed`,
+          `**3.** [Acme — Role 4](${link("4")})\n-# Location not listed`,
+          "### 🧭 Other",
+          `**4.** [Acme — Role 2](${link("2")})\n-# Location not listed`,
+        ].join("\n"),
+      );
+    });
+
+    it("counts a job shown under two seasons once in the +N more line", () => {
+      const jobs = Array.from({ length: 14 }, (_, index) => ({
+        companyLabel: "Acme",
+        title: `Role ${index}`,
+        discordMessageId: String(500000000000000000n + BigInt(index)),
+        seasons: ["Summer 2027", "Fall 2027"],
+      }));
+      const description =
+        delivery.digestEmbed({
+          channelId: CHANNEL,
+          guildId: GUILD,
+          jobs,
+          key: "digest:internship:2026-11-20",
+          scheduledAt: SCHEDULED,
+          track: "internship",
+        }).description ?? "";
+
+      // 12 rows: all under Summer, so Fall shows only its heading.
+      expect(description).toContain("### 🍂 Fall\n*+ 2 more in this channel.*");
+      expect(description).toContain("### ❄️ Winter\n*Nowhere to be seen 👀*");
+    });
+
+    it("works out the brief's seasons from each job's sources", async () => {
+      await sentJob(
+        new Date("2026-11-20T14:00:00Z"),
+        "SWE Intern - Summer 2027",
+      );
+      const termed = await sentJob(
+        new Date("2026-11-20T15:00:00Z"),
+        "QA Intern",
+      );
+      const [source] = await client
+        .insert(schema.JobSource)
+        .values({ provider: "github", boardKey: "terms", label: "Terms" })
+        .returning();
+      await client.insert(schema.JobObservation).values({
+        sourceId: source?.id ?? "",
+        jobId: termed.id,
+        externalId: "terms-1",
+        sourceData: { Terms: "Fall 2026" },
+      });
+      const { gateway, messages } = fakeDiscord(AFTER_DIGEST);
+
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+
+      const description =
+        messages.find((message) =>
+          message.body.embeds?.[0]?.description?.includes("Internship"),
+        )?.body.embeds?.[0]?.description ?? "";
+      expect(description).toContain("### ☀️ Summer\n**1.** [Acme — SWE Intern");
+      expect(description).toContain("### 🍂 Fall\n**2.** [Acme — QA Intern]");
+      // Each row's locations, in small gray text under it.
+      expect(description).toMatch(/QA Intern\]\([^)]+\)\n-# Orlando, FL$/m);
+    });
 
     it("says role for a single job and escapes Markdown in titles", () => {
       const description =
@@ -1183,7 +1424,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         }).description ?? "";
 
       expect(description).toContain(
-        "**1** New Internship role since the last brief!",
+        "**1** fresh Internship role since the last brief!",
       );
       expect(description).toContain("a\\_b\\*");
       // The title can't close the link early and point it elsewhere.
