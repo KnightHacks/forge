@@ -30,7 +30,7 @@ After creating a session, Blade SHALL attempt to join the User to the configured
 
 When both IDs are configured, the reader SHALL select the production ID for a production process and the [development ID](../../../docs/decisions/discord-development.md) otherwise.
 
-**Known gap.** When a development ID is missing, the reader currently returns the production value. This affects server, channel and role settings. Check the destination before testing.
+**Known gap.** When a development ID is missing, the reader currently returns the production value. This affects server, channel and role settings. Check the destination before testing. Career delivery skips Career channels without a development ID ([CAREER-007](../career/spec.md)).
 
 #### Scenario: DISCORD-003-S1 A channel has no development ID
 
