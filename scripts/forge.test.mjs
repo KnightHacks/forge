@@ -15,19 +15,17 @@ import { test } from "node:test";
 test("the contract check rejects drift in a copy of the real documentation", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "forge-docs-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const file of ["docs", "openspec"])
-    cpSync(file, join(dir, file), { recursive: true });
   for (const path of [
+    "docs",
+    "openspec",
     "AGENTS.md",
     "CONTRIBUTING.md",
     "README.md",
-    ".claude",
-    "apps",
-    "packages",
-    "scripts",
-    ".github",
   ])
-    symlinkSync(resolve(path), join(dir, path));
+    cpSync(path, join(dir, path), { recursive: true });
+  // Windows only allows folder links without admin rights if they're junctions.
+  for (const path of [".claude", "apps", "packages", "scripts", ".github"])
+    symlinkSync(resolve(path), join(dir, path), "junction");
   const check = () =>
     execFileSync(process.execPath, [resolve("scripts/forge.mjs"), "check"], {
       cwd: dir,

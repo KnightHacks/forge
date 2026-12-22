@@ -1,7 +1,7 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 
-import { and, count, desc, eq, ilike, inArray, or } from "@forge/db";
+import { and, count, desc, eq, ilike, inArray } from "@forge/db";
 import { db } from "@forge/db/client";
 import { Job, JobApplication } from "@forge/db/schemas/job-board";
 import {
@@ -13,6 +13,7 @@ import {
   applicationUpdateInputSchema,
   companyViewInputSchema,
   digestOptInInputSchema,
+  jobCompanySearchInputSchema,
   jobIdInputSchema,
   jobSearchInputSchema,
   peopleInProcessInputSchema,
@@ -20,6 +21,7 @@ import {
 
 import type { CommunityApplication } from "../utils/job-board/community";
 import { protectedProcedure } from "../trpc";
+import { getUsCity } from "../utils/career/us-cities";
 import { requireJobBoardMember } from "../utils/job-board/access";
 import * as alertPreferences from "../utils/job-board/alert-preferences";
 import {
@@ -34,12 +36,15 @@ import {
 } from "../utils/job-board/community";
 import * as digestSubscriptions from "../utils/job-board/digest-subscriptions";
 import {
+  companyNameCondition,
   containsPattern,
   jobSearchConditions,
   jobSearchOrder,
   jobSummaryColumns,
+  listCompanyLabels,
   listJobLocations,
   listJobSources,
+  searchJobCompanies,
 } from "../utils/job-board/search";
 
 /** A company page is one screen, not a paged list; the largest boards exceed this. */
@@ -61,7 +66,7 @@ export const jobBoardRouter = {
       await requireJobBoardMember(ctx.session.user.id);
       const where = jobSearchConditions(input);
 
-      const [jobs, [totals]] = await Promise.all([
+      const [jobs, [totals], companies] = await Promise.all([
         db
           .select(jobSummaryColumns)
           .from(Job)
@@ -70,14 +75,27 @@ export const jobBoardRouter = {
           .limit(input.limit)
           .offset((input.page - 1) * input.limit),
         db.select({ total: count() }).from(Job).where(where),
+        listCompanyLabels(input.company ?? []),
       ]);
 
+      const city = input.cityKey ? getUsCity(input.cityKey) : undefined;
       return {
+        // The URL only carries city and company keys, so Blade needs their names.
+        cityLabel: city ? (city.distinctLabel ?? city.label) : null,
+        companies,
         jobs: await withLocations(jobs),
         limit: input.limit,
         page: input.page,
         total: totals?.total ?? 0,
       };
+    }),
+
+  /** Companies with open jobs, for the company filter. */
+  searchCompanies: protectedProcedure
+    .input(jobCompanySearchInputSchema)
+    .query(async ({ ctx, input }) => {
+      await requireJobBoardMember(ctx.session.user.id);
+      return await searchJobCompanies(input.query, input.cursor);
     }),
 
   /** One listing, the members in process for it, and the caller's own progress. */
@@ -179,11 +197,10 @@ export const jobBoardRouter = {
     .input(peopleInProcessInputSchema)
     .query(async ({ ctx, input }) => {
       await requireJobBoardMember(ctx.session.user.id);
-      const pattern = input.companyQuery && containsPattern(input.companyQuery);
       const filter = and(
         input.company ? eq(Job.companyKey, input.company) : undefined,
-        pattern
-          ? or(ilike(Job.companyLabel, pattern), ilike(Job.companyKey, pattern))
+        input.companyQuery
+          ? companyNameCondition(input.companyQuery)
           : undefined,
         input.role ? ilike(Job.title, containsPattern(input.role)) : undefined,
         input.stage ? eq(JobApplication.stage, input.stage) : undefined,

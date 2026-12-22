@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
+// Repo paths are compared as text, so they need "/" on Windows too.
+import { dirname, join } from "node:path/posix";
 import { fileURLToPath } from "node:url";
 
 const map = "docs/verification/features.md";

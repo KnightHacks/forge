@@ -101,14 +101,71 @@ export const JOB_LOCATION_KINDS = [
 
 export type JobLocationKind = (typeof JOB_LOCATION_KINDS)[number];
 
+/** The 50 states and D.C., keyed by the code stored on a job's location. */
+export const US_STATE_NAMES = {
+  AL: "Alabama",
+  AK: "Alaska",
+  AZ: "Arizona",
+  AR: "Arkansas",
+  CA: "California",
+  CO: "Colorado",
+  CT: "Connecticut",
+  DE: "Delaware",
+  FL: "Florida",
+  GA: "Georgia",
+  HI: "Hawaii",
+  ID: "Idaho",
+  IL: "Illinois",
+  IN: "Indiana",
+  IA: "Iowa",
+  KS: "Kansas",
+  KY: "Kentucky",
+  LA: "Louisiana",
+  ME: "Maine",
+  MD: "Maryland",
+  MA: "Massachusetts",
+  MI: "Michigan",
+  MN: "Minnesota",
+  MS: "Mississippi",
+  MO: "Missouri",
+  MT: "Montana",
+  NE: "Nebraska",
+  NV: "Nevada",
+  NH: "New Hampshire",
+  NJ: "New Jersey",
+  NM: "New Mexico",
+  NY: "New York",
+  NC: "North Carolina",
+  ND: "North Dakota",
+  OH: "Ohio",
+  OK: "Oklahoma",
+  OR: "Oregon",
+  PA: "Pennsylvania",
+  RI: "Rhode Island",
+  SC: "South Carolina",
+  SD: "South Dakota",
+  TN: "Tennessee",
+  TX: "Texas",
+  UT: "Utah",
+  VT: "Vermont",
+  VA: "Virginia",
+  WA: "Washington",
+  WV: "West Virginia",
+  WI: "Wisconsin",
+  WY: "Wyoming",
+  DC: "District of Columbia",
+} as const;
+
+export type UsStateCode = keyof typeof US_STATE_NAMES;
+
 export const JOB_SORTS = ["newest", "recently_posted", "company"] as const;
 
 export type JobSort = (typeof JOB_SORTS)[number];
 
 export const JOB_SORT_LABELS = {
   company: "Company (A–Z)",
-  newest: "Newest on Forge",
-  recently_posted: "Recently posted",
+  newest: "Recently added to Blade",
+  recently_posted: "Recently posted by company",
 } satisfies Record<JobSort, string>;
 
 /** Posted-date filter windows. Jobs without a source posted date are excluded. */
@@ -198,6 +255,10 @@ export type JobDeliveryState = (typeof JOB_DELIVERY_STATES)[number];
 export const JOB_SEARCH_DEFAULT_LIMIT = 25;
 export const JOB_SEARCH_MAX_LIMIT = 50;
 export const JOB_SEARCH_MAX_QUERY_LENGTH = 120;
+/** How many companies one job search can include. */
+export const JOB_SEARCH_MAX_COMPANIES = 20;
+/** The company filter loads this many at a time as a member scrolls. */
+export const JOB_COMPANY_PAGE_SIZE = 50;
 
 /**
  * Whether a source snapshot lists every open role. Only a `full` inventory can

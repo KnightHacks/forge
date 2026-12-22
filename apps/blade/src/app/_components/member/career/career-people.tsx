@@ -7,7 +7,6 @@ import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import type { RouterOutputs } from "@forge/api";
 import { JOB_BOARD } from "@forge/consts";
 import { cn } from "@forge/ui";
-import { Badge } from "@forge/ui/badge";
 import { Button } from "@forge/ui/button";
 import { Input } from "@forge/ui/input";
 import { Label } from "@forge/ui/label";
@@ -17,6 +16,11 @@ import {
   RouteTransitionLink,
   useNavigationRouter,
 } from "~/app/_components/shared/route-transition-link";
+import {
+  ApplicationProgress,
+  CareerPagination,
+  careerPanel,
+} from "./career-shared";
 import { getPeopleStage, peopleHref } from "./params";
 
 type PeopleFilters = ReturnType<typeof getPeopleFilters>;
@@ -59,11 +63,25 @@ export function CareerPeople({
     );
   }
 
+  if (result.total === 0 && activeFilterCount === 0) {
+    return (
+      <section
+        aria-labelledby="people-heading"
+        className="rounded-lg border border-border bg-card px-4 py-8 text-center"
+      >
+        <h2 id="people-heading" className="font-semibold">
+          No one is sharing yet
+        </h2>
+        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+          When members share an application, you&apos;ll see who&apos;s
+          interviewing where.
+        </p>
+      </section>
+    );
+  }
+
   return (
-    <section
-      aria-labelledby="people-heading"
-      className="overflow-hidden rounded-lg border border-border bg-card shadow-xl shadow-black/20"
-    >
+    <section aria-labelledby="people-heading" className={careerPanel}>
       <div className="border-b border-border">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:pb-1">
           <h2 id="people-heading" className="sr-only">
@@ -172,39 +190,12 @@ export function CareerPeople({
         </ul>
       )}
 
-      {(pages > 1 || result.page > 1) && (
-        <nav
-          aria-label="People in Process pages"
-          className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-6"
-        >
-          {result.page > 1 && (
-            <Button asChild variant="outline" className="min-h-11">
-              <RouteTransitionLink
-                href={peopleHref({
-                  ...filters,
-                  page: Math.min(pages, result.page - 1),
-                })}
-              >
-                Previous
-              </RouteTransitionLink>
-            </Button>
-          )}
-          {result.page <= pages && (
-            <span className="px-1">
-              Page {result.page} of {pages}
-            </span>
-          )}
-          {result.page < pages && (
-            <Button asChild variant="outline" className="min-h-11">
-              <RouteTransitionLink
-                href={peopleHref({ ...filters, page: result.page + 1 })}
-              >
-                Next
-              </RouteTransitionLink>
-            </Button>
-          )}
-        </nav>
-      )}
+      <CareerPagination
+        label="People in Process pages"
+        page={result.page}
+        pages={pages}
+        getHref={(page) => peopleHref({ ...filters, page })}
+      />
     </section>
   );
 }
@@ -230,16 +221,7 @@ function SharedApplicationRow({
         <p className="text-sm font-medium">{person.jobTitle}</p>
         <p className="text-sm text-muted-foreground">{person.companyLabel}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge className="text-sm" variant="secondary">
-          {JOB_BOARD.APPLICATION_STAGE_LABELS[person.stage]}
-        </Badge>
-        {person.round !== null && (
-          <span className="text-sm text-muted-foreground">
-            Round {person.round}
-          </span>
-        )}
-      </div>
+      <ApplicationProgress round={person.round} stage={person.stage} />
     </li>
   );
 }

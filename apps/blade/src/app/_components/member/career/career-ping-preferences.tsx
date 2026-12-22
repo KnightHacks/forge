@@ -51,7 +51,11 @@ export function CareerPingPreferences() {
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="min-h-11">
+        <Button
+          type="button"
+          variant="ghost"
+          className="-mr-4 min-h-11 text-muted-foreground"
+        >
           <Bell className="size-4" aria-hidden="true" />
           Ping preferences
         </Button>

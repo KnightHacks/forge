@@ -223,6 +223,24 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
     expect(withInactive.total).toBe(2);
     expect((await search(alex, { company: "globex" })).total).toBe(0);
     expect((await search(alex, { track: "new_grad" })).total).toBe(0);
+    const several = await search(alex, { company: ["globex", "acme"] });
+    expect(several.total).toBe(1);
+    expect(several.companies).toEqual([
+      { companyKey: "globex", companyLabel: "globex" },
+      { companyKey: "acme", companyLabel: "Acme" },
+    ]);
+    // A typed % is text, not a wildcard.
+    const acme = { companyKey: "acme", companyLabel: "Acme" };
+    for (const [query, companies] of [
+      ["", [acme]],
+      ["CM", [acme]],
+      ["%", []],
+    ] as const) {
+      expect(await alex.searchCompanies({ query })).toEqual({
+        companies,
+        nextCursor: null,
+      });
+    }
 
     await client.insert(jobBoard.JobLocation).values({
       jobId: openJobId,
@@ -234,6 +252,10 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
       { id: openJobId, locations: [{ kind: "remote_us" }] },
     ]);
     expect((await search(alex, { state: "WA" })).total).toBe(0);
+    expect(remote.cityLabel).toBeNull();
+    expect((await search(alex, { cityKey: "12-53000" })).cityLabel).toBe(
+      "Orlando, FL",
+    );
   });
 
   it("writes a dated history entry for each progress change and none for a notes edit", async () => {

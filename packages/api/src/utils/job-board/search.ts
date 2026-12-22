@@ -20,6 +20,7 @@ import {
   JobObservation,
   JobSource,
 } from "@forge/db/schemas/job-board";
+import { normalizeCompanyName } from "@forge/validators";
 
 import { getUsCity } from "../career/us-cities";
 
@@ -28,6 +29,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** `%` and `_` are typed by members as text, not as wildcards. */
 export function containsPattern(text: string) {
   return `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/** Part of a company name, as a member would type it. */
+export function companyNameCondition(text: string) {
+  const pattern = containsPattern(text);
+  return or(ilike(Job.companyLabel, pattern), ilike(Job.companyKey, pattern));
 }
 
 function locationCondition(input: JobSearchInput): SQL | undefined {
@@ -56,7 +63,9 @@ export function jobSearchConditions(
   if (!input.includeInactive) conditions.push(eq(Job.active, true));
   if (input.track) conditions.push(eq(Job.track, input.track));
   if (input.category) conditions.push(eq(Job.category, input.category));
-  if (input.company) conditions.push(eq(Job.companyKey, input.company));
+  if (input.company?.length) {
+    conditions.push(inArray(Job.companyKey, input.company));
+  }
   if (input.postedWithin) {
     // A job with no source posted date fails this comparison and drops out.
     const days = JOB_BOARD.JOB_POSTED_WITHIN_DAYS[input.postedWithin];
@@ -87,6 +96,52 @@ export function jobSearchOrder(sort: JOB_BOARD.JobSort): SQL[] {
     case "newest":
       return [desc(Job.firstSeenAt), asc(Job.id)];
   }
+}
+
+// Sources spell a company differently, so use the name on its newest job, as
+// the company page does.
+const newestCompanyLabel = sql<string>`(array_agg(${Job.companyLabel} ORDER BY ${Job.firstSeenAt} DESC, ${Job.id}))[1]`;
+
+/**
+ * One page of companies with open jobs, A to Z. A search puts the closest names
+ * first.
+ */
+export async function searchJobCompanies(text: string, cursor: number) {
+  const key = normalizeCompanyName(text);
+  const pageSize = JOB_BOARD.JOB_COMPANY_PAGE_SIZE;
+  const rows = await db
+    .select({ companyKey: Job.companyKey, companyLabel: newestCompanyLabel })
+    .from(Job)
+    .where(
+      and(eq(Job.active, true), text ? companyNameCondition(text) : undefined),
+    )
+    .groupBy(Job.companyKey)
+    .orderBy(
+      sql`CASE WHEN ${Job.companyKey} = ${key} THEN 0 WHEN starts_with(${Job.companyKey}, ${key}) THEN 1 ELSE 2 END`,
+      asc(Job.companyKey),
+    )
+    .offset(cursor)
+    // One extra row says whether there is another page.
+    .limit(pageSize + 1);
+  return {
+    companies: rows.slice(0, pageSize),
+    nextCursor: rows.length > pageSize ? cursor + pageSize : null,
+  };
+}
+
+/** Names for company keys, including companies whose jobs have all closed. */
+export async function listCompanyLabels(companyKeys: readonly string[]) {
+  if (companyKeys.length === 0) return [];
+  const rows = await db
+    .select({ companyKey: Job.companyKey, companyLabel: newestCompanyLabel })
+    .from(Job)
+    .where(inArray(Job.companyKey, [...companyKeys]))
+    .groupBy(Job.companyKey);
+  const labels = new Map(rows.map((row) => [row.companyKey, row.companyLabel]));
+  return companyKeys.map((companyKey) => ({
+    companyKey,
+    companyLabel: labels.get(companyKey) ?? companyKey,
+  }));
 }
 
 /** What members may see of a listing. Delivery and identity state stay out. */

@@ -7,6 +7,7 @@ import { Job } from "@forge/db/schemas/job-board";
 import { Member } from "@forge/db/schemas/knight-hacks";
 
 export const careerPath = "/member/career";
+export const trackerPath = `${careerPath}?tab=applications`;
 export const company = "Acorn Career Fixtures";
 export const hideDevIndicator = "nextjs-portal { display: none !important; }";
 
