@@ -1,5 +1,6 @@
 import { JOB_BOARD } from "@forge/consts";
 import {
+  companyKeySchema,
   jobSearchInputSchema,
   peopleInProcessInputSchema,
 } from "@forge/validators";
@@ -26,13 +27,20 @@ function getExploreLocation(value: SearchParams[string]) {
   return cityKey.safeParse(value).data;
 }
 
+/** Company keys from a repeated `company` param, without any malformed ones. */
+function getExploreCompanies(value: SearchParams[string]) {
+  const keys = [value ?? []]
+    .flat()
+    .flatMap((key) => companyKeySchema.safeParse(key).data ?? []);
+  return [...new Set(keys)].slice(0, JOB_BOARD.JOB_SEARCH_MAX_COMPANIES);
+}
+
 export function getExploreFilters(params: SearchParams) {
   // A malformed field in an old link shouldn't clear the other filters.
   const fields = jobSearchInputSchema.shape;
   return {
     category: fields.category.safeParse(params.category).data,
-    companyQuery:
-      fields.companyQuery.safeParse(params.company).data || undefined,
+    companies: getExploreCompanies(params.company),
     location: getExploreLocation(params.location),
     page: getPage(params.page),
     postedWithin: fields.postedWithin.safeParse(params.posted).data,
@@ -44,13 +52,17 @@ export function getExploreFilters(params: SearchParams) {
 
 export type ExploreFilters = ReturnType<typeof getExploreFilters>;
 
-export function exploreSearchInput({ location, ...filters }: ExploreFilters) {
+export function exploreSearchInput({
+  companies,
+  location,
+  ...filters
+}: ExploreFilters) {
   const remoteUs = location === REMOTE_US_LOCATION;
   const state = location && isUsState(location) ? location : undefined;
   return {
     ...filters,
     cityKey: remoteUs || state ? undefined : location,
-    company: undefined,
+    company: companies,
     includeInactive: false,
     limit: JOB_BOARD.JOB_SEARCH_DEFAULT_LIMIT,
     remoteUs,
@@ -65,10 +77,9 @@ export function exploreHref(
 ) {
   const params = new URLSearchParams();
   const query = filters.query?.trim();
-  const company = filters.companyQuery?.trim();
   if (query) params.set("q", query);
   if (filters.track) params.set("type", filters.track);
-  if (company) params.set("company", company);
+  for (const company of filters.companies) params.append("company", company);
   if (filters.category) params.set("category", filters.category);
   if (filters.location) params.set("location", filters.location);
   if (filters.postedWithin) params.set("posted", filters.postedWithin);

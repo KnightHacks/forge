@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 
+import type { RouterOutputs } from "@forge/api";
 import { JOB_BOARD } from "@forge/consts";
 import { cn } from "@forge/ui";
 import { Button } from "@forge/ui/button";
@@ -14,6 +15,7 @@ import {
   RouteTransitionLink,
   useNavigationRouter,
 } from "~/app/_components/shared/route-transition-link";
+import { CareerCompanyFilter } from "./career-company-filter";
 import { CareerLocationFilter } from "./career-location-filter";
 import { exploreHref } from "./params";
 
@@ -25,6 +27,7 @@ export function CareerExploreFilters({
   activeCount,
   cityLabel,
   clearHref,
+  companies,
   filters,
   total,
 }: {
@@ -32,6 +35,7 @@ export function CareerExploreFilters({
   cityLabel: string | null;
   /** Set when any search or filter is applied. */
   clearHref: string | undefined;
+  companies: RouterOutputs["jobBoard"]["searchJobs"]["companies"];
   filters: ExploreFilters;
   total: number;
 }) {
@@ -92,8 +96,8 @@ export function CareerExploreFilters({
     apply(next);
   }
 
-  function changeText(patch: Partial<ExploreFilters>) {
-    const next = { ...draft, ...patch, page: 1 };
+  function changeQuery(query: string) {
+    const next = { ...draft, query, page: 1 };
     setDraft(next);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => apply(next), TYPING_DELAY_MS);
@@ -125,7 +129,7 @@ export function CareerExploreFilters({
               placeholder="Role or company"
               maxLength={JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH}
               value={draft.query ?? ""}
-              onChange={(event) => changeText({ query: event.target.value })}
+              onChange={(event) => changeQuery(event.target.value)}
             />
           </div>
           <Button
@@ -163,15 +167,11 @@ export function CareerExploreFilters({
             <Label htmlFor={`${id}-company`} className="lg:sr-only">
               Company
             </Label>
-            <Input
+            <CareerCompanyFilter
               id={`${id}-company`}
-              className="min-h-11"
-              placeholder="Any company"
-              maxLength={JOB_BOARD.JOB_SEARCH_MAX_QUERY_LENGTH}
-              value={draft.companyQuery ?? ""}
-              onChange={(event) =>
-                changeText({ companyQuery: event.target.value })
-              }
+              selected={companies}
+              value={draft.companies}
+              onChange={(next) => change({ companies: next })}
             />
           </div>
           <FilterSelect

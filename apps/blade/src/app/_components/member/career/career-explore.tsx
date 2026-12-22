@@ -20,7 +20,7 @@ export function CareerExplore({
   const { total } = result;
   const activeCount = [
     filters.track,
-    filters.companyQuery,
+    filters.companies.length > 0,
     filters.category,
     filters.location,
     filters.postedWithin,
@@ -49,6 +49,7 @@ export function CareerExplore({
             ? exploreHref({ ...getExploreFilters({}), sort: filters.sort })
             : undefined
         }
+        companies={result.companies}
         filters={filters}
         total={total}
       />

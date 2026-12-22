@@ -119,8 +119,16 @@ const searchTextSchema = z
 export const jobSearchInputSchema = z.object({
   category: searchParam(jobCategorySchema.optional()),
   cityKey: searchParam(usCityKeySchema.optional()),
-  company: searchParam(companyKeySchema.optional()),
-  companyQuery: searchParam(searchTextSchema.optional()),
+  /** One key, or several from a repeated `company` param. Matches any of them. */
+  company: searchParam(
+    z.preprocess(
+      (value) => (typeof value === "string" ? [value] : value),
+      z
+        .array(companyKeySchema)
+        .max(JOB_BOARD.JOB_SEARCH_MAX_COMPANIES)
+        .optional(),
+    ),
+  ),
   includeInactive: searchParam(z.stringbool().or(z.boolean()).default(false)),
   limit: searchParam(limitSchema),
   page: searchParam(pageSchema),
@@ -138,6 +146,16 @@ export const jobSearchInputSchema = z.object({
   ),
   track: searchParam(jobTrackSchema.optional()),
 });
+
+export const jobCompanySearchInputSchema = z
+  .object({
+    /** How many companies to skip. */
+    cursor: z.number().int().min(0).default(0),
+    /** tRPC adds this to every infinite query. */
+    direction: z.literal("forward").optional(),
+    query: searchTextSchema.default(""),
+  })
+  .strict();
 
 export const jobIdInputSchema = z.object({ jobId: z.string().uuid() }).strict();
 

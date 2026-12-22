@@ -48,11 +48,12 @@ describe("People in Process links", () => {
 describe("Explore Jobs links", () => {
   it("keeps every filter in the URL, including when a job is opened", () => {
     const href =
-      "/member/career?q=engineer&type=internship&company=acorn&category=swe&location=FL&posted=week&sort=company&page=2";
-    const params = Object.fromEntries(
-      new URL(href, "https://blade.test").searchParams,
-    );
-    const filters = getExploreFilters(params);
+      "/member/career?q=engineer&type=internship&company=acorn&company=oak+labs&category=swe&location=FL&posted=week&sort=company&page=2";
+    const { searchParams } = new URL(href, "https://blade.test");
+    const filters = getExploreFilters({
+      ...Object.fromEntries(searchParams),
+      company: searchParams.getAll("company"),
+    });
     expect(exploreHref(filters)).toBe(href);
     expect(exploreHref(filters, { jobId: "1" })).toBe(`${href}&job=1`);
   });
@@ -60,14 +61,16 @@ describe("Explore Jobs links", () => {
   it("drops malformed fields without dropping the valid ones", () => {
     const filters = getExploreFilters({
       category: "chef",
-      company: "bad\0name",
+      company: ["Bad, Inc.", "acorn", "acorn"],
       location: "ZZ",
       page: "-1",
       q: "x".repeat(500),
       sort: "random",
       type: "new_grad",
     });
-    expect(exploreHref(filters)).toBe("/member/career?type=new_grad");
+    expect(exploreHref(filters)).toBe(
+      "/member/career?type=new_grad&company=acorn",
+    );
   });
 
   it.each([

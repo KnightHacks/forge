@@ -19,7 +19,9 @@ const viewerId = "ca655000-0000-4000-8000-000000000001";
 const applicantId = "ca655000-0000-4000-8000-000000000002";
 const orlandoJobId = "ca655000-0000-4000-8000-000000000003";
 const remoteJobId = "ca655000-0000-4000-8000-000000000004";
-const jobIds = [orlandoJobId, remoteJobId];
+const otherCompanyJobId = "ca655000-0000-4000-8000-000000000005";
+const otherCompany = "Birch Career Fixtures";
+const jobIds = [orlandoJobId, remoteJobId, otherCompanyJobId];
 
 async function cleanFixtures() {
   await db.delete(JobApplication).where(inArray(JobApplication.jobId, jobIds));
@@ -34,6 +36,11 @@ test.beforeEach(async () => {
   await createCareerMember(applicantId, "Jordan");
   await createCareerListing(orlandoJobId, "Simulation Intern", "internship");
   await createCareerListing(remoteJobId, "Remote Engineer", "new_grad");
+  await createCareerListing(otherCompanyJobId, "Data Intern", "internship");
+  await db
+    .update(Job)
+    .set({ companyKey: "birch career fixtures", companyLabel: otherCompany })
+    .where(eq(Job.id, otherCompanyJobId));
   await db
     .update(Job)
     .set({ description: "<p>Build <b>simulators</b></p>" })
@@ -75,14 +82,31 @@ test("filters jobs, saves one, and keeps the filters on the way back", async ({
     await expect(location).toHaveText(option);
   }
 
-  await page.getByLabel("Company", { exact: true }).fill("acorn career");
-  await expect(jobs.getByText("2 open jobs")).toBeVisible();
+  const companies = jobs.getByLabel("Company", { exact: true });
+  await companies.click();
+  await page.getByPlaceholder("Search companies").fill("acorn career");
+  await page.getByRole("option", { name: company }).click();
+  await expect(page.getByText("2 open jobs")).toBeVisible();
+  // The list stays open and the search clears, so another can be typed.
+  await expect(page.getByPlaceholder("Search companies")).toHaveValue("");
+  await page.keyboard.type("birch career");
+  await expect(page.getByRole("option", { name: otherCompany })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("3 open jobs")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(companies).toHaveText("2 companies");
+  await companies.click();
+  await page.getByRole("option", { name: otherCompany }).click();
+  await page.keyboard.press("Escape");
+  await expect(companies).toContainText(company);
   await chooseLocation("remote", "Remote (U.S.)");
   await expect(jobs.getByRole("listitem")).toHaveText([/Remote Engineer/]);
   await chooseLocation("flor", "Florida");
   await expect(jobs.getByRole("listitem")).toHaveText([/Simulation Intern/]);
   await chooseLocation("Orlando,FL", "Orlando, FL");
-  await expect(page).toHaveURL(/company=acorn\+career&location=12-53000$/);
+  await expect(page).toHaveURL(
+    /company=acorn\+career\+fixtures&location=12-53000$/,
+  );
   await page.reload();
   await expect(location).toHaveText("Orlando, FL");
   await expect(jobs.getByText("1 open job")).toBeVisible();
@@ -119,7 +143,7 @@ test("filters jobs, saves one, and keeps the filters on the way back", async ({
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(careerPath);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await expect(page.getByLabel("Company", { exact: true })).toHaveValue("");
+  await expect(companies).toHaveText("Any company");
   await expect(location).toHaveText("Any location");
 
   await page.goto(`${careerPath}?job=not-a-job`);

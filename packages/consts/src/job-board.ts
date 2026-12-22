@@ -255,6 +255,10 @@ export type JobDeliveryState = (typeof JOB_DELIVERY_STATES)[number];
 export const JOB_SEARCH_DEFAULT_LIMIT = 25;
 export const JOB_SEARCH_MAX_LIMIT = 50;
 export const JOB_SEARCH_MAX_QUERY_LENGTH = 120;
+/** How many companies one job search can include. */
+export const JOB_SEARCH_MAX_COMPANIES = 20;
+/** The company filter loads this many at a time as a member scrolls. */
+export const JOB_COMPANY_PAGE_SIZE = 50;
 
 /**
  * Whether a source snapshot lists every open role. Only a `full` inventory can

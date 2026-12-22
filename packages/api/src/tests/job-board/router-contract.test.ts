@@ -23,6 +23,7 @@ describe("job board router contract", () => {
         "listPeopleInProcess",
         "removeApplication",
         "saveApplication",
+        "searchCompanies",
         "searchJobs",
         "updateApplication",
       ].sort(),

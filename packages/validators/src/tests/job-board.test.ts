@@ -90,6 +90,7 @@ describe("job search input", () => {
     [{ limit: String(JOB_BOARD.JOB_SEARCH_MAX_LIMIT + 1) }],
     [{ state: "Florida" }],
     [{ company: "Google Inc." }],
+    [{ company: ["google", "Google Inc."] }],
   ])("rejects %o", (input) => {
     expect(jobSearchInputSchema.safeParse(input).success).toBe(false);
   });
