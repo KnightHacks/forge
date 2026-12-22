@@ -104,3 +104,96 @@ export function classifyTrack(
   if (NEW_GRAD_SIGNAL.test(text)) return "new_grad";
   return null;
 }
+
+// ---- Internship season ----
+
+const SEASON_WORD = String.raw`summer|fall|autumn|winter|spring`;
+const YEAR = String.raw`(?:20)?\d{2}`;
+// "Winter/Spring 2027" and "2027 Summer" both name a year for every season.
+const SEASON_RUN = new RegExp(
+  String.raw`(?:\b(20\d{2})\s+)?\b((?:${SEASON_WORD})(?:\s*(?:/|,|&|and|or|-)\s*(?:${SEASON_WORD}))*)\b(?:\s*['’]?\s*(${YEAR})\b)?`,
+  "gi",
+);
+// The Java framework, not a term.
+const NOT_A_SEASON = /^spring\s+(?:boot|framework|batch|cloud|mvc)\b/i;
+// Calendar order within a year: Winter 2027 is January to April.
+const SEASON_ORDER = ["Winter", "Spring", "Summer", "Fall"];
+
+function fullYear(year: string | undefined) {
+  if (!year) return "";
+  return year.length === 2 ? `20${year}` : year;
+}
+
+/** Every season named in the text, as "Summer 2027" or "Fall" with no year. */
+function seasonsIn(html: string, dateBare = true): string[] {
+  const text = html.replace(/<[^>]+>/g, " ");
+  const found: string[] = [];
+  for (const match of text.matchAll(SEASON_RUN)) {
+    if (NOT_A_SEASON.test(text.slice(match.index))) continue;
+    const year = fullYear(match[3] ?? match[1]);
+    for (const word of (match[2] ?? "").split(/[^a-z]+/i).filter(Boolean)) {
+      const lower = word.toLowerCase();
+      if (!SEASON_WORD.split("|").includes(lower)) continue;
+      const season =
+        lower === "autumn"
+          ? "Fall"
+          : lower.charAt(0).toUpperCase() + lower.slice(1);
+      found.push(year ? `${season} ${year}` : season);
+    }
+  }
+  // "Summer Internship 2027": a lone year elsewhere dates the bare seasons.
+  const years = new Set(text.match(/\b20\d{2}\b/g));
+  const [onlyYear] = dateBare && years.size === 1 ? years : [];
+  const dated = found.map((season) =>
+    season.includes(" ") || !onlyYear ? season : `${season} ${onlyYear}`,
+  );
+  // "Summer Institute - Summer 2027" names one season, not two.
+  return [...new Set(dated)].filter(
+    (season) =>
+      season.includes(" ") ||
+      !dated.some((other) => other.startsWith(`${season} `)),
+  );
+}
+
+/** A season or term field some sources give (Simplify's "Terms", a JSON `season`). */
+function sourceSeasonText(data: Record<string, unknown>): string | null {
+  if (data.season_inferred === true) return null;
+  for (const [key, value] of Object.entries(data)) {
+    if (!/^(?:terms?|seasons?)$/i.test(key)) continue;
+    if (typeof value === "string") return value;
+    if (Array.isArray(value))
+      return value.filter((item) => typeof item === "string").join(", ");
+  }
+  return null;
+}
+
+const bySeason = (a: string, b: string) =>
+  (a.split(" ")[1] ?? "").localeCompare(b.split(" ")[1] ?? "") ||
+  SEASON_ORDER.indexOf(a.split(" ")[0] ?? "") -
+    SEASON_ORDER.indexOf(b.split(" ")[0] ?? "");
+
+/**
+ * The seasons an internship runs in, or none when nothing says. A source
+ * field wins, then the title; a description counts only when it names one
+ * season with a year, since text like "we hire every summer and fall" is
+ * common. ponytail: worked out when the post is built, not stored; saving it
+ * on the job (a column) would allow filtering and alerts by season.
+ */
+export function classifySeasons(
+  title: string,
+  description: string | null,
+  sourceData: readonly (Record<string, unknown> | null)[] = [],
+): string[] {
+  for (const data of sourceData) {
+    const text = data && sourceSeasonText(data);
+    const seasons = text ? seasonsIn(text) : [];
+    if (seasons.length) return seasons.sort(bySeason);
+  }
+  const fromTitle = seasonsIn(title);
+  if (fromTitle.length) return fromTitle.sort(bySeason);
+  // A year anywhere in a long description says nothing about a bare season.
+  const fromDescription = seasonsIn(description ?? "", false).filter((season) =>
+    season.includes(" "),
+  );
+  return fromDescription.length === 1 ? fromDescription : [];
+}

@@ -31,6 +31,7 @@ import {
   JobObservation,
   JobSource,
 } from "@forge/db/schemas/job-board";
+import { Company } from "@forge/db/schemas/knight-hacks";
 import { logger } from "@forge/utils";
 import * as discord from "@forge/utils/discord";
 import {
@@ -39,7 +40,9 @@ import {
 } from "@forge/utils/discord-config";
 
 import { nodeEnv } from "../../env";
+import { readCompanyImage } from "../career/company-image";
 import { findAlertRecipientsForJob } from "./alert-matching";
+import { classifySeasons } from "./classify";
 import { reconcileDigestRole } from "./digest-subscriptions";
 
 // Delivery contract: .forge/features/career-discord-delivery/srd.md. Discord
@@ -122,6 +125,8 @@ export interface JobDeliveryGateway {
    * only channels with a development ID are allowed there.
    */
   sendableChannels: () => Promise<string[] | null>;
+  /** The logo officers uploaded for the company in Blade, or null. */
+  companyLogo: (companyId: string) => Promise<MessageFile | null>;
 }
 
 const loadBotUser = cachedUntilFailure(
@@ -158,6 +163,16 @@ const discordGateway: JobDeliveryGateway = {
       );
     return rows.flatMap((row) => (row.id ? [row.id] : []));
   },
+  companyLogo: async (companyId) => {
+    const [company] = await db
+      .select({ objectName: Company.logoObjectName })
+      .from(Company)
+      .where(eq(Company.id, companyId));
+    const image = await readCompanyImage(companyId, company?.objectName);
+    return image
+      ? { name: `company-logo.${image.extension}`, data: image.data }
+      : null;
+  },
 };
 
 /** An image uploaded with a message; embeds point at it as `attachment://name`. */
@@ -171,6 +186,21 @@ interface Part {
   key: string;
   body: MessageBody;
   files?: MessageFile[];
+}
+
+/** Uploads the image with the message and shows it in the embed's corner. */
+function withThumbnail(part: Part, file: MessageFile): Part {
+  return {
+    ...part,
+    body: {
+      ...part.body,
+      embeds: part.body.embeds?.map((embed) => ({
+        ...embed,
+        thumbnail: { url: `attachment://${file.name}` },
+      })),
+    },
+    files: [file],
+  };
 }
 
 type SendOutcome =
@@ -426,7 +456,7 @@ function jobEmbed(
   job: DeliveryJob,
   locations: string[],
   key: string,
-  source: string | null,
+  { source, seasons }: PostDetails,
 ) {
   const fields: NonNullable<APIEmbed["fields"]> = [
     { name: "Company", value: clip(job.companyLabel, 1024), inline: true },
@@ -441,15 +471,28 @@ function jobEmbed(
       inline: true,
     },
   ];
+  // Every internship post has the field; new-grad roles have no season.
+  // Inline, so the posted date sits to its right.
+  if (job.track === "internship") {
+    fields.push({
+      name: "Cycle",
+      value: clip(seasons.join(", ") || "Not listed", 1024),
+      inline: true,
+    });
+  }
+  if (job.postedAt) {
+    fields.push({
+      name: "Posted",
+      value: easternDate(job.postedAt),
+      inline: true,
+    });
+  }
   if (job.category && job.category !== "other") {
     const { label } = JOB_BOARD.JOB_CATEGORY_DEFINITIONS[job.category];
     fields.push({
       name: "Highlights",
       value: `${CATEGORY_EMOJI[job.category]} ${label}`,
     });
-  }
-  if (job.postedAt) {
-    fields.push({ name: "Posted", value: easternDate(job.postedAt) });
   }
   const apply = `[Apply here](${job.applyUrl})`;
   return {
@@ -471,15 +514,21 @@ function jobEmbed(
  * forces the second layout; recovery uses it when the post it found carries
  * no pings, whatever the recipient count is now.
  */
+/** Where the job came from and when an internship runs, for the embed. */
+interface PostDetails {
+  source: string | null;
+  seasons: string[];
+}
+
 export function jobParts(
   job: DeliveryJob,
   locations: string[],
   recipients: readonly string[],
-  source: string | null = null,
+  details: PostDetails = { source: null, seasons: [] },
   separate = false,
 ): Part[] {
   const key = (part: number) => `job:${job.id}:${part}`;
-  const embeds = [jobEmbed(job, locations, key(0), source)];
+  const embeds = [jobEmbed(job, locations, key(0), details)];
   if (!separate && recipients.length > 0 && recipients.length <= INLINE_PINGS) {
     return [
       {
@@ -684,19 +733,31 @@ async function deliverJob(
     const recipients = mentions
       ? await findAlertRecipientsForJob(db, job.id)
       : [];
-    const [source] = await db
-      .select({ label: JobSource.label })
+    // Every source that saw the job, first one first: the first names the
+    // feed in the footer, and any of them may state the season.
+    const observations = await db
+      .select({ label: JobSource.label, data: JobObservation.sourceData })
       .from(JobObservation)
       .innerJoin(JobSource, eq(JobSource.id, JobObservation.sourceId))
       .where(eq(JobObservation.jobId, job.id))
-      .orderBy(asc(JobObservation.firstSeenAt))
-      .limit(1);
+      .orderBy(asc(JobObservation.firstSeenAt));
+    const details = {
+      source: observations[0]?.label ?? null,
+      seasons:
+        job.track === "internship"
+          ? classifySeasons(
+              job.title,
+              job.description,
+              observations.map((observation) => observation.data),
+            )
+          : [],
+    };
     build = (separate) =>
       jobParts(
         job,
         locations.map((location) => location.text),
         recipients,
-        source?.label ?? null,
+        details,
         separate,
       );
   } catch (error) {
@@ -717,7 +778,7 @@ async function deliverJob(
   // attempts. The post that went out decides: pings on it means they're
   // done; a post without them gets its pings in messages under it.
   const post = found.get(`job:${job.id}:0`);
-  const parts = post
+  let parts = post
     ? post.pinged
       ? build(true).slice(0, 1)
       : build(true)
@@ -733,6 +794,21 @@ async function deliverJob(
           deliveryError: reason,
         });
       }
+      // Read only now, so an image never holds up recording a post that
+      // already went out. A missing or unreadable company logo falls back to
+      // the Knight Hacks logo.
+      const companyLogo = job.companyId
+        ? await gateway.companyLogo(job.companyId).catch((error: unknown) => {
+            logger.warn(`Career logo failed for job ${job.id}`, error);
+            return null;
+          })
+        : null;
+      const logo = companyLogo ?? {
+        name: DIGEST_IMAGE,
+        data: await loadDigestImage(),
+      };
+      const [first, ...rest] = parts;
+      if (first) parts = [withThumbnail(first, logo), ...rest];
     } catch (error) {
       return release(error);
     }
@@ -1008,9 +1084,74 @@ async function updateClaimedDigest(
 type DigestJob = Pick<
   DeliveryJob,
   "companyLabel" | "title" | "discordMessageId"
->;
+> & {
+  /** Shown in small gray text under the row. */
+  locations?: string[];
+  /** New-grad brief only: rows are grouped under it. */
+  category?: JOB_BOARD.JobCategory | null;
+  /** Internship brief only: rows are grouped under these. */
+  seasons?: string[];
+};
 
-/** The brief's first line names the track, so both briefs share one title. */
+/** The internship brief always lists every season, with a note when empty. */
+const SEASON_SECTIONS = [
+  { season: "Winter", emoji: "❄️", empty: "Nowhere to be seen 👀" },
+  { season: "Spring", emoji: "🌸", empty: "Still hibernating... 🐻" },
+  { season: "Summer", emoji: "☀️", empty: "Gone fishing 🎣" },
+  { season: "Fall", emoji: "🍂", empty: "Just tumbleweeds 🌵" },
+] as const;
+
+interface DigestSection {
+  heading: string | null;
+  empty: string | null;
+  jobs: DigestJob[];
+}
+
+/**
+ * A job that runs in several seasons is listed under each of them, but the
+ * brief still counts it once. Jobs with no known season go last, under a
+ * heading that only shows when there are some.
+ */
+function seasonSections(jobs: DigestJob[]): DigestSection[] {
+  const sections: DigestSection[] = SEASON_SECTIONS.map(
+    ({ season, emoji, empty }) => ({
+      heading: `### ${emoji} ${season}`,
+      empty: `*${empty}*`,
+      jobs: jobs.filter((job) =>
+        job.seasons?.some((label) => label.split(" ")[0] === season),
+      ),
+    }),
+  );
+  const unknown = jobs.filter((job) => !job.seasons?.length);
+  return unknown.length > 0
+    ? [
+        ...sections,
+        { heading: "### ❓ Season not listed", empty: null, jobs: unknown },
+      ]
+    : sections;
+}
+
+/**
+ * The new-grad brief groups rows by category, in the usual category order,
+ * listing only the categories that have jobs. Uncategorized jobs count as
+ * Other.
+ */
+function categorySections(jobs: DigestJob[]): DigestSection[] {
+  return JOB_BOARD.JOB_CATEGORIES.flatMap((category) => {
+    const group = jobs.filter((job) => (job.category ?? "other") === category);
+    if (group.length === 0) return [];
+    const { label } = JOB_BOARD.JOB_CATEGORY_DEFINITIONS[category];
+    return [
+      {
+        heading: `### ${CATEGORY_EMOJI[category]} ${label}`,
+        empty: null,
+        jobs: group,
+      },
+    ];
+  });
+}
+
+/** The brief's title names the track. */
 const DIGEST_TRACKS: Record<Track, { emoji: string; label: string }> = {
   internship: { emoji: "💼", label: "Internship" },
   new_grad: { emoji: "🎓", label: "New Grad" },
@@ -1038,24 +1179,58 @@ export function digestEmbed({
     month: "short",
     day: "numeric",
   }).format(scheduledAt);
-  const roles = `**${jobs.length}** New ${label} role${jobs.length === 1 ? "" : "s"}`;
-  const header = `# Daily Brief\n**${emoji} ${label}**\n📅 ${day}\n\n${roles} since the last brief!\n`;
+  const roles = `**${jobs.length}** fresh ${label} role${jobs.length === 1 ? "" : "s"}`;
+  const header = `# Daily Brief - ${emoji} ${label}\n📅 ${day}\n\n${roles} since the last brief!`;
   const more = (count: number) => `*+ ${count} more in this channel.*`;
   // Escaping can double a title's length, so rows are added only while the
   // description, plus room for the "+N more" line, fits Discord's limit.
   const budget = DESCRIPTION_LIMIT - more(jobs.length).length - 1;
+  const sections: DigestSection[] =
+    track === "internship" ? seasonSections(jobs) : categorySections(jobs);
+  const fixed = sections.flatMap(({ heading, empty, jobs: group }) => [
+    ...(heading ? [heading] : []),
+    ...(empty && group.length === 0 ? [empty] : []),
+  ]);
+  // Headings and empty notes always show; rows get what's left.
+  let length = fixed.reduce(
+    (sum, line) => sum + 1 + line.length,
+    header.length,
+  );
   const lines: string[] = [];
-  let length = header.length;
-  for (const [index, job] of jobs.slice(0, DIGEST_VISIBLE_JOBS).entries()) {
-    const text = escapeMarkdown(
-      `${clip(job.companyLabel, 60)} — ${clip(job.title, 110)}`,
-    );
-    const line = `**${index + 1}.** [${text}](https://discord.com/channels/${guildId}/${channelId}/${job.discordMessageId})`;
-    if (length + 1 + line.length > budget) break;
-    lines.push(line);
-    length += 1 + line.length;
+  const shown = new Set<DigestJob>();
+  let rows = 0;
+  let full = false;
+  for (const { heading, empty, jobs: group } of sections) {
+    if (heading) lines.push(heading);
+    if (empty && group.length === 0) lines.push(empty);
+    for (const job of group) {
+      if (full || rows === DIGEST_VISIBLE_JOBS) {
+        full = true;
+        break;
+      }
+      const text = escapeMarkdown(
+        `${clip(job.companyLabel, 60)} — ${clip(job.title, 110)}`,
+      );
+      const where = escapeMarkdown(
+        clip(
+          job.locations?.length
+            ? job.locations.join(" · ")
+            : "Location not listed",
+          100,
+        ),
+      );
+      const line = `**${rows + 1}.** [${text}](https://discord.com/channels/${guildId}/${channelId}/${job.discordMessageId})\n-# ${where}`;
+      if (length + 1 + line.length > budget) {
+        full = true;
+        break;
+      }
+      lines.push(line);
+      length += 1 + line.length;
+      rows++;
+      shown.add(job);
+    }
   }
-  const hidden = jobs.length - lines.length;
+  const hidden = jobs.length - shown.size;
   if (hidden > 0) lines.push(more(hidden));
   return {
     description: `${header}\n${lines.join("\n")}`,
@@ -1103,10 +1278,13 @@ async function deliverDigest(
   };
   let jobs: DigestJob[];
   try {
-    jobs = await db
+    const rows = await db
       .select({
+        id: Job.id,
         companyLabel: Job.companyLabel,
         title: Job.title,
+        description: Job.description,
+        category: Job.category,
         discordMessageId: Job.discordMessageId,
       })
       .from(Job)
@@ -1120,6 +1298,48 @@ async function deliverDigest(
         ),
       )
       .orderBy(asc(Job.deliveredAt));
+    const locations = new Map<string, string[]>();
+    if (rows.length > 0) {
+      const found = await db
+        .select({ jobId: JobLocation.jobId, text: JobLocation.sourceText })
+        .from(JobLocation)
+        .where(
+          inArray(
+            JobLocation.jobId,
+            rows.map((row) => row.id),
+          ),
+        );
+      for (const { jobId, text } of found) {
+        locations.set(jobId, [...(locations.get(jobId) ?? []), text]);
+      }
+    }
+    const sourceData = new Map<string, (Record<string, unknown> | null)[]>();
+    if (digest.track === "internship" && rows.length > 0) {
+      const observations = await db
+        .select({
+          jobId: JobObservation.jobId,
+          data: JobObservation.sourceData,
+        })
+        .from(JobObservation)
+        .where(
+          inArray(
+            JobObservation.jobId,
+            rows.map((row) => row.id),
+          ),
+        )
+        .orderBy(asc(JobObservation.firstSeenAt));
+      for (const { jobId, data } of observations) {
+        sourceData.set(jobId, [...(sourceData.get(jobId) ?? []), data]);
+      }
+    }
+    jobs = rows.map(({ id, description, ...row }) => ({
+      ...row,
+      locations: locations.get(id) ?? [],
+      seasons:
+        digest.track === "internship"
+          ? classifySeasons(row.title, description, sourceData.get(id))
+          : [],
+    }));
   } catch (error) {
     return buildFailed(error);
   }

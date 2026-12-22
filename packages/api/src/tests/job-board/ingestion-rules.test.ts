@@ -10,6 +10,7 @@ import {
 import { findUsCity } from "../../utils/career/us-cities";
 import {
   classifyCategory,
+  classifySeasons,
   classifyTrack,
 } from "../../utils/job-board/classify";
 import { prepareListing } from "../../utils/job-board/listing";
@@ -579,5 +580,55 @@ describe("prepared listing", () => {
         }).success,
       ).toBe(false);
     }
+  });
+});
+
+describe("internship season", () => {
+  it.each([
+    ["Software Engineer Intern - Summer 2027", ["Summer 2027"]],
+    ["Security Co-op (Winter/Spring 2027)", ["Winter 2027", "Spring 2027"]],
+    ["2027 Summer Analyst", ["Summer 2027"]],
+    ["Fall '26 Data Intern", ["Fall 2026"]],
+    ["Autumn Intern", ["Fall"]],
+    ["2027 Internship, Summer - Data Science", ["Summer 2027"]],
+    ["Cyber Summer Institute - Summer 2027", ["Summer 2027"]],
+    ["Spring Boot Developer Intern", []],
+    ["Software Intern", []],
+  ])("reads %s from the title", (title, seasons) => {
+    expect(classifySeasons(title, null)).toEqual(seasons);
+  });
+
+  it("trusts a source's terms over the title", () => {
+    expect(
+      classifySeasons("Intern - Summer 2027", null, [
+        { Terms: "Fall 2026, Winter 2027" },
+      ]),
+    ).toEqual(["Fall 2026", "Winter 2027"]);
+  });
+
+  it("ignores a season the source only inferred", () => {
+    expect(
+      classifySeasons("Intern", null, [
+        { season: "Summer 2027", season_inferred: true },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("uses a description only when it names one dated season", () => {
+    expect(
+      classifySeasons("Intern", "<p>Starts <b>Summer 2027</b>.</p>"),
+    ).toEqual(["Summer 2027"]);
+    expect(
+      classifySeasons("Intern", "Summer 2027 or Fall 2027 start."),
+    ).toEqual([]);
+    expect(classifySeasons("Intern", "We hire every summer and fall.")).toEqual(
+      [],
+    );
+    expect(
+      classifySeasons("Intern", "Join us in 2027 for summer fun."),
+    ).toEqual([]);
+    expect(
+      classifySeasons("Intern", "<b>Spring</b> Boot, Spring 2027."),
+    ).toEqual(["Spring 2027"]);
   });
 });

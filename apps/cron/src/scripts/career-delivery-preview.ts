@@ -4,7 +4,11 @@
  *
  *   pnpm --filter @forge/cron career-delivery:preview \
  *     --channel <test channel id> --ping <your discord id>[,<id>...] \
- *     [--role <test role id>] [--overflow] [--bulk] [--briefs-only]
+ *     [--role <test role id>] [--overflow] [--bulk] [--briefs-only] \
+ *     [--logo <image file>]
+ *
+ * --logo stands in for a logo uploaded in Blade on the Preview Co posts; the
+ * rest show the Knight Hacks logo, as jobs with no company logo do.
  *
  * --briefs-only skips seeding and posting jobs and resends just the two
  * briefs, built from the preview jobs already posted in --channel.
@@ -13,6 +17,8 @@
  * production, against a non-local database, or in the Knight Hacks server.
  */
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { extname } from "node:path";
 import { parseArgs } from "node:util";
 import type { APIChannel, APIGuild, APIUser } from "discord-api-types/v10";
 import { Routes } from "discord-api-types/v10";
@@ -38,7 +44,7 @@ import {
   JobObservation,
   JobSource,
 } from "@forge/db/schemas/job-board";
-import { Member } from "@forge/db/schemas/knight-hacks";
+import { Company, Member } from "@forge/db/schemas/knight-hacks";
 import { logger } from "@forge/utils";
 import * as discord from "@forge/utils/discord";
 
@@ -59,6 +65,7 @@ const { values } = parseArgs({
     role: { type: "string" },
     overflow: { type: "boolean", default: false },
     bulk: { type: "boolean", default: false },
+    logo: { type: "string" },
   },
 });
 
@@ -70,11 +77,14 @@ interface PreviewJob {
   category: JOB_BOARD.JobCategory;
   locations: string[];
   posted: boolean;
+  // Season signals other than the title: a description, or a source's field.
+  description?: string;
+  sourceData?: Record<string, unknown>;
 }
 
 const CURATED: PreviewJob[] = [
   {
-    title: "Software Engineer Intern",
+    title: "Software Engineer Intern - Summer 2027",
     company: "Preview Co",
     companyKey: OVERFLOW_COMPANY,
     track: "internship",
@@ -99,6 +109,8 @@ const CURATED: PreviewJob[] = [
     category: "data_ai",
     locations: ["Seattle, WA", "New York, NY", "Austin, TX", "Remote in USA"],
     posted: true,
+    // Like Simplify's off-season list.
+    sourceData: { Terms: "Fall 2026, Winter 2027" },
   },
   {
     title: "Product Manager Intern",
@@ -108,6 +120,7 @@ const CURATED: PreviewJob[] = [
     category: "pm",
     locations: ["San Francisco, CA"],
     posted: false,
+    description: "<p>This internship runs Spring 2027 in our SF office.</p>",
   },
   {
     title: `Hardware Engineering Intern, ${"Silicon Validation and Post-Silicon Bring-Up ".repeat(4).trim()}`,
@@ -128,7 +141,7 @@ const CURATED: PreviewJob[] = [
     posted: true,
   },
   {
-    title: "Security Analyst Intern",
+    title: "Security Analyst Co-op (Winter/Spring 2027)",
     company: "Quiet Corp",
     companyKey: "preview-quiet",
     track: "internship",
@@ -143,6 +156,15 @@ const CURATED: PreviewJob[] = [
     track: "new_grad",
     category: "other",
     locations: [],
+    posted: true,
+  },
+  {
+    title: "IT Support Analyst, New Grad",
+    company: "Quiet Corp",
+    companyKey: "preview-quiet",
+    track: "new_grad",
+    category: "it_security",
+    locations: ["Orlando, FL"],
     posted: true,
   },
 ];
@@ -271,6 +293,23 @@ async function seed(channelId: string, pings: string[]) {
     );
   if (!source) throw new Error("Could not create the preview source.");
 
+  // Only so the Preview Co posts have a company to take --logo from.
+  let companyId: string | null = null;
+  if (values.logo) {
+    await db
+      .insert(Company)
+      .values({
+        displayName: "Preview Co",
+        normalizedDisplayName: "preview co (career preview)",
+      })
+      .onConflictDoNothing();
+    const [company] = await db
+      .select({ id: Company.id })
+      .from(Company)
+      .where(eq(Company.normalizedDisplayName, "preview co (career preview)"));
+    companyId = company?.id ?? null;
+  }
+
   const now = new Date();
   const jobs = values.bulk ? [...CURATED, ...BULK] : CURATED;
   for (const [index, preview] of jobs.entries()) {
@@ -281,9 +320,11 @@ async function seed(channelId: string, pings: string[]) {
         identityKey: `${PREFIX}${index + 1}`,
         companyLabel: preview.company,
         companyKey: preview.companyKey,
+        companyId: preview.company === "Preview Co" ? companyId : null,
         title: preview.title,
         track: preview.track,
         category: preview.category,
+        description: preview.description ?? null,
         applyUrl,
         postedAt: preview.posted ? now : null,
         firstSeenAt: now,
@@ -307,6 +348,7 @@ async function seed(channelId: string, pings: string[]) {
       sourceId: source.id,
       jobId: job.id,
       externalId: `${PREFIX}${index + 1}`,
+      sourceData: preview.sourceData ?? null,
     });
   }
   return jobs.length;
@@ -347,6 +389,14 @@ function previewGateway(
     // Never touches role membership: it pings the role the tester already holds.
     // Every post is forced to --channel, so any stored channel is fine.
     sendableChannels: () => Promise.resolve(null),
+    companyLogo: async () => {
+      const logo = values.logo;
+      if (!logo) return null;
+      return {
+        name: `company-logo${extname(logo)}`,
+        data: await readFile(logo),
+      };
+    },
     syncDigestRole: () =>
       values.role
         ? Promise.resolve({ roleId: values.role, revokeFailed: 0 })
