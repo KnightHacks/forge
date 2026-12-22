@@ -109,6 +109,7 @@ describe("job details from sources", () => {
       "Build & ship\n• One\n• Two",
     ],
     ["&lt;p&gt;You&amp;rsquo;ll learn&lt;/p&gt;", "You’ll learn"],
+    ["<p>Uses Array&lt;T&gt;</p>", "Uses Array<T>"],
   ])("shows a description as readable text", (description, expected) => {
     expect(jobDescriptionText(description)).toBe(expected);
   });

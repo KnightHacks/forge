@@ -88,9 +88,10 @@ function decodeEntities(text: string) {
  * never pass the result to `dangerouslySetInnerHTML`.
  */
 export function jobDescriptionText(description: string) {
-  const source = /&lt;\/?[a-z]/i.test(description)
-    ? decodeEntities(description)
-    : description;
+  // With real tags present, an escaped one is text to show, such as Array<T>.
+  const escaped =
+    /&lt;\/?[a-z]/i.test(description) && !/<\/?[a-z][^>]*>/i.test(description);
+  const source = escaped ? decodeEntities(description) : description;
   const text = source
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/<li\b[^>]*>/gi, "\n• ")
