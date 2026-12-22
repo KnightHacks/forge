@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   jobDateLabel,
+  jobDescriptionBlocks,
   jobDescriptionText,
   jobLocationLabels,
 } from "~/app/_components/member/career/job-display";
@@ -110,5 +111,19 @@ describe("job details from sources", () => {
     ["&lt;p&gt;You&amp;rsquo;ll learn&lt;/p&gt;", "You’ll learn"],
   ])("shows a description as readable text", (description, expected) => {
     expect(jobDescriptionText(description)).toBe(expected);
+  });
+
+  it("splits text into headings, lists and paragraphs", () => {
+    expect(
+      jobDescriptionBlocks(
+        "We build robots.\n\nWhat you'll do\n• Write code\n• Ship it\n\nPay: $38/hr\n\nApply soon",
+      ),
+    ).toEqual([
+      { kind: "text", text: "We build robots." },
+      { kind: "heading", text: "What you'll do" },
+      { items: ["Write code", "Ship it"], kind: "list" },
+      { kind: "text", text: "Pay: $38/hr" },
+      { kind: "text", text: "Apply soon" },
+    ]);
   });
 });

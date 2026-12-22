@@ -5,7 +5,7 @@ export default function CareerLoading() {
     <main
       aria-busy="true"
       aria-label="Loading Career"
-      className="container max-w-6xl space-y-4 py-3 sm:py-6"
+      className="container max-w-4xl space-y-4 py-3 sm:py-6"
     >
       <div className="space-y-2">
         <Skeleton className="h-9 w-32" />

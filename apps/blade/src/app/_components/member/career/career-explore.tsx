@@ -1,13 +1,12 @@
 import type { RouterOutputs } from "@forge/api";
 import { JOB_BOARD } from "@forge/consts";
 import { cn } from "@forge/ui";
-import { Button } from "@forge/ui/button";
 
 import type { JobSummary } from "./job-display";
 import type { ExploreFilters } from "./params";
 import { RouteTransitionLink } from "~/app/_components/shared/route-transition-link";
 import { CareerExploreFilters } from "./career-explore-filters";
-import { CareerPagination, careerPanel, careerTextLink } from "./career-shared";
+import { CareerPagination, careerTextLink, CompanyMark } from "./career-shared";
 import { jobDateLabel, jobLocationLabels } from "./job-display";
 import { exploreHref, getExploreFilters } from "./params";
 
@@ -38,39 +37,27 @@ export function CareerExplore({
   } else if (filtered) emptyMessage = "No open jobs match these filters.";
 
   return (
-    <section aria-labelledby="explore-heading" className={careerPanel}>
+    <section aria-labelledby="explore-heading">
       <h2 id="explore-heading" className="sr-only">
         Explore Jobs
       </h2>
       <CareerExploreFilters
         activeCount={activeCount}
         cityLabel={result.cityLabel}
+        clearHref={
+          filtered
+            ? exploreHref({ ...getExploreFilters({}), sort: filters.sort })
+            : undefined
+        }
         filters={filters}
+        total={total}
       />
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-4 sm:px-6">
-        <p role="status" className="text-sm text-muted-foreground">
-          {total} open {total === 1 ? "job" : "jobs"}
-        </p>
-        {filtered && (
-          <Button asChild variant="ghost" className="-mr-4 min-h-11">
-            <RouteTransitionLink
-              href={exploreHref({
-                ...getExploreFilters({}),
-                sort: filters.sort,
-              })}
-              scroll={false}
-            >
-              Clear filters
-            </RouteTransitionLink>
-          </Button>
-        )}
-      </div>
       {result.jobs.length === 0 ? (
-        <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+        <p className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
           {emptyMessage}
         </p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="space-y-2.5">
           {result.jobs.map((job) => (
             <JobRow key={job.id} filters={filters} job={job} />
           ))}
@@ -99,37 +86,37 @@ function JobRow({
   );
   const date = jobDateLabel(job, filters);
   return (
-    <li className="sm:pointer-coarse:py-5 relative grid gap-x-4 gap-y-1 px-4 py-3 hover:bg-background/60 sm:grid-cols-[minmax(0,1fr)_11rem_10rem] sm:items-center sm:px-6">
-      <div className="min-w-0">
-        {/* The title's link covers the row; the company link sits above it. */}
-        <RouteTransitionLink
-          href={exploreHref(filters, { jobId: job.id })}
-          className="break-words font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-        >
-          {job.title}
-        </RouteTransitionLink>
-        <p className="break-words text-sm text-muted-foreground">
+    <li className="relative flex gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/60 sm:gap-4 sm:px-5">
+      <CompanyMark name={job.companyLabel} />
+      {/* The company leads so members can tell employers apart while scanning.
+          Its link sits above the title's, which covers the tile. */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
           <RouteTransitionLink
             href={exploreHref(filters, { companyKey: job.companyKey })}
             className={cn(
               careerTextLink,
-              // Reaches down, not up, so it doesn't cover the job title.
-              "pointer-coarse:before:-bottom-5 pointer-coarse:before:-top-1 z-10 text-foreground/90",
+              // Reaches up, not down, so it doesn't cover the job title.
+              "pointer-coarse:before:-bottom-1 pointer-coarse:before:-top-5 z-10 break-words font-semibold leading-5 no-underline hover:underline",
             )}
           >
             {job.companyLabel}
-          </RouteTransitionLink>{" "}
-          · {JOB_BOARD.JOB_TRACK_LABELS[job.track]}
+          </RouteTransitionLink>
+          <span className="shrink-0 text-xs text-muted-foreground sm:text-sm">
+            {date}
+          </span>
+        </div>
+        <RouteTransitionLink
+          href={exploreHref(filters, { jobId: job.id })}
+          className="block break-words text-sm after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        >
+          {job.title}
+        </RouteTransitionLink>
+        <p className="break-words text-sm text-muted-foreground">
+          {JOB_BOARD.JOB_TRACK_LABELS[job.track]} · {location}
+          {others.length > 0 && ` +${others.length} more`}
         </p>
       </div>
-      <p className="min-w-0 break-words text-sm text-muted-foreground">
-        {location}
-        {others.length > 0 && ` +${others.length} more`}
-        <span className="sm:hidden"> · {date}</span>
-      </p>
-      <p className="hidden text-right text-sm text-muted-foreground sm:block">
-        {date}
-      </p>
     </li>
   );
 }

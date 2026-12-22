@@ -106,3 +106,36 @@ export function jobDescriptionText(description: string) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+export type JobDescriptionBlock =
+  | { kind: "heading" | "text"; text: string }
+  | { items: string[]; kind: "list" };
+
+const BULLET = /^[•▪◦*-]\s+/;
+const HEADING_MAX_LENGTH = 60;
+
+/**
+ * Splits description text into headings, lists and paragraphs. Sources mark
+ * headings in too many ways to trust their tags, so a heading here is a short
+ * line with more text after it that doesn't end like a sentence.
+ */
+export function jobDescriptionBlocks(text: string) {
+  const lines = text.split("\n").filter((line) => line.trim());
+  const blocks: JobDescriptionBlock[] = [];
+  for (const [index, line] of lines.entries()) {
+    const last = blocks.at(-1);
+    if (BULLET.test(line)) {
+      const item = line.replace(BULLET, "");
+      if (last?.kind === "list") last.items.push(item);
+      else blocks.push({ items: [item], kind: "list" });
+      continue;
+    }
+    const heading =
+      line.length <= HEADING_MAX_LENGTH &&
+      index < lines.length - 1 &&
+      last?.kind !== "heading" &&
+      !/[.,;!]$|:\s/.test(line);
+    blocks.push({ kind: heading ? "heading" : "text", text: line });
+  }
+  return blocks;
+}

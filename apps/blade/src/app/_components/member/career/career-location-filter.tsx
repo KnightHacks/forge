@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 import { JOB_BOARD } from "@forge/consts";
+import { cn } from "@forge/ui";
 import { ResponsiveComboBox } from "@forge/ui/responsive-combo-box";
 
 import { api } from "~/trpc/react";
@@ -66,24 +68,34 @@ export function CareerLocationFilter({
   else if (query !== term || cities.isFetching) emptyMessage = "Searching…";
   else if (cities.isError) emptyMessage = "City search is unavailable.";
 
+  // The shared box has no arrow, so this one adds it to match the other filters.
   return (
-    <ResponsiveComboBox
-      triggerId={id}
-      triggerClassName="min-h-11"
-      buttonPlaceholder="Any location"
-      inputPlaceholder="City, state, or remote"
-      emptyMessage={emptyMessage}
-      items={options}
-      maxResults={options.length}
-      value={value ?? ANY_LOCATION}
-      getItemValue={(option) => option.value}
-      getItemLabel={(option) => option.label}
-      getItemSearchValue={(option) => option.searchText ?? option.label}
-      renderItem={(option) => option.label}
-      onSearchValueChange={setSearch}
-      onValueChange={(next) =>
-        onChange(next === ANY_LOCATION ? undefined : next)
-      }
-    />
+    <div className="relative">
+      <ResponsiveComboBox
+        triggerId={id}
+        triggerClassName={cn(
+          "min-h-11 pr-9",
+          !value && "text-muted-foreground",
+        )}
+        buttonPlaceholder="Any location"
+        inputPlaceholder="City, state, or remote"
+        emptyMessage={emptyMessage}
+        items={options}
+        maxResults={options.length}
+        value={value ?? ANY_LOCATION}
+        getItemValue={(option) => option.value}
+        getItemLabel={(option) => option.label}
+        getItemSearchValue={(option) => option.searchText ?? option.label}
+        renderItem={(option) => option.label}
+        onSearchValueChange={setSearch}
+        onValueChange={(next) =>
+          onChange(next === ANY_LOCATION ? undefined : next)
+        }
+      />
+      <ChevronDown
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2"
+        aria-hidden="true"
+      />
+    </div>
   );
 }

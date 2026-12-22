@@ -123,6 +123,10 @@ export default async function MemberCareerPage({
   }
 
   const tab = tabs.find(({ id }) => id === params.tab)?.id ?? "explore";
+  // An opened job or company stands alone. It links back to the list itself.
+  const detail =
+    tab === "explore" &&
+    (params.job !== undefined || params.companyView !== undefined);
   const filters = getPeopleFilters(params);
   const applications =
     tab === "applications" ? await api.jobBoard.listMyApplications() : null;
@@ -135,40 +139,62 @@ export default async function MemberCareerPage({
       sectionLabel="Career"
       session={session}
     >
-      <main className="container max-w-6xl space-y-4 py-3 sm:py-6">
-        <header>
-          <RouteTransitionLink
-            href="/member/dashboard"
-            className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-muted-foreground outline-offset-2 hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Member dashboard
-          </RouteTransitionLink>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-3xl font-semibold sm:text-4xl">Career</h1>
-            <CareerPingPreferences />
-          </div>
-        </header>
-        <nav
-          aria-label="Career views"
-          className="grid grid-cols-[1fr_min-content_1fr] gap-1 rounded-lg border border-border bg-muted p-1 sm:inline-grid sm:grid-cols-3"
-        >
-          {tabs.map(({ id, href, label }) => (
-            <RouteTransitionLink
-              key={id}
-              href={href}
-              aria-current={id === tab ? "page" : undefined}
-              className={cn(
-                "flex min-h-11 items-center justify-center rounded-md border px-1 text-center text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
-                id === tab
-                  ? "border-primary/60 bg-card text-foreground"
-                  : "border-transparent text-muted-foreground hover:bg-background/60 hover:text-foreground",
-              )}
+      <main
+        className={cn(
+          "container space-y-4 py-3 sm:py-6",
+          detail ? "max-w-3xl" : "max-w-4xl",
+        )}
+      >
+        {/* Wide screens get two rows, the page links above the title and tabs.
+            Phones have no room beside either link, so the tabs drop below. */}
+        {detail ? (
+          <h1 className="sr-only">Career</h1>
+        ) : (
+          <header className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto]">
+            {/* Links take their parent's color (globals.css), so it is set around them. */}
+            <div className="w-full text-muted-foreground hover:text-foreground sm:w-auto sm:justify-self-start">
+              <RouteTransitionLink
+                href="/member/dashboard"
+                className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium outline-offset-2"
+              >
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                Member dashboard
+              </RouteTransitionLink>
+            </div>
+            <h1 className="mr-auto text-3xl font-semibold sm:row-start-2">
+              Career
+            </h1>
+            <div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end">
+              <CareerPingPreferences />
+            </div>
+            <nav
+              aria-label="Career views"
+              className="col-span-2 grid w-full grid-cols-[1fr_min-content_1fr] gap-1 sm:flex sm:w-auto sm:gap-6 sm:justify-self-start lg:col-span-1 lg:col-start-2 lg:row-start-2"
             >
-              {label}
-            </RouteTransitionLink>
-          ))}
-        </nav>
+              {tabs.map(({ id, href, label }) => (
+                <RouteTransitionLink
+                  key={id}
+                  href={href}
+                  aria-current={id === tab ? "page" : undefined}
+                  className={cn(
+                    "group flex min-h-11 items-center justify-center rounded-sm border-b-2 px-1 text-center text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-0",
+                    id === tab ? "border-primary" : "border-transparent",
+                  )}
+                >
+                  <span
+                    className={
+                      id === tab
+                        ? undefined
+                        : "text-muted-foreground group-hover:text-foreground"
+                    }
+                  >
+                    {label}
+                  </span>
+                </RouteTransitionLink>
+              ))}
+            </nav>
+          </header>
+        )}
         {tab === "explore" && <ExploreTab params={params} />}
         {applications && <CareerApplications applications={applications} />}
         {people && <CareerPeople filters={filters} result={people} />}
