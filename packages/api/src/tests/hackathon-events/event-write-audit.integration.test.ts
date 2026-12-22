@@ -18,6 +18,7 @@ import { count, eq } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import type * as AuditServiceModule from "../../utils/audit/service";
@@ -175,8 +176,7 @@ describe.skipIf(!canRunDatabaseTests())(
           normalizedName: "scope workshop",
         })),
       );
-      await client.insert(knightHacks.Hacker).values({
-        age: 21,
+      await seedHackerProfiles(client, {
         discordUser: "event-audit-hacker",
         dob: "2005-01-01",
         email: "event-audit-hacker@example.test",
@@ -188,8 +188,6 @@ describe.skipIf(!canRunDatabaseTests())(
         phoneNumber: "4070000711",
         school: "University of Central Florida",
         shirtSize: "M",
-        survey1: "",
-        survey2: "",
         userId: ACTOR_ID,
       });
       caller = await officerCaller();
@@ -456,7 +454,8 @@ describe.skipIf(!canRunDatabaseTests())(
       await client.insert(knightHacks.Event).values(eventValues());
       await client.insert(knightHacks.HackerAttendee).values({
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_ID,
+        profileId: HACKER_ID,
+        profileRevisionId: HACKER_ID,
         id: ATTENDEE_ID,
         status: "checkedin",
       });

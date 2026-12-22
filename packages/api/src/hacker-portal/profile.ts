@@ -2,14 +2,12 @@ import type { HackerProfileFields } from "@forge/hacker-sdk/contracts";
 import { and, eq, gt, inArray, notInArray } from "@forge/db";
 import {
   Hackathon,
-  Hacker,
   HackerAttendee,
   HackerProfile,
   HackerProfileRevision,
 } from "@forge/db/schemas/knight-hacks";
 
 import type { TransactionDb } from "../utils/db";
-import { deriveAgeOnDate } from "../utils/hacker-portal/policy";
 import { portalFailure } from "./trpc";
 
 export function deriveDiscordProfileIdentity(input: {
@@ -31,29 +29,6 @@ export function revisionValues(
   return { ...fields, createdBy: userId, profileId, revision };
 }
 
-export function legacyHackerValues(
-  fields: HackerProfileFields,
-  input: {
-    firstTime: boolean;
-    survey1: string;
-    survey2: string;
-    userId: string;
-  },
-  at = new Date(),
-) {
-  return {
-    ...fields,
-    age: deriveAgeOnDate(fields.dob, at) ?? 0,
-    agreesToMLHCodeOfConduct: false,
-    agreesToMLHDataSharing: false,
-    agreesToReceiveEmailsFromMLH: false,
-    isFirstTime: input.firstTime,
-    survey1: input.survey1,
-    survey2: input.survey2,
-    userId: input.userId,
-  };
-}
-
 export async function lockMutableFutureProfileApplications({
   now,
   profileId,
@@ -66,7 +41,6 @@ export async function lockMutableFutureProfileApplications({
   return tx
     .select({
       attendeeId: HackerAttendee.id,
-      hackerId: HackerAttendee.hackerId,
     })
     .from(HackerAttendee)
     .innerJoin(Hackathon, eq(Hackathon.id, HackerAttendee.hackathonId))
@@ -81,12 +55,14 @@ export async function lockMutableFutureProfileApplications({
 }
 
 export async function createOrReviseProfile({
+  actorId,
   expectedRevision,
   fields,
   now,
   tx,
   userId,
 }: {
+  actorId?: string;
   expectedRevision?: number;
   fields: HackerProfileFields;
   now: Date;
@@ -107,7 +83,7 @@ export async function createOrReviseProfile({
     if (!profile) throw new Error("Failed to create hacker profile.");
     const [revision] = await tx
       .insert(HackerProfileRevision)
-      .values(revisionValues(profile.id, 1, fields, userId))
+      .values(revisionValues(profile.id, 1, fields, actorId ?? userId))
       .returning();
     if (!revision) throw new Error("Failed to create hacker profile revision.");
     return { changed: true, profile, revision };
@@ -151,7 +127,7 @@ export async function createOrReviseProfile({
   const [revision] = await tx
     .insert(HackerProfileRevision)
     .values({
-      ...revisionValues(current.id, nextRevision, fields, userId),
+      ...revisionValues(current.id, nextRevision, fields, actorId ?? userId),
       resumeUrl: current.resumeUrl,
     })
     .returning();
@@ -171,19 +147,6 @@ export async function createOrReviseProfile({
         inArray(
           HackerAttendee.id,
           futureApplications.map((row) => row.attendeeId),
-        ),
-      );
-    await tx
-      .update(Hacker)
-      .set({
-        ...fields,
-        age: deriveAgeOnDate(fields.dob, now) ?? 0,
-        resumeUrl: profile.resumeUrl,
-      })
-      .where(
-        inArray(
-          Hacker.id,
-          futureApplications.map((row) => row.hackerId),
         ),
       );
   }

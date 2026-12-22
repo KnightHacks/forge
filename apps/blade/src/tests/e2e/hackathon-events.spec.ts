@@ -10,11 +10,11 @@ import {
   EventTag,
   Hackathon,
   HackathonClass,
-  Hacker,
   HackerAttendee,
   HackerDiscordRoleGrant,
   HackerEventAttendee,
 } from "@forge/db/schemas/knight-hacks";
+import { seedHackerProfiles } from "@forge/db/testing";
 
 const ADMIN_ID = "00000000-0000-4000-8000-000000000a01";
 const ADMIN_ROLE_ID = "00000000-0000-4000-8000-000000000a02";
@@ -44,7 +44,6 @@ async function cleanupFixtures() {
     .delete(HackerDiscordRoleGrant)
     .where(eq(HackerDiscordRoleGrant.hackathonId, HACKATHON_ID));
   await db.delete(HackerAttendee).where(eq(HackerAttendee.id, ATTENDEE_ID));
-  await db.delete(Hacker).where(eq(Hacker.id, HACKER_ID));
   await db.delete(Event).where(eq(Event.id, EVENT_ID));
   await db.delete(EventTag).where(eq(EventTag.hackathonId, HACKATHON_ID));
   await db
@@ -149,29 +148,26 @@ test.describe("Hackathon event and check-in critical flow", () => {
       visibilityRevision: 1,
       visibilityRoles: [],
     });
-    await db.insert(Hacker).values({
-      age: 15,
+    await seedHackerProfiles(db, {
       discordUser: "e2e-minor",
       dob: "2011-01-01",
       email: "minor-hacker@example.test",
       firstName: "Minor",
       gradDate: "2030-05-01",
       id: HACKER_ID,
-      isFirstTime: true,
       lastName: "Hacker",
       levelOfStudy: "Undergraduate University (3+ year)",
       phoneNumber: "4075550101",
       school: "University of Central Florida",
       shirtSize: "M",
-      survey1: "",
-      survey2: "",
       userId: HACKER_USER_ID,
     });
     await db.insert(HackerAttendee).values({
       hackathonId: HACKATHON_ID,
-      hackerId: HACKER_ID,
+      profileId: HACKER_ID,
+      profileRevisionId: HACKER_ID,
       id: ATTENDEE_ID,
-      isFirstTime: null,
+      isFirstTime: true,
       isVip: true,
       status: "confirmed",
     });
@@ -501,10 +497,5 @@ test.describe("Hackathon event and check-in critical flow", () => {
       points: 25,
       status: "checkedin",
     });
-    const [profile] = await db
-      .select({ isFirstTime: Hacker.isFirstTime })
-      .from(Hacker)
-      .where(eq(Hacker.id, HACKER_ID));
-    expect(profile?.isFirstTime).toBe(false);
   });
 });

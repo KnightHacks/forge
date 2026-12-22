@@ -1,8 +1,6 @@
 # Forge Engineering Principles
 
-These principles describe the Forge/Blade architecture for agentic work. They are intentionally opinionated so humans and agents write SRDs consistently instead of letting every implementation depend on what the model feels like that day.
-
-Current Forge architecture, maintained documentation, and nearby code are the starting point. Preserve established behavior and boundaries; challenge accidental debt only when the task scope and SRD support it.
+Read the [global decisions](../contributing/principles.md#global-decisions) and the affected capability before implementing a change. Check current callers and tests.
 
 ## Product/architecture philosophy
 
@@ -20,7 +18,7 @@ packages/ui           # app-agnostic UI primitives
 packages/auth         # auth/session integration and shared auth helpers
 ```
 
-Domain concepts like hackathons, members, hackers, forms, issues, judging, Discord operations, and guild profiles are primarily owned by `@forge/api`, not by a proliferation of domain packages. Create new packages only when an SRD proves a stable cross-client boundary is needed.
+Domain concepts like hackathons, members, hackers, forms, issues, judging, Discord operations, and guild profiles are primarily owned by `@forge/api`, not by a proliferation of domain packages. Create new packages only when a design proves a stable cross-client boundary is needed.
 
 The platform should optimize for durability and maintainability outside of Dev. A non-dev officer should be able to configure recurring organizational changes where practical instead of requiring code edits every time.
 
@@ -60,7 +58,7 @@ Before editing code, read the relevant current Forge docs:
 - `CONTRIBUTING.md`
 - `docs/REPO-CONVENTIONS.md`
 - `docs/DATABASE-USAGE.md` before schema/table/query semantics changes
-- the relevant `spec.md`, `srd.md`, `test-cases.md`, and `status.md` for feature work
+- the relevant OpenSpec scenarios, decision records and verification map entry
 
 ## React and Next.js principles
 
@@ -75,7 +73,7 @@ Before editing code, read the relevant current Forge docs:
 - Create and maintain custom hooks when they express reusable client behavior, data/mutation orchestration, or UI state transitions. Hooks should have product-intent names and hide noisy tRPC/react-query mechanics from components when reuse or clarity warrants it.
 - Avoid `useEffect` for derived state, simple data shaping, or work that can happen in server reads, tRPC/react-query, form handlers, or memoized derivations.
 - Use memoization intentionally for derived values or expensive computations. Do not cargo-cult `useMemo`/`useCallback`, but do avoid repeated ad-hoc derivations that make components noisy.
-- Keep the current app-router `_components` style unless an SRD justifies a different structure.
+- Keep the current app-router `_components` style unless a design justifies a different structure.
 - Organize Blade components by usage/intent, for example:
 
 ```txt
@@ -88,14 +86,14 @@ apps/blade/src/app/_components/shared/...
 
 ## Sharing and package boundaries
 
-Shared code is expensive. Move code to a package only when reuse is real, the boundary is stable, and the SRD explains why the code belongs there.
+Shared code is expensive. Move code to a package only when reuse is real, the boundary is stable, and the design explains why the code belongs there.
 
 - `apps/*` should ingest platform capabilities, not duplicate them.
 - `@forge/api` is the main platform capability layer.
 - `@forge/db` owns schemas, the DB client, migrations, relations/types, and Drizzle exports. It must not own product queries or business workflows.
 - Product queries and mutations live in `@forge/api`, near the tRPC routers that need them.
 - Discord bots and cron jobs should use the same platform APIs/capabilities as web apps where practical. Wire tRPC access for non-web clients rather than duplicating business logic.
-- Non-web clients inside the monorepo/runtime should prefer server-side tRPC callers. Use HTTP clients only when crossing process/deployment boundaries or when an SRD explicitly requires it.
+- Non-web clients inside the monorepo/runtime should prefer server-side tRPC callers. Use HTTP clients only when crossing process/deployment boundaries or when a design explicitly requires it.
 - `@forge/validators` owns reusable validators and form/API schemas.
 - `@forge/ui` owns app-agnostic primitives.
 - Blade app components own Blade-specific composition and feature UI.
@@ -123,7 +121,7 @@ Prefer code that a maintainer can read in the place they naturally look first.
 - Organize routers by product intent/domain, often close to DB objects but not mechanically one-router-per-table. Examples: hackers, hackathons, members, forms.
 - It is acceptable for tRPC procedures to contain business workflow logic directly. Do not create separate service files just for architectural purity.
 - Keep procedures maintainable: auth/permission gate, input validation, focused DB/workflow logic, standardized error handling, typed output.
-- Business logic should primarily live in `@forge/api` and tRPC procedures unless an SRD justifies a reusable platform package.
+- Business logic should primarily live in `@forge/api` and tRPC procedures unless a design justifies a reusable platform package.
 - Multi-step/multi-table mutations should use transactions when consistency requires it. The API layer owns that decision.
 
 ## tRPC API documentation and LLM context
@@ -140,19 +138,19 @@ Desired direction:
 - keep business logic in tRPC
 - do not expose REST for internal business APIs
 - generate an API/spec manifest for humans and LLMs from tRPC routers, validators, procedure names, access policy, and JSDoc/Zod descriptions
-- use generated docs as context for agents, SRDs, test-case generation, and non-web clients
+- use generated docs as context for agents, Designs, test-case generation, and non-web clients
 - avoid hand-maintaining duplicated API docs when the router/schema can be the source
 
-SRDs that create or reshape routers should consider whether the router needs documentation metadata, Zod `.describe()` strings, or comments that improve generated API context.
+Designs that create or reshape routers should consider whether the router needs documentation metadata, Zod `.describe()` strings, or comments that improve generated API context.
 
 ## Database principles
 
 - `@forge/db` is schemas plus DB client plus migration machinery.
 - Do not put product queries, business workflows, Discord calls, email sends, auth gates, or UI-oriented helpers in `@forge/db`.
 - Queries should live in `@forge/api`, close to the router/procedure that needs them.
-- Migration commands live in the DB package, but migration planning belongs in the feature/change `srd.md` by default.
-- SRDs that touch production data should include data-change flows, caveats, validation expectations, rollout plans, and rollback notes.
-- Create a separate `migration.md` only if the migration plan becomes too large or operationally complex for the SRD.
+- Migration commands live in the DB package, but migration planning belongs in the PR or linked runbook by default.
+- Designs that touch production data should include data-change flows, caveats, validation expectations, rollout plans, and rollback notes.
+- Create a separate `migration.md` only if the migration plan becomes too large or operationally complex for the design.
 
 ## Auth, Discord, and permission principles
 
@@ -173,7 +171,7 @@ Examples include:
 - guild profile management
 - Discord bot/client workflows
 
-Access policy must be explicit in every SRD. Model access as tiers:
+Access policy must be explicit in every design. Model access as tiers:
 
 1. unauthenticated/public
 2. logged-in user
@@ -191,9 +189,9 @@ A core Forge review question:
 
 > Would this require a developer change next year?
 
-If yes, the SRD should explain why hard-coding is acceptable or define a path to admin-configurable data.
+If yes, the design should explain why hard-coding is acceptable or define a path to admin-configurable data.
 
-Hard rule of thumb: if a value changes by semester, hackathon, officer team, sponsor cycle, role, event, season, or Discord server configuration, it should not be hard-coded unless the SRD explicitly justifies it.
+Hard rule of thumb: if a value changes by semester, hackathon, officer team, sponsor cycle, role, event, season, or Discord server configuration, it should not be hard-coded unless the design explicitly justifies it.
 
 Configuration should primarily live in DB tables managed through Blade admin UI, not scattered constants, YAML files, or environment variables. Env vars should be reserved for deployment/runtime secrets and infrastructure configuration, not routine organizational state.
 
@@ -209,7 +207,7 @@ Baseline configurable domains include:
 - CSV imports/exports
 - results tabs and operational reporting
 
-Avoid generic config blobs unless an SRD proves they are safer than domain-specific tables. Domain-specific admin-managed tables are preferred.
+Avoid generic config blobs unless a design proves they are safer than domain-specific tables. Domain-specific admin-managed tables are preferred.
 
 ## Validation principles
 
@@ -225,13 +223,13 @@ packages/validators/src/hackathon.ts
 packages/validators/src/application.ts
 ```
 
-- Local one-off schemas should be rare and justified by the SRD or kept truly local if not reusable.
+- Local one-off schemas should be rare and justified by the design or kept truly local if not reusable.
 - Do not infer validation rules from UI alone.
 
 ## Error-handling and UX principles
 
 - Prefer standardized `TRPCError` usage and consistent error classes/messages over ad-hoc failure behavior.
-- Avoid typed result-object patterns everywhere unless an SRD explains why they are better for that boundary.
+- Avoid typed result-object patterns everywhere unless a design explains why they are better for that boundary.
 - Every mutation should consider a standard responsive UX pattern: pending/loading state, success state, error state, safe user-facing messages, and accessible feedback.
 - Use tRPC/react-query mutation hooks such as `onSuccess`, `onError`, `onSettled`, and completion states to build responsive, accessible user feedback.
 - Error messages shown to users should be safe and centralized where practical.
@@ -239,7 +237,7 @@ packages/validators/src/application.ts
 
 ## Frontend design-system principles
 
-Frontend work should consult the Blade design system/design guidance when available. If a feature changes visual patterns, layout primitives, component styling, or user interaction conventions, the SRD should reference the relevant design-system doc or note that one is missing.
+Frontend work should consult the Blade design system/design guidance when available. If a feature changes visual patterns, layout primitives, component styling, or user interaction conventions, the design should reference the relevant design-system doc or note that one is missing.
 
 Agents should use existing UI primitives and Blade conventions before inventing new visual patterns.
 
@@ -251,7 +249,7 @@ Testing strategy should mix integration, unit, and selected UI/E2E coverage.
 - Vitest is the intended default for unit and package/app integration tests.
 - Playwright should be used for important end-to-end/user-path coverage.
 - UI E2E should be reserved for high-value paths rather than every component.
-- Tests should be written/generated from `test-cases.md` before implementation when practical.
+- Tests should be written/generated from OpenSpec scenarios before implementation when practical.
 - Tests should live per app/package rather than in one global tests package, so targeted package/app commands can run them.
 - React apps should expose `test`, `test:watch`, `e2e`, `analyze:react`, and `analyze:react:changed` scripts in their own `package.json` so Turbo/pnpm filters can target them.
 - Core platform packages should expose `test`/`test:watch` scripts as the default place for unit/integration tests.
@@ -302,13 +300,13 @@ pnpm analyze:react:all
 pnpm --filter=@forge/blade analyze:react
 ```
 
-Use React analysis before broad frontend refactors or when an SRD needs component-surface context. For pre-commit checks, prefer `pnpm analyze:react:changed` so a scoped change is not blocked by unrelated existing React debt. Use `pnpm analyze:react:all` or filtered package scripts when intentionally auditing an app/package.
+Use React analysis before broad frontend refactors or when a design needs component-surface context. For pre-commit checks, prefer `pnpm analyze:react:changed` so a scoped change is not blocked by unrelated existing React debt. Use `pnpm analyze:react:all` or filtered package scripts when intentionally auditing an app/package.
 
-React analyzer is useful for component-surface context: exported components, props, optionality, and wrapper patterns. It is not a complete React quality linter. Pair it with TypeScript, ESLint/react-hooks, review against these principles, and SRD/test expectations for proper hook design, accessibility, loading/error states, and data flow.
+React analyzer is useful for component-surface context: exported components, props, optionality, and wrapper patterns. It is not a complete React quality linter. Pair it with TypeScript, ESLint/react-hooks, review against these principles, and design/test expectations for proper hook design, accessibility, loading/error states, and data flow.
 
 Agent-driven browser verification is supported through the repo-level Playwright skill and package `e2e` scripts. Use it for high-value flows, visual/runtime validation, form workflows, and accessibility/user-state checks that static analysis cannot prove.
 
-Future SRDs may add feature-specific CLIs or static analyzers, especially for React/Next patterns, accessibility, route conventions, dependency boundaries, or forbidden hard-coded configuration. Do not add a new analyzer casually; document why it is useful, how to run it, and what failure means.
+Future Designs may add feature-specific CLIs or static analyzers, especially for React/Next patterns, accessibility, route conventions, dependency boundaries, or forbidden hard-coded configuration. Do not add a new analyzer casually; document why it is useful, how to run it, and what failure means.
 
 ## Real Forge commands
 
@@ -348,7 +346,7 @@ git diff
 
 Before committing, the diff should answer:
 
-- Which spec/SRD/test case does this implement?
+- Which OpenSpec scenario does this implement?
 - Which apps/packages are touched?
 - Which shared consumers could be affected?
 - Which tests/checks were run?
@@ -358,4 +356,4 @@ Before committing, the diff should answer:
 
 - Never commit secrets, `.env` files, tokens, credentials, private keys, or production data.
 - Do not log secrets or sensitive user data.
-- Do not alter auth, permissions, payments, email, uploads, deployment, or database schema without explicit SRD coverage and human approval.
+- Do not alter auth, permissions, payments, email, uploads, deployment, or database schema without explicit design coverage and human approval.

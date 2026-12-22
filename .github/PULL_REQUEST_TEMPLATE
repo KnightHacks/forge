@@ -30,6 +30,10 @@ This could include:
 - Any other relevant information
 -->
 
+## Behavior and evidence
+
+<!-- Link the scenario IDs and decisions affected, or briefly explain why the contract stays the same. Include the command, expected outcome, result, untested paths and any rollout or rollback constraints. Redact sensitive data. -->
+
 ## Checklist
 
 <!--

@@ -1,156 +1,42 @@
-# Forge Agent Instructions
+# Work on Forge
 
-Forge work follows `docs/agentic-development/README.md` and `docs/agentic-development/forge-engineering-principles.md`. Develop on a task branch rather than directly on `main`. When changing shared packages, verify every affected consumer. For meaningful React changes, run `pnpm analyze:react:changed` before committing.
+Start with the [README](README.md) and [contribution guide](CONTRIBUTING.md). Check the [vocabulary](docs/vocabulary.md) before choosing a record or role.
 
-## Feature artifacts
+## Before implementation
 
-For meaningful feature/change planning, use `.forge/features/<feature-slug>/` bundles:
-
-```txt
-.forge/features/<feature-slug>/
-  spec.md
-  srd.md
-  test-cases.md
-  status.md
-```
-
-Instantiate a bundle with:
-
-```bash
-pnpm forge:feature <feature-slug> "<Feature Name>"
-```
-
-Before filling or implementing a bundle, read `docs/agentic-development/README.md`. Keep the feature's `status.md` updated with phase, decisions, open questions, task progress, validation, and PR/issue links. Spec/SRD/test-case work should reverse-prompt and challenge the human rather than guessing missing details.
-
-## Frontend design work
-
-For meaningful UI work, follow `docs/agentic-development/frontend-design-skill.md` before implementation. For Blade UI work, read `apps/blade/DESIGN_SYSTEM.md` as the active design contract before changing layouts, colors, cards, forms, dashboards, navigation, icons, animation, or profile/upload UI. Treat the active design system as a product constraint: use the existing tokens, components, and visual language first, then make one deliberate domain-specific move that fits Knight Hacks. Check real screenshots before calling UI work done.
-
-Instructions for AI coding agents working in Forge, including Codex, Claude Code, and similar tools.
-
-Forge is a public Knight Hacks monorepo. Treat agent output as production-quality contribution work, not throwaway code.
+Read all five [global decisions](docs/contributing/principles.md#global-decisions) before implementing any change. Find the affected [OpenSpec capabilities](openspec/specs/) and follow their decision links. If a capability is missing, search [the decision records](docs/decisions/) by feature. Check which global decisions apply. If a change conflicts with one, flag the conflict by ID before changing the behavior.
 
 ## Before editing
 
-Read the relevant project context first:
+Create a task branch before editing. Keep `main` clean. For nontrivial work, tell the contributor the goal, affected apps and packages, likely files, checks and assumptions. Ask about unclear requirements and tradeoffs. Prefer a written plan for changes across files, packages, schemas, dependencies or interface behavior.
 
-- `README.md`
-- `CONTRIBUTING.md`
-- `docs/GETTING-STARTED.md`
-- `docs/GITHUB-ETIQUETTE.md`
-- `docs/REPO-CONVENTIONS.md` for Blade and `packages/*` placement/boundary rules
-- `docs/DATABASE-USAGE.md` before changing DB schemas, DB queries, or table semantics
-- Any task-relevant files in `docs/`
+Read the [feature workflow](docs/agentic-development/README.md) and [engineering principles](docs/agentic-development/forge-engineering-principles.md). Search for existing patterns before adding a dependency, route, helper, schema field, component or workflow.
 
-Search for existing patterns before adding new helpers, components, dependencies, routes, schema fields, or workflows. Follow `docs/REPO-CONVENTIONS.md` when deciding where constants, utilities, tRPC routers, DB code, and UI components belong. Follow `docs/DATABASE-USAGE.md` when deciding what a table or ambiguous column represents.
+| Task                                 | Read before changing it                                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Environment or setup                 | [Getting started](docs/GETTING-STARTED.md)                                                                                              |
+| File placement or package boundaries | [Repository conventions](docs/REPO-CONVENTIONS.md)                                                                                      |
+| Schema, query or table meaning       | [Database usage](docs/DATABASE-USAGE.md) and [migrations](packages/db/README.md)                                                        |
+| Access control                       | [API guide](docs/API-AND-PERMISSIONS.md) and the relevant [server checks](packages/api/src/trpc.ts)                                     |
+| Interface design                     | [Frontend guidance](docs/agentic-development/frontend-design-skill.md) and, for Blade, the [design system](apps/blade/DESIGN_SYSTEM.md) |
+| Documentation                        | [Writing guide](docs/writing.md)                                                                                                        |
+| Task-specific skills                 | [Skill index](docs/agentic-development/agent-skills.md)                                                                                 |
+| Branches, commits and pull requests  | [GitHub etiquette](docs/GITHUB-ETIQUETTE.md)                                                                                            |
 
-## Reverse-prompt and branch first
+Use the [feature map](docs/verification/features.md) to find the entry point and first test. Read the relevant [flows](docs/verification/flows.md). Preserve decision, requirement and scenario IDs. Update affected specs and the map in the same PR. If behavior stays the same, explain briefly in the PR. Keep temporary plans and verification logs out of maintained specs.
 
-Before non-trivial edits, restate the task back to the human:
+## Keep changes in scope
 
-- goal
-- intended app/package scope
-- likely files involved
-- planned checks
-- assumptions, tradeoffs, or unclear requirements
+Change one app and the packages it needs unless the task names other apps. Share behavior across packages only when multiple consumers need it. Check every affected consumer. Review `git diff` and `git status` for unrelated changes, generated files and untracked work.
 
-Prefer plan mode or an explicit written plan for multi-file, cross-package, database, dependency, or UI behavior changes. Ask for clarification when scope is ambiguous.
+Get explicit human approval before changing schemas, migrations, dependencies, environment variables, authentication, authorization, payments, email, uploads, deployment, repository tooling, lint, formatting settings or CI. Preserve existing migrations. Never commit secrets, local configuration, production data or sensitive artifacts.
 
-As soon as changes are proposed or approved, create a task branch before editing. Do not work directly on `main`.
+Use existing UI tokens and components. Choose one visual detail that helps with the specific task. Inspect desktop and mobile screenshots for meaningful UI changes.
 
-## Keep scope tight
+## Before committing
 
-Make the smallest change that correctly accomplishes the task.
+Run `pnpm forge:check` and `pnpm forge:specs`. Use [verify-forge](.claude/skills/verify-forge/SKILL.md) for evidence. Run `pnpm format`, `pnpm lint` and `pnpm typecheck` from the root. For meaningful React changes, also run `pnpm analyze:react:changed`. Run relevant tests, builds and migration checks. Follow the [submission checklist](CONTRIBUTING.md#verify-the-result).
 
-Forge is a monorepo. A PR should usually be scoped to one `apps/*` app plus only the `packages/*` changes that app truly needs.
+Remove debugging code and abandoned experiments. Do not hide failures with `any`, broad casts, lint suppressions or ignored promises. Explain any necessary exception.
 
-- `apps/club` changes should not alter Blade behavior.
-- `apps/blade` changes should not alter Club behavior.
-- Do not touch other apps unless the task explicitly names them.
-- Put shared behavior in `packages/*` only when multiple consumers need it.
-- If changing `packages/*`, consider and test the affected consumers.
-
-Use the diff constantly to police scope:
-
-```bash
-git diff --stat
-git diff --name-only
-git diff
-```
-
-Remove unrelated edits before committing. Do not bundle cleanup, formatting churn, renames, refactors, dependency upgrades, or opportunistic fixes with the requested change.
-
-## Preserve existing behavior
-
-Follow existing project patterns. Avoid speculative architecture or future-proofing unless the issue explicitly calls for it.
-
-Get explicit human approval before changing:
-
-- database schemas or generated Drizzle migrations
-- dependencies
-- environment variables
-- authentication, authorization, payments, email, uploads, or deployment behavior
-- repo-wide tooling, lint, formatter, or CI settings
-
-Never commit secrets, `.env` files, tokens, credentials, private keys, production data, or sensitive generated artifacts.
-
-## Required checks before committing
-
-Before any commit, run from the repo root:
-
-```bash
-pnpm format
-pnpm lint
-pnpm typecheck
-```
-
-If relevant, also run targeted checks such as:
-
-```bash
-pnpm build
-pnpm --filter=@forge/blade typecheck
-pnpm --filter=@forge/club typecheck
-pnpm db:generate
-pnpm db:migrate
-```
-
-Do not claim a check passed unless it actually ran and passed. If blocked, report the exact command and error.
-
-## Commit and PR hygiene
-
-Follow `docs/GITHUB-ETIQUETTE.md` for branch names, commits, PR titles, labels, and issue references.
-
-If auto-committing AI-assisted work, include an LLM co-author trailer:
-
-```text
-Co-authored-by: Codex <codex@openai.com>
-Co-authored-by: Claude <claude@anthropic.com>
-```
-
-Use the accurate tool/model name when different.
-
-Agent-assisted PRs should summarize:
-
-- what changed
-- what scoped the work
-- checks run and results
-- screenshots/video for UI changes
-- assumptions, limitations, or follow-up work
-
-## Communication expectations
-
-Be explicit about uncertainty. Ask technical questions early instead of guessing. Encourage discussion when multiple reasonable approaches exist, especially for shared packages, schema design, permissions, or UX behavior.
-
-Final updates should include files changed, key decisions, checks run, and anything intentionally left out of scope.
-
-## Hard rules
-
-Do not:
-
-- fabricate test results, screenshots, logs, or command output
-- mark PR checklist items as complete unless true
-- bypass type or lint errors with `any`, broad casts, `eslint-disable`, or ignored promises unless justified
-- edit unrelated apps/packages to make a change appear to work
-- delete or rewrite migrations casually
-- commit secrets or local-only config
-- leave debug logging, dead code, or commented-out experiments behind
+For automated commits, include the correct co-author trailer, such as `Co-authored-by: Codex <codex@openai.com>`. Report changed files, decisions, checks, limitations and deferred work. Include the command and error for blocked checks. Claim only results you observed. Mark checklist items complete only after verification.

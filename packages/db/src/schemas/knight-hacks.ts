@@ -418,56 +418,6 @@ export const Member = createTable(
   }),
 );
 
-export const Hacker = createTable("hacker", (t) => ({
-  id: t.uuid().notNull().primaryKey().defaultRandom(),
-  userId: t
-    .uuid()
-    .notNull()
-    .references(() => User.id, { onDelete: "cascade" }),
-  firstName: t.varchar({ length: 255 }).notNull(),
-  lastName: t.varchar({ length: 255 }).notNull(),
-  gender: genderEnum().default("Prefer not to answer").notNull(),
-  discordUser: t.varchar({ length: 255 }).notNull(),
-  age: t.integer().notNull(),
-  country: t
-    .text({ enum: FORMS.COUNTRIES })
-    .notNull()
-    .default("United States of America"),
-  email: t.varchar({ length: 255 }).notNull(),
-  phoneNumber: t.varchar({ length: 255 }).notNull(),
-  school: t.text().notNull(),
-  levelOfStudy: t.text({ enum: FORMS.LEVELS_OF_STUDY }).notNull(),
-  major: t.text({ enum: FORMS.MAJORS }).notNull().default("Computer Science"),
-  raceOrEthnicity: raceOrEthnicityEnum()
-    .default("Prefer not to answer")
-    .notNull(),
-  shirtSize: shirtSizeEnum().notNull(),
-  githubProfileUrl: t.varchar({ length: 255 }),
-  linkedinProfileUrl: t.varchar({ length: 255 }),
-  websiteUrl: t.varchar({ length: 255 }),
-  resumeUrl: t.varchar({ length: 255 }),
-  dob: t.date().notNull(),
-  gradDate: t.date().notNull(),
-  survey1: t.text("survey_1").notNull(),
-  survey2: t.text("survey_2").notNull(),
-  isFirstTime: t.boolean("is_first_time").default(false),
-  foodAllergies: t.text("food_allergies"),
-  agreesToReceiveEmailsFromMLH: t
-    .boolean("agrees_to_receive_emails_from_mlh")
-    .default(false),
-  agreesToMLHCodeOfConduct: t
-    .boolean("agrees_to_mlh_code_of_conduct")
-    .default(false),
-  agreesToMLHDataSharing: t
-    .boolean("agrees_to_mlh_data_sharing")
-    .default(false),
-  dateCreated: t.date().notNull().defaultNow(),
-  timeCreated: t.time().notNull().defaultNow(),
-}));
-
-export type InsertHacker = typeof Hacker.$inferInsert;
-export type SelectHacker = typeof Hacker.$inferSelect;
-
 /** One reusable participant profile, independent of any yearly application. */
 export const HackerProfile = createTable(
   "hacker_profile",
@@ -530,10 +480,6 @@ export const HackerProfileRevision = createTable(
       .uuid()
       .notNull()
       .references(() => HackerProfile.id, { onDelete: "cascade" }),
-    legacyHackerId: t
-      .uuid()
-      .unique()
-      .references(() => Hacker.id, { onDelete: "set null" }),
     revision: t.integer().notNull(),
     firstName: t.varchar({ length: 255 }).notNull(),
     lastName: t.varchar({ length: 255 }).notNull(),
@@ -581,6 +527,31 @@ export type InsertHackerProfileRevision =
   typeof HackerProfileRevision.$inferInsert;
 export type SelectHackerProfileRevision =
   typeof HackerProfileRevision.$inferSelect;
+
+/**
+ * Legacy rows with a matching revision but no attributable application.
+ * Owner-only history. These flags never establish consent for an event.
+ */
+export const UnlinkedHackerHistory = createTable(
+  "unlinked_hacker_history",
+  (t) => ({
+    legacyId: t.uuid().primaryKey(),
+    profileRevisionId: t
+      .uuid()
+      .notNull()
+      .unique()
+      .references(() => HackerProfileRevision.id, { onDelete: "cascade" }),
+    age: t.integer().notNull(),
+    survey1: t.text().notNull(),
+    survey2: t.text().notNull(),
+    isFirstTime: t.boolean(),
+    agreesToReceiveEmailsFromMlh: t.boolean(),
+    agreesToMlhCodeOfConduct: t.boolean(),
+    agreesToMlhDataSharing: t.boolean(),
+    dateCreated: t.date().notNull(),
+    timeCreated: t.time().notNull(),
+  }),
+).enableRLS();
 
 /** Versioned legal text that a participant accepts for one lifecycle stage. */
 export const HackathonAgreementDefinition = createTable(
@@ -921,7 +892,6 @@ export type InsertMember = typeof Member.$inferInsert;
 export type SelectMember = typeof Member.$inferSelect;
 
 export const InsertMemberSchema = createInsertSchema(Member);
-export const InsertHackerSchema = createInsertSchema(Hacker);
 
 export const Employment = createTable(
   "employment",
@@ -1416,18 +1386,14 @@ export const HackerAttendee = createTable(
   "hacker_attendee",
   (t) => ({
     id: t.uuid().notNull().primaryKey().defaultRandom(),
-    hackerId: t
+    profileId: t
       .uuid()
       .notNull()
-      .references(() => Hacker.id, {
+      .references(() => HackerProfile.id, {
         onDelete: "cascade",
       }),
-    /** Canonical identity for SDK applications; nullable for mixed-version writers. */
-    profileId: t.uuid().references(() => HackerProfile.id, {
-      onDelete: "restrict",
-    }),
     /** Sponsor-visible immutable revision pinned for this hackathon. */
-    profileRevisionId: t.uuid(),
+    profileRevisionId: t.uuid().notNull(),
     hackathonId: t
       .uuid()
       .notNull()
@@ -1441,6 +1407,7 @@ export const HackerAttendee = createTable(
       .notNull()
       .default("pending"),
     timeApplied: t.timestamp().notNull().defaultNow(),
+    ageAtApplication: t.integer(),
     timeConfirmed: t.timestamp(),
     points: t.integer().notNull().default(0),
     /** Assigned at check-in to whichever class currently has the fewest people. */
@@ -1530,14 +1497,9 @@ export const HackerAttendee = createTable(
     hackathonCheckedIn: index(
       "knight_hacks_hacker_attendee_hackathon_checked_in_idx",
     ).on(table.hackathonId, table.checkedInAt),
-    hackerHackathonUnique: unique(
-      "knight_hacks_hacker_attendee_hacker_hackathon_unique",
-    ).on(table.hackerId, table.hackathonId),
     profileHackathonUnique: uniqueIndex(
       "knight_hacks_hacker_attendee_profile_hackathon_unique",
-    )
-      .on(table.profileId, table.hackathonId)
-      .where(sql`${table.profileId} IS NOT NULL`),
+    ).on(table.profileId, table.hackathonId),
     profileIdx: index("knight_hacks_hacker_attendee_profile_idx").on(
       table.profileId,
     ),
@@ -4280,7 +4242,7 @@ const PRINT_JOB_STATUS_SQL_LIST = sql.raw(
 /**
  * A hacker's 3D print request for one hackathon's on-site printer.
  *
- * The job belongs to a `HackerAttendee` rather than a `Hacker` so it is scoped
+ * The job belongs to a `HackerAttendee` rather than a `HackerProfile` so it is scoped
  * to the hackathon the hacker checked in to; the composite key makes that
  * attendee row prove it belongs to the same hackathon.
  */

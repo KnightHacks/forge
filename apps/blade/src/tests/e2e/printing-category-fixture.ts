@@ -1,12 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { db } from "@forge/db/client";
-import {
-  Hacker,
-  HackerAttendee,
-  HackerProfile,
-  PrintJob,
-} from "@forge/db/schemas/knight-hacks";
+import { HackerAttendee, PrintJob } from "@forge/db/schemas/knight-hacks";
+import { seedHackerProfiles } from "@forge/db/testing";
 
 /** Sixty requests exercise bounded scrolling, long descriptions, and categories. */
 export async function seedPrintingCategories(
@@ -14,7 +10,6 @@ export async function seedPrintingCategories(
   userId: string,
 ) {
   const profileId = randomUUID();
-  const hackerId = randomUUID();
   const attendeeId = randomUUID();
   const fields = {
     userId,
@@ -33,14 +28,11 @@ export async function seedPrintingCategories(
     shirtSize: "M" as const,
     phoneNumber: "4075550100",
   };
-  await db
-    .insert(Hacker)
-    .values({ ...fields, id: hackerId, age: 22, survey1: "", survey2: "" });
-  await db.insert(HackerProfile).values({ ...fields, id: profileId });
+  await seedHackerProfiles(db, { ...fields, id: profileId });
   await db.insert(HackerAttendee).values({
     id: attendeeId,
     hackathonId,
-    hackerId,
+    profileRevisionId: profileId,
     profileId,
     status: "checkedin",
   });

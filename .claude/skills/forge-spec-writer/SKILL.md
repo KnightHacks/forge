@@ -1,46 +1,14 @@
 ---
 name: forge-spec-writer
-description: Reverse-prompt the human to create or revise a Forge feature spec.md. Do not fill the spec from guesses. Use .forge templates and keep feature status.md updated.
+description: "Write or revise a Forge OpenSpec capability, decision or scenario when product behavior changes."
 ---
 
-# Forge Spec Writer
+# Forge spec writer
 
-Use this skill when creating or revising `.forge/features/<slug>/spec.md`.
+Read all five [global decisions](../../../docs/contributing/principles.md#global-decisions) before implementation. Follow the decisions linked from the affected capability.
 
-## Source of truth
+Use the [writing guide](../../../docs/writing.md) and [map](../../../docs/verification/features.md). Identify the actor, their goal, the boundary and who owns the rule. Ask about unresolved product choices. Inspect existing callers and tests before proposing a rule.
 
-Read first:
+Keep the reason in a decision. Link the spec and decision both ways and cite relevant global IDs. Describe observable behavior in `openspec/specs/<capability>/spec.md`. Preserve IDs. Include access, a realistic success and a consequential failure or retry. Label planned behavior and gaps.
 
-- `docs/agentic-development/README.md`
-- `docs/agentic-development/forge-engineering-principles.md`
-- `.forge/templates/feature/spec.md`
-- the feature's `.forge/features/<slug>/status.md` if it exists
-
-## Non-negotiable behavior
-
-- Reverse-prompt the human. Do not fill the spec from guesses.
-- Challenge vague scope, hidden users, missing non-goals, and user-visible interface gaps.
-- Keep `spec.md` non-technical. Technical design belongs in `srd.md`.
-- Keep `status.md` updated with decisions, open questions, and current phase.
-- If the feature folder does not exist, instantiate templates with:
-
-```bash
-pnpm forge:feature <feature-slug> "<Feature Name>"
-```
-
-## Reverse-prompt areas
-
-Ask about:
-
-- user-facing purpose
-- actors/users
-- user-visible surfaces: pages, forms, admin screens, Discord interactions, messages, states
-- scope and non-goals
-- vocabulary
-- acceptance criteria
-- what should be configurable by non-devs
-- what should explicitly not be solved now
-
-## Output
-
-Your output should be questions, challenge notes, and proposed edits for human approval. Do not silently complete the spec.
+Put technical design, rollout, rollback and verification in the PR or a linked runbook. Follow the approval rules in AGENTS.md for sensitive changes. Add a focused regression test, update the map and run [verify-forge](../verify-forge/SKILL.md).

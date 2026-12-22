@@ -1,11 +1,11 @@
 ---
 name: react-analyzer
-description: Analyze React/TSX component structure, props, and component boundaries before frontend refactors, SRD reviews, UI implementation, or agent verification. Use when changing React components, auditing component APIs, checking props, or preparing frontend context for an LLM.
+description: "Analyze React/TSX component structure, props, and component boundaries before frontend refactors, design reviews, UI implementation, or agent verification. Use when changing React components, auditing component APIs, checking props, or preparing frontend context for an LLM."
 ---
 
 # React Analyzer Skill
 
-Use this skill for static React component analysis in Forge.
+Read all five [global decisions](../../../docs/contributing/principles.md#global-decisions) before implementation. Follow the decisions linked from the affected capability.
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Use it when:
 - checking component props and exported component names
 - preparing context before frontend implementation
 - verifying that a UI change did not unexpectedly alter component surfaces
-- auditing Blade component boundaries for an SRD
+- auditing Blade component boundaries for a design review
 
 ## Repo command
 
@@ -31,7 +31,7 @@ Examples:
 
 ```bash
 pnpm analyze:react apps/blade/src/app/_components
-pnpm analyze:react apps/blade/src/app/_components/admin/analytics/dashboard.tsx
+pnpm analyze:react apps/blade/src/app/_components/admin/analytics
 pnpm analyze:react apps/blade/src
 ```
 

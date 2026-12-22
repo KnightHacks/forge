@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { Client } from "pg";
 
+import type { db } from "./client";
 import { env } from "./env";
+import { HackerProfile, HackerProfileRevision } from "./schemas/knight-hacks";
 
 /**
  * Test-only helpers for running against a real, disposable PostgreSQL database.
@@ -111,6 +113,7 @@ export interface DisposableDatabase {
  */
 export async function provisionDisposableDatabase(
   namePrefix = "forge_test",
+  migrations?: MigrationFile[],
 ): Promise<DisposableDatabase> {
   const baseUrl = env.DATABASE_URL;
   if (!isLoopbackDatabaseUrl(baseUrl)) {
@@ -131,7 +134,7 @@ export async function provisionDisposableDatabase(
 
   try {
     await client.connect();
-    for (const migration of await readMigrations()) {
+    for (const migration of migrations ?? (await readMigrations())) {
       await applyMigration(client, migration);
     }
   } catch (error) {
@@ -167,4 +170,35 @@ export async function provisionDisposableDatabase(
       await adminClient.end();
     },
   };
+}
+
+type Profile = typeof HackerProfile.$inferInsert;
+type Defaults = "gender" | "country" | "raceOrEthnicity" | "major";
+type Fixture = Omit<Profile, Defaults> &
+  Partial<Pick<Profile, Defaults>> & { id: string };
+
+/** Fixtures reuse the profile UUID for revision one in the separate revision table. */
+export async function seedHackerProfiles(
+  client: typeof db,
+  fixtures: Fixture | Fixture[],
+) {
+  const rows = (Array.isArray(fixtures) ? fixtures : [fixtures]).map(
+    (fields) => ({
+      country: "United States of America" as const,
+      gender: "Prefer not to answer" as const,
+      major: "Computer Science" as const,
+      raceOrEthnicity: "Prefer not to answer" as const,
+      ...fields,
+    }),
+  );
+  await client.insert(HackerProfile).values(rows);
+  await client.insert(HackerProfileRevision).values(
+    rows.map(({ userId, id, ...fields }) => ({
+      ...fields,
+      id,
+      profileId: id,
+      createdBy: userId,
+      revision: 1,
+    })),
+  );
 }

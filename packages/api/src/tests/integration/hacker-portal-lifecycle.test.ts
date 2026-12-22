@@ -171,6 +171,7 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
       },
     };
     return {
+      context,
       confirmAttendance: (
         input: Parameters<typeof mutations.confirmAttendance>[1],
       ) => mutations.confirmAttendance(context, input),
@@ -249,24 +250,11 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
       })
       .returning({ id: knightHacks.HackerProfileRevision.id });
     if (!revision) throw new Error("Failed to seed participant revision.");
-    const [hacker] = await client
-      .insert(knightHacks.Hacker)
-      .values({
-        ...profile,
-        age: 21,
-        isFirstTime: false,
-        survey1: "fixture",
-        survey2: "fixture",
-        userId,
-      })
-      .returning({ id: knightHacks.Hacker.id });
-    if (!hacker) throw new Error("Failed to seed compatibility hacker.");
     const [attendee] = await client
       .insert(knightHacks.HackerAttendee)
       .values({
         checkedInAt: input.status === "checkedin" ? new Date() : null,
         classId: input.classId,
-        hackerId: hacker.id,
         hackathonId: input.hackathonId,
         isFirstTime: false,
         isVip: input.isVip ?? false,
@@ -280,7 +268,6 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
     if (!attendee) throw new Error("Failed to seed participant attendee.");
     return {
       attendeeId: attendee.id,
-      hackerId: hacker.id,
       profileId: profileRow.id,
       revisionId: revision.id,
       userId,
@@ -360,6 +347,50 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
     await client.$client.end().catch(() => undefined);
     await disposable?.drop();
   }, 30_000);
+
+  it("replaces and clears the active event resume without changing frozen profile fields", async () => {
+    const { mutateResumeReference } =
+      await import("../../hacker-portal/resume");
+    const { loadParticipantApplication } =
+      await import("../../hacker-portal/data");
+    const event = await seedHackathon({ startDate: since(-1) });
+    const person = await seedManualApplication({
+      firstName: "Original",
+      lastName: "Applicant",
+      hackathonId: event.id,
+      status: "checkedin",
+    });
+    const { context } = await participantCaller(person.userId, event.id);
+    const replace = (objectName: string | null) =>
+      client.transaction((tx) =>
+        mutateResumeReference({ ctx: context, objectName, tx }),
+      );
+    await replace("initial.pdf");
+    await client
+      .update(knightHacks.HackerProfile)
+      .set({ firstName: "New", revision: 3 })
+      .where(eq(knightHacks.HackerProfile.id, person.profileId));
+    for (const resumeUrl of ["replacement.pdf", null]) {
+      const { profile } = await replace(resumeUrl);
+      expect(profile).toMatchObject({ firstName: "New", resumeUrl });
+      const application = await loadParticipantApplication(
+        person.userId,
+        event.id,
+        client,
+      );
+      if (!application) throw new Error("Missing application");
+      const [pinned] = await client
+        .select()
+        .from(knightHacks.HackerProfileRevision)
+        .where(
+          eq(
+            knightHacks.HackerProfileRevision.id,
+            application.profileRevisionId,
+          ),
+        );
+      expect(pinned).toMatchObject({ firstName: "Original", resumeUrl });
+    }
+  });
 
   it("[TC-APP-001/002] reuses one profile while first-time remains per hack", async () => {
     const userId = await seedUser("Returning Hacker");
@@ -1131,24 +1162,9 @@ describe.skipIf(!canRunDatabaseTests())("hacker portal lifecycle", () => {
     ]);
 
     const otherHack = await seedHackathon();
-    const otherHacker = await client
-      .insert(knightHacks.Hacker)
-      .values({
-        ...profileInput(`other-${randomUUID().slice(0, 6)}`),
-        age: 21,
-        discordUser: `discord-${participant.userId}`,
-        isFirstTime: false,
-        survey1: "fixture",
-        survey2: "fixture",
-        userId: participant.userId,
-      })
-      .returning({ id: knightHacks.Hacker.id });
-    const otherHackerRow = otherHacker[0];
-    if (!otherHackerRow) throw new Error("Other hacker was not seeded.");
     const [otherAttendee] = await client
       .insert(knightHacks.HackerAttendee)
       .values({
-        hackerId: otherHackerRow.id,
         hackathonId: otherHack.id,
         profileId: participant.profileId,
         profileRevisionId: participant.revisionId,

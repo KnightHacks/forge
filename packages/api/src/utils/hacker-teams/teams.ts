@@ -6,8 +6,9 @@ import { and, asc, count, eq, ilike, inArray, ne, or, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   HackathonClass,
-  Hacker,
   HackerAttendee,
+  HackerProfile,
+  HackerProfileRevision,
   HackerTeam,
   HackerTeamMember,
 } from "@forge/db/schemas/knight-hacks";
@@ -38,10 +39,10 @@ export async function requireTeamParticipant(
       checkedInAt: HackerAttendee.checkedInAt,
     })
     .from(HackerAttendee)
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(HackerProfile, eq(HackerProfile.id, HackerAttendee.profileId))
     .where(
       and(
-        eq(Hacker.userId, userId),
+        eq(HackerProfile.userId, userId),
         eq(HackerAttendee.hackathonId, hackathonId),
       ),
     )
@@ -83,7 +84,7 @@ export async function teamDetails(
       teamId: HackerTeamMember.teamId,
       attendeeId: HackerTeamMember.attendeeId,
       role: HackerTeamMember.role,
-      name: sql<string>`concat(${Hacker.firstName}, ' ', ${Hacker.lastName})`,
+      name: sql<string>`concat(${HackerProfileRevision.firstName}, ' ', ${HackerProfileRevision.lastName})`,
       status: HackerAttendee.status,
       className: HackathonClass.name,
     })
@@ -92,7 +93,10 @@ export async function teamDetails(
       HackerAttendee,
       eq(HackerAttendee.id, HackerTeamMember.attendeeId),
     )
-    .innerJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .innerJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
     .leftJoin(HackathonClass, eq(HackathonClass.id, HackerAttendee.classId))
     .where(
       and(
@@ -146,7 +150,10 @@ export async function searchHackerTeams(
       HackerAttendee,
       eq(HackerAttendee.id, HackerTeamMember.attendeeId),
     )
-    .leftJoin(Hacker, eq(Hacker.id, HackerAttendee.hackerId))
+    .leftJoin(
+      HackerProfileRevision,
+      eq(HackerProfileRevision.id, HackerAttendee.profileRevisionId),
+    )
     .where(
       and(
         eq(HackerTeam.hackathonId, hackathonId),
@@ -154,7 +161,7 @@ export async function searchHackerTeams(
         or(
           ilike(HackerTeam.name, search),
           ilike(
-            sql`concat(${Hacker.firstName}, ' ', ${Hacker.lastName})`,
+            sql`concat(${HackerProfileRevision.firstName}, ' ', ${HackerProfileRevision.lastName})`,
             search,
           ),
         ),

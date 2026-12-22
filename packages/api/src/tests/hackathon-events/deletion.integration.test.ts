@@ -7,6 +7,7 @@ import type { DisposableDatabase } from "@forge/db/testing";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
+  seedHackerProfiles,
 } from "@forge/db/testing";
 
 import type { createDbEventWorkflowState } from "../../utils/events/database-state";
@@ -73,8 +74,7 @@ describe.skipIf(!canRunDatabaseTests())(
         syncLeaseToken: LEASE_TOKEN,
         tag: "Hackathon",
       });
-      await client.insert(knightHacks.Hacker).values({
-        age: 20,
+      await seedHackerProfiles(client, {
         discordUser: "delete-fence-hacker",
         dob: "2006-01-01",
         email: "delete-fence@example.test",
@@ -86,13 +86,12 @@ describe.skipIf(!canRunDatabaseTests())(
         phoneNumber: "4070000801",
         school: "University of Central Florida",
         shirtSize: "M",
-        survey1: "",
-        survey2: "",
         userId: OPERATOR_ID,
       });
       await client.insert(knightHacks.HackerAttendee).values({
         hackathonId: HACKATHON_ID,
-        hackerId: HACKER_ID,
+        profileId: HACKER_ID,
+        profileRevisionId: HACKER_ID,
         id: ATTENDEE_ID,
         status: "checkedin",
       });

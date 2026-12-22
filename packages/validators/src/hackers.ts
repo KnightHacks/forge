@@ -245,6 +245,7 @@ export const hackerAwardPointsSchema = z.object({
  * is a write error rather than a validation failure.
  */
 export const hackerUpdateProfileSchema = z.object({
+  expectedRevision: z.number().int().positive(),
   attendeeId: z.string().uuid(),
   isVip: z.boolean().optional(),
   country: z.enum(FORMS.COUNTRIES).optional(),

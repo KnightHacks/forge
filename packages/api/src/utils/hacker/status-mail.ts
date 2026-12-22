@@ -98,7 +98,7 @@ export function withheldByDevelopmentGate(
  * Matched on **account, not address**. `User.email` is a synthetic
  * `<discordId>@blade.org` placeholder, because Blade authenticates through
  * Discord and never learns a real address — so comparing it against
- * `Hacker.email` matched nobody, and the first live test sent nothing at all
+ * `HackerProfileRevision.email` matched nobody, and the first live test sent nothing at all
  * while reporting a successful bulk.
  *
  * The status change itself still happens for everyone, so the roster behaves

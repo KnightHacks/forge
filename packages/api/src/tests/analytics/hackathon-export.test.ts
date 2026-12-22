@@ -40,7 +40,6 @@ function sources(): HackathonAnalyticsSources {
       gender: index === 0 ? "=Sparse" : index < 7 ? "Complement" : "Published",
       gradDate: "2028-05-01",
       hackerAttId: `30000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-      hackerFirstTime: index % 2 === 0,
       hackathonId: HACK_ID,
       isFirstTime: index % 2 === 0,
       lastName: "Analytics",

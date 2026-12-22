@@ -23,7 +23,10 @@
     "dev": "turbo watch dev --continue --filter='!@forge/2020' --filter='!@forge/2021' --filter='!@forge/2023' --filter='!@forge/2024' --filter='!@forge/2025' --filter='!@forge/gemiknights' --filter='!@forge/bloomknights'",
     "dev:all": "turbo watch dev --continue",
     "dev:blade": "turbo watch dev -F @forge/blade...",
-    "forge:feature": "tsx scripts/create-forge-feature.ts",
+    "forge:check": "node scripts/forge.mjs check && node --test scripts/forge.test.mjs",
+    "forge:verify": "node scripts/forge.mjs verify",
+    "forge:browser": "bash scripts/verify-local.sh browser",
+    "forge:specs": "OPENSPEC_TELEMETRY=0 pnpm dlx @fission-ai/openspec@2.4.0 validate --specs --strict",
     "format": "turbo run format --continue -- --cache --cache-location .cache/.prettiercache",
     "format:fix": "turbo run format --continue -- --write --cache --cache-location .cache/.prettiercache",
     "hooks:install": "lefthook install",
@@ -39,7 +42,7 @@
     "test:e2e": "turbo run e2e",
     "typecheck": "turbo run typecheck",
     "ui-add": "turbo run ui-add",
-    "verify:precommit": "pnpm analyze:react:changed && pnpm format && pnpm lint && pnpm typecheck",
+    "verify:precommit": "pnpm forge:check && pnpm analyze:react:changed && pnpm format && pnpm lint && pnpm typecheck",
     "verify:push": "pnpm format && pnpm lint && pnpm typecheck"
   },
   "devDependencies": {
