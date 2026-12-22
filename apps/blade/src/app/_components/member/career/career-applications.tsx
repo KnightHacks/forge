@@ -114,7 +114,12 @@ export function CareerApplications({
             className="size-6 text-muted-foreground"
             aria-hidden="true"
           />
-          <h2 className="font-semibold">No saved applications</h2>
+          <div>
+            <h2 className="font-semibold">No saved applications</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Save a listing to keep track of where you are with it.
+            </p>
+          </div>
           {saveListingButton}
         </div>
       ) : (

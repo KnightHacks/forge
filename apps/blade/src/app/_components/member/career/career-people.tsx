@@ -63,6 +63,23 @@ export function CareerPeople({
     );
   }
 
+  if (result.total === 0 && activeFilterCount === 0) {
+    return (
+      <section
+        aria-labelledby="people-heading"
+        className="rounded-lg border border-border bg-card px-4 py-8 text-center"
+      >
+        <h2 id="people-heading" className="font-semibold">
+          No one is sharing yet
+        </h2>
+        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+          When members share an application, you&apos;ll see who&apos;s
+          interviewing where.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="people-heading" className={careerPanel}>
       <div className="border-b border-border">

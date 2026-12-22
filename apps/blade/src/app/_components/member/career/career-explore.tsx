@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 import type { RouterOutputs } from "@forge/api";
 import { JOB_BOARD } from "@forge/consts";
 import { cn } from "@forge/ui";
@@ -27,14 +29,17 @@ export function CareerExplore({
   ].filter(Boolean).length;
   const filtered = activeCount > 0 || filters.query !== undefined;
 
-  let emptyMessage = "No open jobs yet. Check back soon.";
+  // With nothing to search, the filters would only lead to more empty lists.
+  if (total === 0 && !filtered) return <NoJobsYet />;
+
+  let emptyMessage = "No open jobs match these filters.";
   if (total > 0) emptyMessage = "No jobs on this page.";
   else if (filters.postedWithin) {
     const period =
       JOB_BOARD.JOB_POSTED_WITHIN_LABELS[filters.postedWithin].toLowerCase();
     const jobs = activeCount > 1 || filters.query ? "matching jobs" : "jobs";
     emptyMessage = `No ${jobs} were posted by companies in the ${period}. Some jobs don't list a posted date.`;
-  } else if (filtered) emptyMessage = "No open jobs match these filters.";
+  }
 
   return (
     <section aria-labelledby="explore-heading">
@@ -70,6 +75,48 @@ export function CareerExplore({
         pages={Math.max(1, Math.ceil(total / result.limit))}
         getHref={(page) => exploreHref({ ...filters, page })}
       />
+    </section>
+  );
+}
+
+/** What Explore shows until the first jobs are imported. */
+function NoJobsYet() {
+  return (
+    <section aria-labelledby="explore-heading">
+      <div className="flex gap-3 rounded-lg border border-border bg-card px-4 py-4 sm:gap-4 sm:px-5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-background">
+          <Image src="/knight-hacks-logo.svg" alt="" width={24} height={24} />
+        </span>
+        <div className="min-w-0">
+          <h2 id="explore-heading" className="font-semibold leading-5">
+            Jobs are on the way
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            We&apos;re still setting up the job feed, so there&apos;s nothing to
+            browse yet. Check back later.
+          </p>
+        </div>
+      </div>
+      {/* Outlines of the job tiles to come. They stay still so the page
+          doesn't look like it is loading. */}
+      <div
+        aria-hidden="true"
+        className="mt-2.5 space-y-2.5 [mask-image:linear-gradient(to_bottom,black,transparent)]"
+      >
+        {["w-1/2", "w-2/5", "w-3/5", "w-1/2"].map((width, index) => (
+          <div
+            key={index}
+            className="flex gap-3 rounded-lg border border-dashed border-border px-4 py-3 sm:gap-4 sm:px-5"
+          >
+            <span className="size-10 shrink-0 rounded-lg border border-dashed border-border" />
+            <div className="flex-1 space-y-2.5 py-1">
+              <div className="h-2.5 w-1/4 rounded-full bg-muted" />
+              <div className={cn("h-2.5 rounded-full bg-muted/70", width)} />
+              <div className="h-2.5 w-1/3 rounded-full bg-muted/40" />
+            </div>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
