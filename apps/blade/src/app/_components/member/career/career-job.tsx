@@ -15,12 +15,12 @@ import { cn } from "@forge/ui";
 import { Badge } from "@forge/ui/badge";
 import { Button } from "@forge/ui/button";
 
-import type { ExploreFilters } from "./params";
+import type { BackTarget } from "./career-shared";
 import { RouteTransitionLink } from "~/app/_components/shared/route-transition-link";
 import { formatClubDate } from "~/lib/dates";
 import { CareerJobDescription } from "./career-job-description";
 import {
-  BackToJobs,
+  BackLink,
   careerTextLink,
   CompanyMark,
   ListingApplicants,
@@ -31,21 +31,22 @@ import {
   jobLocationLabels,
   postedLabel,
 } from "./job-display";
-import { exploreHref } from "./params";
 
 type JobResult = RouterOutputs["jobBoard"]["getJob"];
 
 export function CareerJob({
-  filters,
+  back,
+  companyHref,
   result: { job, myApplication, peopleInProcess },
 }: {
-  filters: ExploreFilters;
+  back: BackTarget;
+  companyHref: string;
   result: JobResult;
 }) {
   const description = job.description && jobDescriptionText(job.description);
   return (
     <section aria-labelledby="job-title">
-      <BackToJobs href={exploreHref(filters)} />
+      <BackLink {...back} />
       <div className="space-y-5 border-b border-border pb-6 pt-3">
         <div className="flex items-start gap-4">
           <CompanyMark name={job.companyLabel} className="size-14 text-2xl" />
@@ -58,7 +59,7 @@ export function CareerJob({
             </h2>
             <p className="break-words text-muted-foreground">
               <RouteTransitionLink
-                href={exploreHref(filters, { companyKey: job.companyKey })}
+                href={companyHref}
                 className={cn(
                   careerTextLink,
                   "text-lg font-medium text-foreground",

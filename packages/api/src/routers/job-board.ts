@@ -11,6 +11,7 @@ import {
   applicationIdInputSchema,
   applicationSaveInputSchema,
   applicationUpdateInputSchema,
+  companyListInputSchema,
   companyViewInputSchema,
   digestOptInInputSchema,
   jobCompanySearchInputSchema,
@@ -42,6 +43,7 @@ import {
   jobSearchOrder,
   jobSummaryColumns,
   listCompanyLabels,
+  listJobCompanies,
   listJobLocations,
   listJobSources,
   searchJobCompanies,
@@ -96,6 +98,14 @@ export const jobBoardRouter = {
     .query(async ({ ctx, input }) => {
       await requireJobBoardMember(ctx.session.user.id);
       return await searchJobCompanies(input.query, input.cursor);
+    }),
+
+  /** Explore Companies: every company with open jobs, searched and paged. */
+  listCompanies: protectedProcedure
+    .input(companyListInputSchema)
+    .query(async ({ ctx, input }) => {
+      await requireJobBoardMember(ctx.session.user.id);
+      return await listJobCompanies(input);
     }),
 
   /** One listing, the members in process for it, and the caller's own progress. */

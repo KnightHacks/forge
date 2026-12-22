@@ -147,6 +147,14 @@ export const jobSearchInputSchema = z.object({
   track: searchParam(jobTrackSchema.optional()),
 });
 
+/** Explore Companies filters, kept in the URL like the job filters. */
+export const companyListInputSchema = z.object({
+  limit: searchParam(limitSchema.default(JOB_BOARD.COMPANY_LIST_PAGE_SIZE)),
+  page: searchParam(pageSchema),
+  query: searchParam(searchTextSchema.optional()),
+  sort: searchParam(z.enum(JOB_BOARD.COMPANY_SORTS).default("name")),
+});
+
 export const jobCompanySearchInputSchema = z
   .object({
     /** How many companies to skip. */
@@ -333,6 +341,7 @@ export const digestOptInInputSchema = z
 export type CompanyTarget = z.infer<typeof companyTargetSchema>;
 export type LocationTarget = z.infer<typeof locationTargetSchema>;
 export type JobSearchInput = z.infer<typeof jobSearchInputSchema>;
+export type CompanyListInput = z.infer<typeof companyListInputSchema>;
 export type ApplicationSaveInput = z.infer<typeof applicationSaveInputSchema>;
 export type ApplicationUpdateInput = z.infer<
   typeof applicationUpdateInputSchema

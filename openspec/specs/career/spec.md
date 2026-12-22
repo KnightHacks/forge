@@ -30,7 +30,7 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
-Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views.
+Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn.
 
 #### Scenario: CAREER-003-S1 Two Members prepare for the same interview
 
@@ -44,6 +44,13 @@ Blade SHALL let Members update their stage, interview round and notes. A saved b
 - WHEN its owner makes it private
 - THEN other Members can no longer find it through the listing, company or People in process views
 - AND the owner can still track it
+
+#### Scenario: CAREER-003-S3 A Member is rejected after interviewing
+
+- GIVEN a Member shares applications for two jobs at one company and interviewed for both
+- WHEN the company rejects them and another Member browses companies
+- THEN the company still counts that Member once
+- AND a Member rejected before any interview is not counted
 
 ### Requirement: CAREER-004 Let Members choose Discord alerts
 

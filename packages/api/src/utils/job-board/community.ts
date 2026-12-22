@@ -1,7 +1,23 @@
 import type { SQL } from "@forge/db";
-import { and, asc, count, desc, eq, ne } from "@forge/db";
+import { JOB_BOARD } from "@forge/consts";
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  inArray,
+  ne,
+  or,
+} from "@forge/db";
 import { db } from "@forge/db/client";
-import { Job, JobApplication } from "@forge/db/schemas/job-board";
+import {
+  Job,
+  JobApplication,
+  JobApplicationHistory,
+} from "@forge/db/schemas/job-board";
 import { Member } from "@forge/db/schemas/knight-hacks";
 
 import {
@@ -97,6 +113,46 @@ export async function countCommunityApplications(filter: SQL | undefined) {
     .innerJoin(Job, eq(Job.id, JobApplication.jobId))
     .where(communityWhere(filter));
   return row?.total ?? 0;
+}
+
+/**
+ * Members who interviewed at each company, counted once however many jobs.
+ *
+ * Someone rejected or withdrawn still counts if their history shows they got
+ * that far. Other stages go by the current one, so undoing a mistake works.
+ */
+export function membersInterviewedByCompany() {
+  const interviewed = [...JOB_BOARD.APPLICATION_INTERVIEWED_STAGES];
+  return db
+    .select({
+      companyKey: Job.companyKey,
+      total: countDistinct(JobApplication.memberId).as("members_interviewed"),
+    })
+    .from(JobApplication)
+    .innerJoin(Job, eq(Job.id, JobApplication.jobId))
+    .where(
+      communityWhere(
+        or(
+          inArray(JobApplication.stage, interviewed),
+          and(
+            inArray(JobApplication.stage, ["rejected", "withdrawn"]),
+            exists(
+              db
+                .select({ id: JobApplicationHistory.id })
+                .from(JobApplicationHistory)
+                .where(
+                  and(
+                    eq(JobApplicationHistory.applicationId, JobApplication.id),
+                    inArray(JobApplicationHistory.stage, interviewed),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      ),
+    )
+    .groupBy(Job.companyKey)
+    .as("members_by_company");
 }
 
 export type CommunityApplication = Awaited<

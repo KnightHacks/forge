@@ -168,6 +168,16 @@ export const JOB_SORT_LABELS = {
   recently_posted: "Recently posted by company",
 } satisfies Record<JobSort, string>;
 
+export const COMPANY_SORTS = ["name", "open_jobs", "interviewed"] as const;
+
+export type CompanySort = (typeof COMPANY_SORTS)[number];
+
+export const COMPANY_SORT_LABELS = {
+  interviewed: "Most interviewed",
+  name: "A–Z",
+  open_jobs: "Most open jobs",
+} satisfies Record<CompanySort, string>;
+
 /** Posted-date filter windows. Jobs without a source posted date are excluded. */
 export const JOB_POSTED_WITHIN = ["day", "week", "month"] as const;
 
@@ -211,6 +221,14 @@ export const APPLICATION_STAGE_LABELS = {
   saved: "Saved",
   withdrawn: "Withdrawn",
 } satisfies Record<ApplicationStage, string>;
+
+/** Stages where a member has talked to the company, unlike an assessment. */
+export const APPLICATION_INTERVIEWED_STAGES = [
+  "recruiter_screen",
+  "interviewing",
+  "final_round",
+  "offer",
+] as const satisfies readonly ApplicationStage[];
 
 /** Stages where a numbered interview round is meaningful. */
 export const APPLICATION_ROUND_STAGES = [
@@ -257,6 +275,8 @@ export const JOB_SEARCH_MAX_LIMIT = 50;
 export const JOB_SEARCH_MAX_QUERY_LENGTH = 120;
 /** How many companies one job search can include. */
 export const JOB_SEARCH_MAX_COMPANIES = 20;
+/** Explore Companies has two columns, so an even page fills its last row. */
+export const COMPANY_LIST_PAGE_SIZE = 24;
 /** The company filter loads this many at a time as a member scrolls. */
 export const JOB_COMPANY_PAGE_SIZE = 50;
 

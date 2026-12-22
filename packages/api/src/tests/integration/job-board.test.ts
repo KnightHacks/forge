@@ -65,14 +65,17 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
     };
   }
 
-  async function insertJob(title: string, active: boolean) {
+  async function insertJob(
+    title: string,
+    active: boolean,
+    company = { companyKey: "acme", companyLabel: "Acme" },
+  ) {
     const [job] = await client
       .insert(jobBoard.Job)
       .values({
         active,
         applyUrl: "https://example.test/apply",
-        companyKey: "acme",
-        companyLabel: "Acme",
+        ...company,
         identityKey: `test:${title}`,
         inactiveAt: active ? null : new Date(),
         title,
@@ -395,5 +398,81 @@ describe.runIf(canRunDatabaseTests())("job board router", () => {
         eq(audit.AdminAuditEvent.actionKey, "job_board.application.removed"),
       );
     expect(events).toEqual([{ actorUserId: ALEX.userId, metadata: {} }]);
+  });
+
+  it("lists companies with open jobs and counts each member who interviewed once", async () => {
+    const globex = { companyKey: "globex", companyLabel: "Globex" };
+    const initech = { companyKey: "initech", companyLabel: "Initech" };
+    const closed = { companyKey: "closed co", companyLabel: "Closed Co" };
+    const olderName = { ...globex, companyLabel: "Globex Corp" };
+    const second = await insertJob("Older name", true, olderName);
+    const first = await insertJob("Globex open", true, globex);
+    const ended = await insertJob("Globex closed", false, globex);
+    const other = await insertJob("Initech open", true, initech);
+    await insertJob("Nothing open", false, closed);
+
+    function list(filters: { limit?: number; page?: number; query?: string }) {
+      return alex.listCompanies({
+        limit: undefined,
+        page: undefined,
+        query: undefined,
+        sort: "interviewed",
+        ...filters,
+      });
+    }
+    async function interviewedAt(companyKey: string) {
+      const { companies } = await list({});
+      return companies.find((company) => company.companyKey === companyKey)
+        ?.membersInterviewed;
+    }
+
+    await alex.saveApplication({ jobId: first, stage: "interviewing" });
+    await alex.saveApplication({ jobId: second, stage: "final_round" });
+    // Acme and Initech tie, so they fall back to A to Z.
+    const all = await list({});
+    expect(all.total).toBe(3);
+    expect(all.companies).toEqual([
+      { ...globex, membersInterviewed: 1, openJobs: 2 },
+      {
+        companyKey: "acme",
+        companyLabel: "Acme",
+        membersInterviewed: 0,
+        openJobs: 1,
+      },
+      { ...initech, membersInterviewed: 0, openJobs: 1 },
+    ]);
+
+    // Matching one spelling still counts the jobs listed under the other.
+    const [match] = (await list({ query: "corp" })).companies;
+    expect(match).toMatchObject({ companyLabel: "Globex", openJobs: 2 });
+    expect(await list({ limit: 2, page: 9 })).toMatchObject({
+      companies: [],
+      total: 3,
+    });
+
+    // An assessment is not an interview, and neither is a rejection after one.
+    const { id } = await alex.saveApplication({
+      jobId: other,
+      stage: "online_assessment",
+    });
+    expect(await interviewedAt("initech")).toBe(0);
+    await alex.updateApplication({ applicationId: id, stage: "rejected" });
+    expect(await interviewedAt("initech")).toBe(0);
+
+    // A rejection after an interview counts, even for a job that has closed.
+    const blakes = await blake.saveApplication({
+      jobId: ended,
+      stage: "recruiter_screen",
+    });
+    await blake.updateApplication({
+      applicationId: blakes.id,
+      stage: "rejected",
+    });
+    expect(await interviewedAt("globex")).toBe(2);
+    await blake.updateApplication({
+      applicationId: blakes.id,
+      visibility: "private",
+    });
+    expect(await interviewedAt("globex")).toBe(1);
   });
 });
