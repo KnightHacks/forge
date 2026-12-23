@@ -6,19 +6,20 @@ import { cn } from "@forge/ui";
 import { Badge } from "@forge/ui/badge";
 import { Button } from "@forge/ui/button";
 
-import type { ExploreFilters } from "./params";
+import type { BackTarget } from "./career-shared";
 import { RouteTransitionLink } from "~/app/_components/shared/route-transition-link";
-import { BackToJobs, CompanyMark } from "./career-shared";
+import { BackLink, CompanyMark } from "./career-shared";
 import { jobLocationLabels, postedLabel } from "./job-display";
-import { exploreHref } from "./params";
 
 type CompanyResult = RouterOutputs["jobBoard"]["getCompany"];
 
 export function CareerCompany({
-  filters,
+  back,
+  getJobHref,
   result: { companyLabel, listings },
 }: {
-  filters: ExploreFilters;
+  back: BackTarget;
+  getJobHref: (jobId: string) => string;
   result: CompanyResult;
 }) {
   const open = listings.filter((listing) => listing.active).length;
@@ -36,7 +37,7 @@ export function CareerCompany({
 
   return (
     <section aria-labelledby="company-title">
-      <BackToJobs href={exploreHref(filters)} />
+      <BackLink {...back} />
       <div className="flex items-center gap-4 py-3">
         <CompanyMark name={companyLabel} className="size-14 text-2xl" />
         <div className="min-w-0 space-y-1">
@@ -71,7 +72,7 @@ export function CareerCompany({
               {group.listings.map((listing) => (
                 <CompanyListing
                   key={listing.id}
-                  href={exploreHref(filters, { jobId: listing.id })}
+                  href={getJobHref(listing.id)}
                   listing={listing}
                 />
               ))}

@@ -1,9 +1,10 @@
 import type { SQL } from "@forge/db";
-import type { JobSearchInput } from "@forge/validators";
+import type { CompanyListInput, JobSearchInput } from "@forge/validators";
 import { JOB_BOARD } from "@forge/consts";
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   exists,
@@ -23,6 +24,7 @@ import {
 import { normalizeCompanyName } from "@forge/validators";
 
 import { getUsCity } from "../career/us-cities";
+import { membersInterviewedByCompany } from "./community";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -126,6 +128,65 @@ export async function searchJobCompanies(text: string, cursor: number) {
   return {
     companies: rows.slice(0, pageSize),
     nextCursor: rows.length > pageSize ? cursor + pageSize : null,
+  };
+}
+
+/** One page of companies with open jobs, each with its counts. */
+export async function listJobCompanies({
+  limit,
+  page,
+  query,
+  sort,
+}: CompanyListInput) {
+  // Jobs and members are counted apart. Joining them first would repeat a job
+  // for each of its applicants.
+  const companies = db
+    .select({
+      companyKey: Job.companyKey,
+      companyLabel: newestCompanyLabel.as("newest_company_label"),
+      openJobs: count().as("open_jobs"),
+    })
+    .from(Job)
+    .where(eq(Job.active, true))
+    .groupBy(Job.companyKey)
+    // Tested per company, because its jobs can spell the name differently and
+    // all of them count.
+    .having(query ? sql`bool_or(${companyNameCondition(query)})` : undefined)
+    .as("companies");
+  const members = membersInterviewedByCompany();
+  const membersInterviewed = sql<number>`coalesce(${members.total}, 0)`.mapWith(
+    Number,
+  );
+  const order = {
+    interviewed: [desc(membersInterviewed)],
+    name: [],
+    open_jobs: [desc(companies.openJobs)],
+  }[sort];
+
+  const rows = await db
+    .select({
+      companyKey: companies.companyKey,
+      companyLabel: companies.companyLabel,
+      membersInterviewed,
+      openJobs: companies.openJobs,
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(companies)
+    .leftJoin(members, eq(members.companyKey, companies.companyKey))
+    .orderBy(...order, asc(companies.companyKey))
+    .limit(limit)
+    .offset((page - 1) * limit);
+
+  // A page past the end has no row to carry the total.
+  const [totals] =
+    rows.length === 0 && page > 1
+      ? await db.select({ total: count() }).from(companies)
+      : rows;
+  return {
+    companies: rows.map(({ total: _total, ...company }) => company),
+    limit,
+    page,
+    total: totals?.total ?? 0,
   };
 }
 

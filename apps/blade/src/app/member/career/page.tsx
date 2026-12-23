@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { TRPCError } from "@trpc/server";
 import { ArrowLeft } from "lucide-react";
 
+import { JOB_BOARD } from "@forge/consts";
 import { cn } from "@forge/ui";
 import {
   companyViewInputSchema,
@@ -11,6 +12,7 @@ import {
 } from "@forge/validators";
 
 import { CareerApplications } from "~/app/_components/member/career/career-applications";
+import { CareerCompanies } from "~/app/_components/member/career/career-companies";
 import { CareerCompany } from "~/app/_components/member/career/career-company";
 import { CareerExplore } from "~/app/_components/member/career/career-explore";
 import { CareerJob } from "~/app/_components/member/career/career-job";
@@ -18,8 +20,10 @@ import { CareerPeople } from "~/app/_components/member/career/career-people";
 import { CareerPingPreferences } from "~/app/_components/member/career/career-ping-preferences";
 import { CareerUnavailable } from "~/app/_components/member/career/career-shared";
 import {
+  companiesHref,
   exploreHref,
   exploreSearchInput,
+  getCompanyFilters,
   getExploreFilters,
   getPeopleFilters,
 } from "~/app/_components/member/career/params";
@@ -35,21 +39,43 @@ export const metadata: Metadata = {
     "Explore jobs, track applications, and find Knight Hacks members in the same process.",
 };
 
+// Phones only have room for `short`. Screen readers still get the full name.
 const tabs = [
-  { href: "/member/career", id: "explore", label: "Explore Jobs" },
   {
-    href: "/member/career?tab=applications",
-    id: "applications",
-    label: "My Applications",
+    after: "",
+    before: "Explore ",
+    href: "/member/career",
+    id: "explore",
+    short: "Jobs",
   },
   {
+    after: "",
+    before: "Explore ",
+    href: "/member/career?tab=companies",
+    id: "companies",
+    short: "Companies",
+  },
+  {
+    after: "",
+    before: "My ",
+    href: "/member/career?tab=applications",
+    id: "applications",
+    short: "Applications",
+  },
+  {
+    after: " in Process",
+    before: "",
     href: "/member/career?tab=people",
     id: "people",
-    label: "People in Process",
+    short: "People",
   },
 ] as const;
 
 type SearchParams = Record<string, string | string[] | undefined>;
+
+function opensDetail(params: SearchParams) {
+  return params.job !== undefined || params.companyView !== undefined;
+}
 
 /** A listing can be gone by the time an old link to it is opened. */
 async function ifFound<T>(result: Promise<T>) {
@@ -61,31 +87,73 @@ async function ifFound<T>(result: Promise<T>) {
   }
 }
 
-/** The job list, or the job or company opened from it. */
-async function ExploreTab({ params }: { params: SearchParams }) {
-  const filters = getExploreFilters(params);
+/** A job or company opened from either Explore tab. */
+async function OpenedDetail({
+  getHref,
+  list,
+  params,
+}: {
+  getHref: (view: { companyKey?: string; jobId?: string }) => string;
+  list: "companies" | "jobs";
+  params: SearchParams;
+}) {
+  const back = { href: getHref({}), label: `Back to ${list}` };
 
   if (params.job !== undefined) {
     const input = jobIdInputSchema.safeParse({ jobId: params.job }).data;
     const result = input && (await ifFound(api.jobBoard.getJob(input)));
-    if (result) return <CareerJob filters={filters} result={result} />;
+    if (!result) {
+      return (
+        <CareerUnavailable
+          back={back}
+          message="This job is no longer available."
+        />
+      );
+    }
+    const companyHref = getHref({ companyKey: result.job.companyKey });
     return (
-      <CareerUnavailable
-        backHref={exploreHref(filters)}
-        message="This job is no longer available."
+      <CareerJob
+        // The company list leads to jobs only through a company.
+        back={
+          list === "companies"
+            ? { href: companyHref, label: "Back to company" }
+            : back
+        }
+        companyHref={companyHref}
+        result={result}
       />
     );
   }
 
-  if (params.companyView !== undefined) {
-    const company = params.companyView;
-    const input = companyViewInputSchema.safeParse({ company }).data;
-    const result = input && (await ifFound(api.jobBoard.getCompany(input)));
-    if (result) return <CareerCompany filters={filters} result={result} />;
+  const input = companyViewInputSchema.safeParse({
+    company: params.companyView,
+  }).data;
+  const result = input && (await ifFound(api.jobBoard.getCompany(input)));
+  if (!result) {
     return (
       <CareerUnavailable
-        backHref={exploreHref(filters)}
+        back={back}
         message="No jobs are listed for this company."
+      />
+    );
+  }
+  return (
+    <CareerCompany
+      back={back}
+      getJobHref={(jobId) => getHref({ jobId })}
+      result={result}
+    />
+  );
+}
+
+async function ExploreTab({ params }: { params: SearchParams }) {
+  const filters = getExploreFilters(params);
+  if (opensDetail(params)) {
+    return (
+      <OpenedDetail
+        getHref={(view) => exploreHref(filters, view)}
+        list="jobs"
+        params={params}
       />
     );
   }
@@ -96,6 +164,25 @@ async function ExploreTab({ params }: { params: SearchParams }) {
     redirect(exploreHref({ ...filters, location: undefined }));
   }
   return <CareerExplore filters={filters} result={result} />;
+}
+
+async function CompaniesTab({ params }: { params: SearchParams }) {
+  const filters = getCompanyFilters(params);
+  if (opensDetail(params)) {
+    return (
+      <OpenedDetail
+        getHref={(view) => companiesHref(filters, view)}
+        list="companies"
+        params={params}
+      />
+    );
+  }
+
+  const result = await api.jobBoard.listCompanies({
+    ...filters,
+    limit: JOB_BOARD.COMPANY_LIST_PAGE_SIZE,
+  });
+  return <CareerCompanies filters={filters} result={result} />;
 }
 
 export default async function MemberCareerPage({
@@ -125,8 +212,7 @@ export default async function MemberCareerPage({
   const tab = tabs.find(({ id }) => id === params.tab)?.id ?? "explore";
   // An opened job or company stands alone. It links back to the list itself.
   const detail =
-    tab === "explore" &&
-    (params.job !== undefined || params.companyView !== undefined);
+    (tab === "explore" || tab === "companies") && opensDetail(params);
   const filters = getPeopleFilters(params);
   const applications =
     tab === "applications" ? await api.jobBoard.listMyApplications() : null;
@@ -169,15 +255,15 @@ export default async function MemberCareerPage({
             </div>
             <nav
               aria-label="Career views"
-              className="col-span-2 grid w-full grid-cols-[1fr_min-content_1fr] gap-1 sm:flex sm:w-auto sm:gap-6 sm:justify-self-start lg:col-span-1 lg:col-start-2 lg:row-start-2"
+              className="col-span-2 grid w-full grid-cols-[repeat(4,auto)] gap-1 sm:flex sm:w-auto sm:gap-6 sm:justify-self-start lg:col-span-1 lg:col-start-2 lg:row-start-2"
             >
-              {tabs.map(({ id, href, label }) => (
+              {tabs.map(({ after, before, href, id, short }) => (
                 <RouteTransitionLink
                   key={id}
                   href={href}
                   aria-current={id === tab ? "page" : undefined}
                   className={cn(
-                    "group flex min-h-11 items-center justify-center rounded-sm border-b-2 px-1 text-center text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-0",
+                    "group flex min-h-11 min-w-11 items-center justify-center rounded-sm border-b-2 text-center text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     id === tab ? "border-primary" : "border-transparent",
                   )}
                 >
@@ -188,7 +274,9 @@ export default async function MemberCareerPage({
                         : "text-muted-foreground group-hover:text-foreground"
                     }
                   >
-                    {label}
+                    <span className="sr-only sm:not-sr-only">{before}</span>
+                    {short}
+                    <span className="sr-only sm:not-sr-only">{after}</span>
                   </span>
                 </RouteTransitionLink>
               ))}
@@ -196,6 +284,7 @@ export default async function MemberCareerPage({
           </header>
         )}
         {tab === "explore" && <ExploreTab params={params} />}
+        {tab === "companies" && <CompaniesTab params={params} />}
         {applications && <CareerApplications applications={applications} />}
         {people && <CareerPeople filters={filters} result={people} />}
       </main>

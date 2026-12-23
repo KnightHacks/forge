@@ -7,8 +7,10 @@ import {
   jobLocationLabels,
 } from "~/app/_components/member/career/job-display";
 import {
+  companiesHref,
   exploreHref,
   exploreSearchInput,
+  getCompanyFilters,
   getExploreFilters,
   getPeopleFilters,
   peopleHref,
@@ -80,6 +82,19 @@ describe("Explore Jobs links", () => {
   ])("searches %s as one kind of location", (location, expected) => {
     expect(exploreSearchInput(getExploreFilters({ location }))).toMatchObject(
       expected,
+    );
+  });
+});
+
+describe("Explore Companies links", () => {
+  it("keeps the search, sort and page, including when a job is opened", () => {
+    const href = "/member/career?tab=companies&q=acorn&sort=open_jobs&page=2";
+    const { searchParams } = new URL(href, "https://blade.test");
+    const filters = getCompanyFilters(Object.fromEntries(searchParams));
+    expect(companiesHref(filters)).toBe(href);
+    expect(companiesHref(filters, { jobId: "1" })).toBe(`${href}&job=1`);
+    expect(companiesHref(getCompanyFilters({ page: "-1", sort: "x" }))).toBe(
+      "/member/career?tab=companies",
     );
   });
 });

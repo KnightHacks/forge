@@ -232,6 +232,7 @@ exports[`client-facing API surface > exposes exactly the documented procedure pa
   "jobBoard.getCompany",
   "jobBoard.getJob",
   "jobBoard.listAlertPreferences",
+  "jobBoard.listCompanies",
   "jobBoard.listDigestSubscriptions",
   "jobBoard.listMyApplications",
   "jobBoard.listPeopleInProcess",

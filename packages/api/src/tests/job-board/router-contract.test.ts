@@ -19,6 +19,7 @@ describe("job board router contract", () => {
         "updateAlertPreference",
         "getCompany",
         "getJob",
+        "listCompanies",
         "listMyApplications",
         "listPeopleInProcess",
         "removeApplication",

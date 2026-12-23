@@ -15,6 +15,9 @@ type SharedApplication =
 export const careerPanel =
   "overflow-hidden rounded-lg border border-border bg-card shadow-xl shadow-black/20";
 
+export const careerSelect =
+  "min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 /** On touch screens an invisible area around the text makes it 44px tall. */
 export const careerTextLink =
   "relative inline-block max-w-full pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3 pointer-coarse:before:min-w-11 rounded-sm underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -91,14 +94,20 @@ export function ListingApplicants({ people }: { people: SharedApplication[] }) {
   );
 }
 
-export function BackToJobs({ href }: { href: string }) {
+/** Where a job or company was opened from. */
+export interface BackTarget {
+  href: string;
+  label: string;
+}
+
+export function BackLink({ href, label }: BackTarget) {
   return (
     // Links take their parent's color (globals.css), so it is set here.
     <div className="-ml-3 text-muted-foreground">
       <Button asChild variant="ghost" className="min-h-11 px-3">
         <RouteTransitionLink href={href}>
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to jobs
+          {label}
         </RouteTransitionLink>
       </Button>
     </div>
@@ -106,15 +115,15 @@ export function BackToJobs({ href }: { href: string }) {
 }
 
 export function CareerUnavailable({
-  backHref,
+  back,
   message,
 }: {
-  backHref: string;
+  back: BackTarget;
   message: string;
 }) {
   return (
     <section aria-label="Not available" className="space-y-3">
-      <BackToJobs href={backHref} />
+      <BackLink {...back} />
       <p className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
         {message}
       </p>

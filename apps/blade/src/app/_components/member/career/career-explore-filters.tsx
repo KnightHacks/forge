@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 
 import type { RouterOutputs } from "@forge/api";
@@ -11,17 +11,12 @@ import { Input } from "@forge/ui/input";
 import { Label } from "@forge/ui/label";
 
 import type { ExploreFilters } from "./params";
-import {
-  RouteTransitionLink,
-  useNavigationRouter,
-} from "~/app/_components/shared/route-transition-link";
+import { RouteTransitionLink } from "~/app/_components/shared/route-transition-link";
 import { CareerCompanyFilter } from "./career-company-filter";
 import { CareerLocationFilter } from "./career-location-filter";
+import { careerSelect } from "./career-shared";
 import { exploreHref } from "./params";
-
-const TYPING_DELAY_MS = 250;
-const selectClass =
-  "min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+import { useUrlFilters } from "./use-url-filters";
 
 export function CareerExploreFilters({
   activeCount,
@@ -40,68 +35,12 @@ export function CareerExploreFilters({
   total: number;
 }) {
   const id = useId();
-  const router = useNavigationRouter();
   const [open, setOpen] = useState(false);
 
-  // The controls run ahead of the URL, so a second change made while the first
-  // is loading builds on it. When something else changes the URL (Clear
-  // filters, the tab link), the controls follow the URL instead.
-  const urlHref = exploreHref(filters);
-  const [draft, setDraft] = useState(filters);
-  const [seenHref, setSeenHref] = useState(urlHref);
-  const [requestedHref, setRequestedHref] = useState(urlHref);
-  if (seenHref !== urlHref) {
-    setSeenHref(urlHref);
-    if (requestedHref !== urlHref) {
-      setRequestedHref(urlHref);
-      setDraft(filters);
-    }
-  }
-
-  const timer = useRef<number>(undefined);
-  useEffect(() => {
-    // A slow navigation can leave this form mounted past the typing delay.
-    function cancelSearch() {
-      window.clearTimeout(timer.current);
-    }
-    function onLinkClick(event: MouseEvent) {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-        return;
-      if (!(event.target instanceof Element)) return;
-      const link = event.target.closest<HTMLAnchorElement>(
-        "a[href]:not([target])",
-      );
-      // A link to this same page leaves the form up, so its search still runs.
-      if (link && link.href !== window.location.href) cancelSearch();
-    }
-    document.addEventListener("click", onLinkClick);
-    window.addEventListener("popstate", cancelSearch);
-    return () => {
-      cancelSearch();
-      document.removeEventListener("click", onLinkClick);
-      window.removeEventListener("popstate", cancelSearch);
-    };
-  }, []);
-
-  function apply(next: ExploreFilters) {
-    window.clearTimeout(timer.current);
-    const href = exploreHref(next);
-    setRequestedHref(href);
-    router.replace(href, { scroll: false });
-  }
-
-  function change(patch: Partial<ExploreFilters>) {
-    const next = { ...draft, ...patch, page: 1 };
-    setDraft(next);
-    apply(next);
-  }
-
-  function changeQuery(query: string) {
-    const next = { ...draft, query, page: 1 };
-    setDraft(next);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => apply(next), TYPING_DELAY_MS);
-  }
+  const { applyNow, change, changeQuery, draft } = useUrlFilters(
+    filters,
+    exploreHref,
+  );
 
   // Wide screens show search and sort, then every filter, then the job count.
   return (
@@ -110,7 +49,7 @@ export function CareerExploreFilters({
       aria-label="Jobs"
       onSubmit={(event) => {
         event.preventDefault();
-        apply(draft);
+        applyNow();
       }}
     >
       <div className="grid grid-cols-1 gap-3 pb-3 lg:grid-cols-5 lg:pb-0">
@@ -257,7 +196,7 @@ function ResultsBar({
         <select
           id={id}
           className={cn(
-            selectClass,
+            careerSelect,
             "w-auto px-2 text-muted-foreground sm:px-3 lg:w-full",
           )}
           value={sort}
@@ -303,7 +242,7 @@ function FilterSelect<Option extends string>({
       <select
         id={id}
         // Quiet until it is filtering something.
-        className={cn(selectClass, !value && "text-muted-foreground")}
+        className={cn(careerSelect, !value && "text-muted-foreground")}
         value={value ?? ""}
         onChange={(event) =>
           onChange(options.find((option) => option === event.target.value))

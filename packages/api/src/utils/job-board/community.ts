@@ -1,7 +1,25 @@
 import type { SQL } from "@forge/db";
-import { and, asc, count, desc, eq, ne } from "@forge/db";
+import { JOB_BOARD } from "@forge/consts";
+import {
+  alias,
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  ne,
+  notExists,
+} from "@forge/db";
 import { db } from "@forge/db/client";
-import { Job, JobApplication } from "@forge/db/schemas/job-board";
+import {
+  Job,
+  JobApplication,
+  JobApplicationHistory,
+} from "@forge/db/schemas/job-board";
 import { Member } from "@forge/db/schemas/knight-hacks";
 
 import {
@@ -97,6 +115,54 @@ export async function countCommunityApplications(filter: SQL | undefined) {
     .innerJoin(Job, eq(Job.id, JobApplication.jobId))
     .where(communityWhere(filter));
   return row?.total ?? 0;
+}
+
+/**
+ * Members who interviewed at each company, counted once however many jobs.
+ *
+ * This reads the history, so someone later rejected still counts. Moving back to
+ * applied undoes a stage picked by mistake, and it stays undone after that.
+ */
+export function membersInterviewedByCompany() {
+  const later = alias(JobApplicationHistory, "later_history");
+  return db
+    .select({
+      companyKey: Job.companyKey,
+      total: countDistinct(JobApplication.memberId).as("members_interviewed"),
+    })
+    .from(JobApplication)
+    .innerJoin(Job, eq(Job.id, JobApplication.jobId))
+    .where(
+      communityWhere(
+        exists(
+          db
+            .select({ id: JobApplicationHistory.id })
+            .from(JobApplicationHistory)
+            .where(
+              and(
+                eq(JobApplicationHistory.applicationId, JobApplication.id),
+                inArray(JobApplicationHistory.stage, [
+                  ...JOB_BOARD.APPLICATION_INTERVIEWED_STAGES,
+                ]),
+                notExists(
+                  db
+                    .select({ id: later.id })
+                    .from(later)
+                    .where(
+                      and(
+                        eq(later.applicationId, JobApplication.id),
+                        inArray(later.stage, ["saved", "applied"]),
+                        gt(later.changedAt, JobApplicationHistory.changedAt),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+        ),
+      ),
+    )
+    .groupBy(Job.companyKey)
+    .as("members_by_company");
 }
 
 export type CommunityApplication = Awaited<

@@ -1,6 +1,7 @@
 import { JOB_BOARD } from "@forge/consts";
 import {
   companyKeySchema,
+  companyListInputSchema,
   jobSearchInputSchema,
   peopleInProcessInputSchema,
 } from "@forge/validators";
@@ -89,6 +90,32 @@ export function exploreHref(
   if (view.jobId) params.set("job", view.jobId);
   const search = params.toString();
   return search ? `/member/career?${search}` : "/member/career";
+}
+
+export function getCompanyFilters(params: SearchParams) {
+  const fields = companyListInputSchema.shape;
+  return {
+    page: getPage(params.page),
+    query: fields.query.safeParse(params.q).data || undefined,
+    sort: fields.sort.safeParse(params.sort).data ?? "name",
+  };
+}
+
+export type CompanyFilters = ReturnType<typeof getCompanyFilters>;
+
+/** Like `exploreHref`, but going back restores the company list. */
+export function companiesHref(
+  filters: CompanyFilters,
+  view: { companyKey?: string; jobId?: string } = {},
+) {
+  const params = new URLSearchParams({ tab: "companies" });
+  const query = filters.query?.trim();
+  if (query) params.set("q", query);
+  if (filters.sort !== "name") params.set("sort", filters.sort);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (view.companyKey) params.set("companyView", view.companyKey);
+  if (view.jobId) params.set("job", view.jobId);
+  return `/member/career?${params}`;
 }
 
 export function getPeopleStage(value: unknown) {

@@ -153,3 +153,34 @@ test("filters jobs, saves one, and keeps the filters on the way back", async ({
       .getByText("This job is no longer available."),
   ).toBeVisible();
 });
+
+test("finds a company while typing and returns to the same list", async ({
+  page,
+}) => {
+  await signInAs(page, viewerId, `${careerPath}?tab=companies`);
+  const companies = page.getByRole("region", { name: "Explore Companies" });
+  await companies.getByLabel("Sort").selectOption("Most open jobs");
+  await expect(page).toHaveURL(/sort=open_jobs$/);
+  // No Enter: the list follows the typing.
+  await companies.getByLabel("Search companies").fill("career fixtures");
+  await expect(companies.getByRole("listitem")).toHaveText([
+    /Acorn Career Fixtures2 open jobs$/,
+    /Birch Career Fixtures1 open job$/,
+  ]);
+  await expect(page).toHaveURL(/q=career\+fixtures&sort=open_jobs$/);
+  const listUrl = page.url();
+
+  await companies.getByRole("link", { name: company }).click();
+  const companyView = page.getByRole("region", { name: company });
+  await companyView
+    .getByRole("link", { name: "Simulation Intern", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Back to company" }).click();
+  await companyView.getByRole("link", { name: "Back to companies" }).click();
+  await expect(page).toHaveURL(listUrl);
+
+  await companies.getByLabel("Search companies").fill("no such company");
+  await expect(
+    companies.getByText("No companies with open jobs match this search."),
+  ).toBeVisible();
+});
