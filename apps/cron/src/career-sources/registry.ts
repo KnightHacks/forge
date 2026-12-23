@@ -9,6 +9,7 @@ import { jobrightSource } from "./jobright";
 function githubSources(): JobSourceAdapter[] {
   return GITHUB_JOB_FEEDS.map((feed) => ({
     id: `github:${feed.boardKey}`,
+    source: { provider: "github", boardKey: feed.boardKey, label: feed.label },
     async fetch(http) {
       const url = `https://raw.githubusercontent.com/${feed.repository}/${feed.branch}/${feed.path}`;
       const markdownOrJson = await http.getText(url, {

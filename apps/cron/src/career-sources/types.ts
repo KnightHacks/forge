@@ -38,5 +38,6 @@ export interface JobSourceHttp {
 
 export interface JobSourceAdapter {
   id: string;
+  source: CareerJobSourceSnapshot["source"];
   fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot>;
 }

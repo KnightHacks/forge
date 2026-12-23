@@ -41,3 +41,7 @@ The [GitHub adapter tests](../../apps/cron/src/tests/career-github-feeds.test.ts
 and [source adapter tests](../../apps/cron/src/tests/career-source-adapters.test.ts)
 cover dates and partial results. The Career ingestion integration test above
 covers date backfill, retained observations, and deferred baselines.
+The [Cron polling tests](../../apps/cron/src/tests/career-source-polling.test.ts)
+cover row diagnostics, Workday pacing, and provider cooldown. The
+[polling repository tests](../../packages/api/src/tests/integration/job-board-polling.test.ts)
+verify that each Workday claim leaves the rest of its backlog available.

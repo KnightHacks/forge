@@ -150,8 +150,15 @@ function mapJobrightCards(cards: unknown[], degraded: boolean) {
   return listings;
 }
 
+const jobrightIdentity = {
+  provider: "jobright",
+  boardKey: "computer_science_early_career",
+  label: "Jobright",
+};
+
 export const jobrightSource: JobSourceAdapter = {
   id: "jobright:computer-science-early-career",
+  source: jobrightIdentity,
   async fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot> {
     let cards: unknown[];
     let degraded = false;
@@ -179,9 +186,7 @@ export const jobrightSource: JobSourceAdapter = {
     }
     return makeSnapshot(
       {
-        provider: "jobright",
-        boardKey: "computer_science_early_career",
-        label: "Jobright",
+        ...jobrightIdentity,
       },
       listings,
       "rolling",

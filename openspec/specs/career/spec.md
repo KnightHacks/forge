@@ -40,6 +40,12 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - WHEN Cron imports the readable openings
 - THEN Forge retains unseen observations and defers an unfinished silent baseline until a usable run without lossy skips
 
+#### Scenario: CAREER-002-S4 Workday asks Cron to slow down
+
+- GIVEN several Workday boards are due for polling
+- WHEN Workday returns a rate limit response
+- THEN Cron pauses further Workday polls and continues processing other providers
+
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
 Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn. Moving an application back to applied SHALL undo an earlier interview stage.

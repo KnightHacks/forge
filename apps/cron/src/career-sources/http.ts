@@ -8,10 +8,23 @@ export class JobSourceFetchError extends Error {
     message: string,
     readonly retryable: boolean,
     options?: ErrorOptions,
+    readonly retryAfterMs?: number,
+    readonly status?: number,
   ) {
     super(message, options);
     this.name = "JobSourceFetchError";
   }
+}
+
+function parseRetryAfter(value: string | null, nowMs = Date.now()) {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) ? Math.ceil(seconds * 1_000) : undefined;
+  }
+  const timestamp = Date.parse(trimmed);
+  return Number.isNaN(timestamp) ? undefined : Math.max(0, timestamp - nowMs);
 }
 
 /** Shared bounded fetch policy for public career source adapters. */
@@ -22,42 +35,67 @@ export function createJobSourceHttp(
 ): JobSourceHttp {
   async function requestText(url: string, init: RequestInit = {}) {
     for (let attempt = 0; ; attempt++) {
+      const headers = new Headers(init.headers);
+      headers.set(
+        "User-Agent",
+        "KnightHacksForgeCron/1.0 (+https://github.com/KnightHacks/forge)",
+      );
+      let response: Response;
       try {
-        const headers = new Headers(init.headers);
-        headers.set(
-          "User-Agent",
-          "KnightHacksForgeCron/1.0 (+https://github.com/KnightHacks/forge)",
-        );
-        const response = await fetcher(url, {
+        response = await fetcher(url, {
           ...init,
           headers,
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        if (!response.ok) {
-          const retryable = response.status === 429 || response.status >= 500;
-          const error = new JobSourceFetchError(
-            `Career source returned HTTP ${response.status} for ${url}.`,
-            retryable,
-          );
-          const retryDelay = RETRY_DELAYS_MS[attempt];
-          if (!retryable || retryDelay === undefined) throw error;
-          await wait(retryDelay);
+      } catch (cause) {
+        if (attempt < RETRY_DELAYS_MS.length) {
+          await wait(RETRY_DELAYS_MS[attempt] ?? 0);
           continue;
         }
+        throw new JobSourceFetchError(
+          `Career source request failed for ${url}.`,
+          true,
+          { cause },
+        );
+      }
+
+      if (!response.ok) {
+        const retryable = response.status === 429 || response.status >= 500;
+        const retryAfterMs = parseRetryAfter(
+          response.headers.get("Retry-After"),
+        );
+        const error = new JobSourceFetchError(
+          `Career source returned HTTP ${response.status} for ${url}.`,
+          retryable,
+          undefined,
+          retryAfterMs,
+          response.status,
+        );
+        // Defer throttled sources to the scheduler; don't hold a lease while waiting.
+        if (
+          !retryable ||
+          retryAfterMs !== undefined ||
+          (response.status === 429 &&
+            URL.parse(url)?.hostname.endsWith(".myworkdayjobs.com"))
+        )
+          throw error;
+        if (attempt >= RETRY_DELAYS_MS.length) throw error;
+        await wait(RETRY_DELAYS_MS[attempt] ?? 0);
+        continue;
+      }
+
+      try {
         return await response.text();
-      } catch (error) {
-        const retryable =
-          !(error instanceof JobSourceFetchError) || error.retryable;
-        const retryDelay = RETRY_DELAYS_MS[attempt];
-        if (!retryable || retryDelay === undefined) {
-          if (error instanceof JobSourceFetchError) throw error;
-          throw new JobSourceFetchError(
-            `Career source request failed for ${url}.`,
-            true,
-            { cause: error },
-          );
+      } catch (cause) {
+        if (attempt < RETRY_DELAYS_MS.length) {
+          await wait(RETRY_DELAYS_MS[attempt] ?? 0);
+          continue;
         }
-        await wait(retryDelay);
+        throw new JobSourceFetchError(
+          `Career source response could not be read for ${url}.`,
+          true,
+          { cause },
+        );
       }
     }
   }
