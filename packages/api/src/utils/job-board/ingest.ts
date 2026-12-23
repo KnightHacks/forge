@@ -14,6 +14,7 @@ import { Company } from "@forge/db/schemas/knight-hacks";
 import {
   careerJobListingSchema,
   careerJobSourceSnapshotSchema,
+  hasLossyCareerRowSkips,
 } from "@forge/validators";
 
 import type { TransactionDb } from "../db";
@@ -424,7 +425,8 @@ export async function ingestJobSnapshot(
     else result.updated++;
   }
 
-  if (snapshot.inventory === "full") {
+  const lossy = hasLossyCareerRowSkips(snapshot.skippedRows);
+  if (snapshot.inventory === "full" && !lossy) {
     result.deactivated = await closeMissing(source.id, snapshot.fetchedAt);
   }
 
@@ -435,7 +437,7 @@ export async function ingestJobSnapshot(
   const now = new Date();
   const accepted = result.created + result.updated > 0;
   const [baselinedSource] =
-    snapshot.inventory === "full" && !accepted
+    lossy || (snapshot.inventory === "full" && !accepted)
       ? []
       : await db
           .update(JobSource)

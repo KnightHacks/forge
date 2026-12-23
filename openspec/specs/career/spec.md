@@ -28,6 +28,18 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - WHEN the company closes the listing
 - THEN the Member can still update their interview progress in Blade
 
+#### Scenario: CAREER-002-S2 A source provides a posting date
+
+- GIVEN a source reports a usable posting date for an opening
+- WHEN Cron imports the opening or sees it again after a dateless import
+- THEN Blade can find the opening using the company posting date filter
+
+#### Scenario: CAREER-002-S3 A source returns a partially readable list
+
+- GIVEN a source returns readable openings alongside rows that may hide valid openings
+- WHEN Cron imports the readable openings
+- THEN Forge retains unseen observations and defers an unfinished silent baseline until a usable run without lossy skips
+
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
 Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn. Moving an application back to applied SHALL undo an earlier interview stage.

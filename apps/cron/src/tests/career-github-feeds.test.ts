@@ -4,8 +4,10 @@ import {
   fetchAndParseGitHubJobFeed,
   GITHUB_JOB_FEEDS,
   parseGitHubJobFeed,
+  parseGitHubSnapshot,
 } from "../career-sources/github-feeds";
 import { parseHtmlTables } from "../career-sources/parsers/html";
+import { createJobSources } from "../career-sources/registry";
 
 const markdownFeed = GITHUB_JOB_FEEDS.find(
   (feed) => feed.boardKey === "simplify_internships",
@@ -13,12 +15,118 @@ const markdownFeed = GITHUB_JOB_FEEDS.find(
 const jsonFeed = GITHUB_JOB_FEEDS.find(
   (feed) => feed.boardKey === "intern_engine",
 );
+const speedyFeed = GITHUB_JOB_FEEDS.find(
+  (feed) => feed.boardKey === "speedy_internships",
+);
+const applyGuyFeed = GITHUB_JOB_FEEDS.find(
+  (feed) => feed.boardKey === "applyguy_internships",
+);
 
-if (!markdownFeed || !jsonFeed) {
+if (!markdownFeed || !jsonFeed || !speedyFeed || !applyGuyFeed) {
   throw new Error("Missing GitHub feed fixtures.");
 }
 
 describe("Career GitHub job feeds", () => {
+  it("keeps correctly aligned rows and reports malformed rows and editorial notes", () => {
+    const result = parseGitHubSnapshot(
+      markdownFeed,
+      [
+        "| Company | Role | Application |",
+        "| --- | --- | --- |",
+        "| Acme | Systems \\| Tools Intern | https://jobs.example/1 |",
+        "| Too short | Engineer |",
+        "| ↳ | Intern | https://jobs.example/2 |",
+        "| Too long | Engineer | https://jobs.example/3 | Extra |",
+        "| Newest entries go at the top.🔝 |",
+        "| Beta | [Engineer](https://jobs.example/4) | |",
+        "",
+        "<table><tr><th>Company</th><th>Role</th></tr><tr><td>Closed table</td><td>Intern</td></tr></table>",
+        "<table><tr><th>Company</th><th>Role</th><th>Location</th><th>Age</th><th>Apply</th></tr><tr><td>Gamma</td><td>Intern</td><td>US</td><td>1d</td><td>Summer</td><td>https://jobs.example/5</td></tr></table>",
+      ].join("\n"),
+    );
+    expect(result.listings.map(({ applyUrl }) => applyUrl)).toEqual([
+      "https://jobs.example/1",
+      "https://jobs.example/4",
+    ]);
+    expect(result.skippedRows).toEqual({
+      malformed_width: 3,
+      editorial_note: 1,
+      missing_company_context: 1,
+    });
+  });
+
+  it("uses the snapshot's UTC day for ages and prefers explicit dates", () => {
+    const fetchedAt = new Date("2026-03-02T05:00:00Z");
+    const result = parseGitHubSnapshot(
+      speedyFeed,
+      [
+        "| Company | Position | Posting | Age | Date Posted |",
+        "| --- | --- | --- | --- | --- |",
+        "| Acme | Intern | https://jobs.example/1 | 3d | |",
+        "| Acme | Intern | https://jobs.example/2 | 1mo | |",
+        "| Acme | Intern | https://jobs.example/3 | 3d | 2026-03-01 |",
+      ].join("\n"),
+      fetchedAt,
+    );
+    expect(result.fetchedAt).toBe(fetchedAt);
+    expect(
+      result.listings.map(({ postedAt }) => postedAt?.toISOString()),
+    ).toEqual([
+      "2026-02-27T00:00:00.000Z",
+      "2026-01-31T00:00:00.000Z",
+      "2026-03-01T00:00:00.000Z",
+    ]);
+  });
+
+  it("accepts ApplyGuy posted dates and isolates invalid JSON records", () => {
+    const good = {
+      company: "Acme",
+      title: "Intern",
+      url: "https://jobs.example/1",
+      posted: "2026-12-19",
+    };
+    const result = parseGitHubSnapshot(
+      applyGuyFeed,
+      JSON.stringify({ jobs: [null, {}, good] }),
+    );
+    expect(result.listings[0]?.postedAt).toEqual(new Date("2026-12-19Z"));
+    expect(result.skippedRows).toEqual({ non_object: 1, invalid_listing: 1 });
+    expect(() => parseGitHubSnapshot(jsonFeed, "[null, {}]")).toThrow(
+      "no ingestible job rows",
+    );
+  });
+
+  it("shares dates and skip counts between both GitHub fetch entry points", async () => {
+    const input = [
+      "| Company | Role | Application | Age |",
+      "| --- | --- | --- | --- |",
+      "| Acme | Intern | https://jobs.example/1 | 3d |",
+      "| Open Co | Intern | 🔒 | |",
+    ].join("\n");
+    const source = createJobSources({ directAtsSeedRows: [] }).find(
+      ({ id }) => id === `github:${markdownFeed.boardKey}`,
+    );
+    if (!source) throw new Error("Missing registered GitHub source.");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-02T04:00:00Z"));
+    try {
+      const registered = await source.fetch({
+        getText: () => Promise.resolve(input),
+        getJson: vi.fn(),
+        postJson: vi.fn(),
+      });
+      const standalone = await fetchAndParseGitHubJobFeed(
+        markdownFeed,
+        vi.fn<typeof fetch>().mockResolvedValue(new Response(input)),
+      );
+      expect(standalone).toEqual(registered);
+      expect(registered.skippedRows).toEqual({ closed: 1 });
+      expect(registered.listings[0]?.postedAt).toEqual(new Date("2026-02-27Z"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("serializes each HTML table link in document order", () => {
     expect(
       parseHtmlTables(

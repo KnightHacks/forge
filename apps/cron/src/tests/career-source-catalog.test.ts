@@ -23,15 +23,29 @@ describe("Career source catalog", () => {
     ]);
   });
 
-  it("loads 621 unique supported boards into the default registry", () => {
+  it("loads 595 unique supported boards into the default registry", () => {
     const watchlist = loadCompanyWatchlist();
     const boards = buildDirectAtsBoards(watchlist);
     const sources = createJobSources();
 
     expect(watchlist).toHaveLength(831);
-    expect(boards).toHaveLength(621);
+    expect(boards).toHaveLength(595);
     expect(
       sources.filter((source) => source.id.startsWith("direct-")),
-    ).toHaveLength(621);
+    ).toHaveLength(595);
+    expect(boards).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          provider: "greenhouse",
+          token: "ageoflearninginc",
+        }),
+        expect.objectContaining({ provider: "ashby", token: "Citizen Health" }),
+      ]),
+    );
+    expect(
+      boards.some(
+        (board) => board.token === "aofl" || board.provider === "bytedance",
+      ),
+    ).toBe(false);
   });
 });

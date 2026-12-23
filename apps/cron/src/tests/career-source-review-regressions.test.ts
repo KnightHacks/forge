@@ -137,11 +137,20 @@ describe("CodeRabbit source adapter regressions", () => {
     const getJson = vi
       .fn<JobSourceHttp["getJson"]>()
       .mockResolvedValueOnce({
-        content: [{ id: "sr-1", name: "Engineer", ref }],
+        content: [
+          {
+            id: "sr-1",
+            name: "Engineer",
+            ref,
+            releasedDate: "2026-12-18T21:57:00.923Z",
+          },
+          { id: "sr-bad", name: "Engineer" },
+        ],
       })
       .mockResolvedValueOnce({
         id: "sr-1",
         postingUrl: "https://jobs.smartrecruiters.com/acme/743999/sr-1",
+        releasedDate: "unknown",
       });
     const snapshot = await createDirectAtsSource(
       board("smartrecruiters"),
@@ -153,6 +162,10 @@ describe("CodeRabbit source adapter regressions", () => {
     expect(snapshot.listings[0]?.applyUrl).toBe(
       "https://jobs.smartrecruiters.com/acme/743999/sr-1",
     );
+    expect(snapshot.listings[0]?.postedAt).toEqual(
+      new Date("2026-12-18T21:57:00.923Z"),
+    );
+    expect(snapshot.skippedRows).toEqual({ invalid_listing: 1 });
   });
 
   it("bounds SmartRecruiters detail requests and skips failed postings", async () => {

@@ -48,7 +48,10 @@ describe("Career Jobright source", () => {
         result: {
           jobList: [
             {
-              jobResult: listingRecord({ jobId: "jr-1" }),
+              jobResult: listingRecord({
+                jobId: "jr-1",
+                publishTime: "2026-12-19 05:06:44",
+              }),
               companyResult: { companyName: "Acme" },
             },
           ],
@@ -75,6 +78,7 @@ describe("Career Jobright source", () => {
           companyLabel: "Acme",
           title: "Software Engineer Intern",
           locationTexts: ["Remote - United States"],
+          postedAt: new Date("2026-12-19T05:06:44Z"),
         },
       ],
     });
@@ -83,7 +87,10 @@ describe("Career Jobright source", () => {
 
   it("uses the server-rendered fallback and marks its observations degraded", async () => {
     const card = {
-      jobResult: listingRecord({ jobId: "jr-fallback" }),
+      jobResult: listingRecord({
+        jobId: "jr-fallback",
+        publishTime: "2026-12-19 05:06:44",
+      }),
       companyResult: { companyName: "Acme" },
     };
     const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(
@@ -100,9 +107,14 @@ describe("Career Jobright source", () => {
 
     expect(snapshot.inventory).toBe("rolling");
     expect(snapshot.listings[0]?.externalId).toBe("jr-fallback");
+    expect(snapshot.listings[0]?.postedAt).toEqual(
+      new Date("2026-12-19T05:06:44Z"),
+    );
     expect(snapshot.listings[0]?.sourceData).toMatchObject({
       _adapterDegraded: true,
+      publishTime: "2026-12-19 05:06:44",
     });
+    expect(snapshot.listings[0]?.sourceData).not.toHaveProperty("postedAt");
     expect(getText).toHaveBeenCalledOnce();
   });
 
@@ -187,6 +199,7 @@ describe("Career company API sources", () => {
                   title: "Software Engineer Intern",
                   url: "/careers/job/ibm-1",
                   field_keyword_05: "Austin, TX",
+                  dcdate: "2026-12-09T12:34:56Z",
                 },
               },
             ],
@@ -203,6 +216,7 @@ describe("Career company API sources", () => {
       companyLabel: "IBM",
       applyUrl: "https://www.ibm.com/careers/job/ibm-1",
       locationTexts: ["Austin, TX"],
+      postedAt: new Date("2026-12-09T12:34:56Z"),
     });
   });
 
@@ -236,6 +250,7 @@ describe("Career company API sources", () => {
 
   it("maps NVIDIA postings and validates the response envelope", async () => {
     const nvidia = companySource("nvidia");
+    const postedAt = new Date("2026-12-11T12:00:00Z");
     const http = mockHttp({
       getJson: vi.fn(
         resolved({
@@ -245,7 +260,7 @@ describe("Career company API sources", () => {
             positions: [
               listingRecord({
                 atsJobId: "nv-1",
-                postedTs: Date.now(),
+                postedTs: postedAt.getTime(),
                 positionUrl: "https://jobs.nvidia.com/job/nv-1",
               }),
             ],
@@ -254,11 +269,16 @@ describe("Career company API sources", () => {
       ),
     });
 
-    const snapshot = await nvidia.fetch(http);
-
-    expect(snapshot.inventory).toBe("rolling");
-    expect(snapshot.listings[0]?.externalId).toBe("nv-1");
-    expect(snapshot.listings[0]?.postedAt).toBeInstanceOf(Date);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-12T12:00:00Z"));
+      const snapshot = await nvidia.fetch(http);
+      expect(snapshot.inventory).toBe("rolling");
+      expect(snapshot.listings[0]?.externalId).toBe("nv-1");
+      expect(snapshot.listings[0]?.postedAt).toEqual(postedAt);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejects malformed company API payloads", async () => {
@@ -294,6 +314,7 @@ const ATS_CASES: {
   expectedId: string;
   expectedInventory: "full" | "rolling";
   expectedUrl?: string;
+  expectedDate?: string;
 }[] = [
   {
     provider: "greenhouse",
@@ -303,10 +324,12 @@ const ATS_CASES: {
         listingRecord({
           id: "gh-1",
           absolute_url: "https://jobs.example/gh-1",
+          first_published: "2026-10-28T14:13:13-04:00",
         }),
       ],
     },
     expectedId: "gh-1",
+    expectedDate: "2026-10-28T18:13:13.000Z",
     expectedInventory: "full",
   },
   {
@@ -317,9 +340,11 @@ const ATS_CASES: {
         ...listingRecord({ id: "lever-1" }),
         text: "Lever Intern",
         hostedUrl: "https://jobs.example/lever-1",
+        createdAt: 1_794_314_040_477,
       },
     ],
     expectedId: "lever-1",
+    expectedDate: new Date(1_794_314_040_477).toISOString(),
     expectedInventory: "full",
   },
   {
@@ -330,10 +355,12 @@ const ATS_CASES: {
         listingRecord({
           id: "ashby-1",
           jobUrl: "https://jobs.example/ashby-1",
+          publishedAt: "2026-01-20T20:25:20.887+00:00",
         }),
       ],
     },
     expectedId: "ashby-1",
+    expectedDate: "2026-01-20T20:25:20.887Z",
     expectedInventory: "full",
   },
   {
@@ -345,10 +372,12 @@ const ATS_CASES: {
           id: "sr-1",
           name: "SmartRecruiters Intern",
           postingUrl: "https://jobs.example/sr-1",
+          releasedDate: "2026-12-18T21:57:00.923Z",
         }),
       ],
     },
     expectedId: "sr-1",
+    expectedDate: "2026-12-18T21:57:00.923Z",
     expectedInventory: "rolling",
     expectedUrl: "https://jobs.example/sr-1",
   },
@@ -376,12 +405,14 @@ const ATS_CASES: {
             listingRecord({
               id: "oracle-1",
               ExternalUrl: "https://jobs.example/oracle-1",
+              PostedDate: "2026-12-17",
             }),
           ],
         },
       ],
     },
     expectedId: "oracle-1",
+    expectedDate: "2026-12-17T00:00:00.000Z",
     expectedInventory: "rolling",
   },
   {
@@ -410,9 +441,16 @@ const ATS_CASES: {
     provider: "amazon",
     token: "acme",
     payload: {
-      jobs: [listingRecord({ id: "amazon-1", job_path: "/en/jobs/amazon-1" })],
+      jobs: [
+        listingRecord({
+          id: "amazon-1",
+          job_path: "/en/jobs/amazon-1",
+          posted_date: "November  5, 2026",
+        }),
+      ],
     },
     expectedId: "amazon-1",
+    expectedDate: "2026-11-05T00:00:00.000Z",
     expectedInventory: "rolling",
     expectedUrl: "https://www.amazon.jobs/en/jobs/amazon-1",
   },
@@ -451,11 +489,135 @@ describe("Career direct ATS sources", () => {
       expect(snapshot.listings).toHaveLength(1);
       expect(snapshot.listings[0]?.externalId).toBe(testCase.expectedId);
       expect(snapshot.listings[0]?.companyLabel).toBe("Acme");
+      expect(snapshot.listings[0]?.postedAt?.toISOString()).toBe(
+        testCase.expectedDate,
+      );
       if (testCase.expectedUrl) {
         expect(snapshot.listings[0]?.applyUrl).toBe(testCase.expectedUrl);
       }
     },
   );
+
+  it("uses Workday's fetch date for relative ages and omits minimum ages", async () => {
+    const board: DirectAtsBoard = {
+      provider: "workday",
+      token: JSON.stringify({
+        host: "acme.wd5.myworkdayjobs.com",
+        tenant: "acme",
+        site: "Campus",
+      }),
+      companyLabel: "Acme",
+      careersUrl: "https://acme.wd5.myworkdayjobs.com/Campus",
+    };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-02T23:55:00Z"));
+    try {
+      const ages = [
+        "Posted Today",
+        "Posted Yesterday",
+        "Posted 2 Days Ago",
+        "Posted 30+ Days Ago",
+      ];
+      const postJson = vi.fn(
+        resolved({
+          jobPostings: ages.map((postedOn, index) =>
+            listingRecord({ id: String(index), postedOn }),
+          ),
+        }),
+      );
+      const result = await createDirectAtsSource(board).fetch(
+        mockHttp({ postJson }),
+      );
+      expect(result.fetchedAt.toISOString()).toBe("2026-03-02T23:55:00.000Z");
+      expect(
+        result.listings.map(({ postedAt }) => postedAt?.toISOString()),
+      ).toEqual([
+        "2026-03-02T00:00:00.000Z",
+        "2026-03-01T00:00:00.000Z",
+        "2026-02-28T00:00:00.000Z",
+        undefined,
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps Amazon listings with an invalid calendar date or no posting date", async () => {
+    const source = createDirectAtsSource({
+      provider: "amazon",
+      token: "amazon",
+      companyLabel: "Amazon",
+      careersUrl: "https://www.amazon.jobs/",
+    });
+    const jobs = [
+      listingRecord({
+        id: "invalid",
+        job_path: "/en/jobs/invalid",
+        posted_date: "February 30, 2026",
+      }),
+      listingRecord({ id: "missing", job_path: "/en/jobs/missing" }),
+      listingRecord({
+        id: "iso",
+        job_path: "/en/jobs/iso",
+        posted_date: "2026-11-05",
+      }),
+    ];
+    const snapshot = await source.fetch(
+      mockHttp({ getJson: vi.fn(resolved({ jobs })) }),
+    );
+    expect(
+      snapshot.listings.map(({ externalId, postedAt }) => [
+        externalId,
+        postedAt,
+      ]),
+    ).toEqual([
+      ["invalid", undefined],
+      ["missing", undefined],
+      ["iso", new Date("2026-11-05T00:00:00Z")],
+    ]);
+    expect(snapshot.listings[0]?.sourceData).toEqual(jobs[0]);
+  });
+
+  it("keeps valid ATS rows and ignores update-only or impossible dates", async () => {
+    const board: DirectAtsBoard = {
+      provider: "greenhouse",
+      token: "acme",
+      companyLabel: "Acme",
+      careersUrl: "https://job-boards.greenhouse.io/acme",
+    };
+    const source = createDirectAtsSource(board);
+    const result = await source.fetch(
+      mockHttp({
+        getJson: vi.fn(
+          resolved({
+            jobs: [
+              null,
+              {},
+              listingRecord({ updated_at: "2026-03-01T00:00:00Z" }),
+              listingRecord({
+                id: "bad-date",
+                first_published: "2026-02-30T01:00:00Z",
+              }),
+              listingRecord({
+                id: "too-old",
+                first_published: "1999-12-01T00:00:00Z",
+              }),
+            ],
+          }),
+        ),
+      }),
+    );
+    expect(result.listings.map(({ postedAt }) => postedAt)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(result.skippedRows).toEqual({ non_object: 1, invalid_listing: 1 });
+    expect(
+      (await source.fetch(mockHttp({ getJson: vi.fn(resolved({ jobs: [] })) })))
+        .listings,
+    ).toEqual([]);
+  });
 
   it("includes Ashby secondary locations and preserves the source payload", async () => {
     const board: DirectAtsBoard = {
@@ -539,7 +701,7 @@ describe("Career direct ATS sources", () => {
           getJson: vi.fn(resolved({ jobs: [{ id: "gh-1", title: "Intern" }] })),
         }),
       ),
-    ).rejects.toThrow("missing required job fields");
+    ).rejects.toThrow('no usable postings: {"invalid_listing":1}');
   });
 
   it("logs a failed SmartRecruiters detail request and keeps valid postings", async () => {
@@ -575,6 +737,7 @@ describe("Career direct ATS sources", () => {
 
       expect(snapshot.listings).toHaveLength(1);
       expect(snapshot.listings[0]?.externalId).toBe("valid-posting");
+      expect(snapshot.skippedRows).toEqual({ detail_failed: 1 });
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining("https://api.example/posting/failed"),
       );

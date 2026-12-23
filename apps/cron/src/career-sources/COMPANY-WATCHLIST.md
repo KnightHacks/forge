@@ -5,6 +5,19 @@ maintainer from Knight Hacks' CS Job Poster repository for this authorized
 in-club port. The project is coordinating with the original creator. The cron
 adapter reads only the company name, career URL, tier, and active columns.
 
-The catalog currently produces 621 unique boards supported by the ten direct
-ATS adapters. Inactive rows, duplicate boards, and URLs for unsupported
+The catalog currently produces 595 unique direct boards.
+Inactive rows, duplicate boards, and URLs for unsupported
 providers are excluded. Curated adapter boards are retained as fallbacks.
+
+For [#693](https://github.com/KnightHacks/forge/issues/693), the Age of Learning
+registration moved from Lever `aofl` (HTTP 404) to Greenhouse
+`ageoflearninginc`. Ashby board names with spaces now receive one round of URL
+encoding. Other entries that returned HTTP 404 on both audit attempts are
+inactive with the reason recorded in the CSV. The curated ByteDance registration
+was removed after its public search endpoint returned HTTP 400 through the Cron
+client. Retain rate-limited and temporarily unavailable boards for a later retry.
+
+Polling in #653 should log the nonzero `skippedRows` reasons once per source
+run. `closed` and `editorial_note` are informational. The remaining reasons
+can hide observations, so ingestion saves readable jobs while deferring closures
+and any pending silent baseline. An unusable response still fails the source run.
