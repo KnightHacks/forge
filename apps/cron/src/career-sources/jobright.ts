@@ -5,6 +5,7 @@ import type {
 } from "./types";
 import { makeSnapshot, mapJobListing } from "./mapping";
 import { extractNextData, isRecord } from "./parsers/html";
+import { parseJobrightDate } from "./posted-date";
 
 const WINDOW_URL =
   "https://jobright.ai/swan/recommend/visitor-list/jobs?sortCondition=1&count=30&position=0&useLegacySearch=true";
@@ -129,12 +130,13 @@ function mapJobrightCards(cards: unknown[], degraded: boolean) {
     if (!isRecord(card)) continue;
     const job = isRecord(card.jobResult) ? card.jobResult : card;
     const company = isRecord(card.companyResult) ? card.companyResult : {};
+    const postedAt = parseJobrightDate(job.publishTime);
     const record = {
       ...job,
       companyLabel: company.companyName,
       sourceData: card,
     };
-    const listing = mapJobListing(record, {
+    const listing = mapJobListing(postedAt ? { ...record, postedAt } : record, {
       sourceUrl: "https://jobright.ai",
     });
     if (!listing) continue;

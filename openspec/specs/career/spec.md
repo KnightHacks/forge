@@ -28,6 +28,12 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - WHEN the company closes the listing
 - THEN the Member can still update their interview progress in Blade
 
+#### Scenario: CAREER-002-S2 A source provides a posting date
+
+- GIVEN a source reports a usable posting date for an opening
+- WHEN Cron imports the opening or sees it again after a dateless import
+- THEN Blade can find the opening using the company posting date filter
+
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
 Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views.
