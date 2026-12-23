@@ -144,6 +144,7 @@ describe("CodeRabbit source adapter regressions", () => {
             ref,
             releasedDate: "2026-12-18T21:57:00.923Z",
           },
+          { id: "sr-bad", name: "Engineer" },
         ],
       })
       .mockResolvedValueOnce({
@@ -164,6 +165,7 @@ describe("CodeRabbit source adapter regressions", () => {
     expect(snapshot.listings[0]?.postedAt).toEqual(
       new Date("2026-12-18T21:57:00.923Z"),
     );
+    expect(snapshot.skippedRows).toEqual({ invalid_listing: 1 });
   });
 
   it("bounds SmartRecruiters detail requests and skips failed postings", async () => {

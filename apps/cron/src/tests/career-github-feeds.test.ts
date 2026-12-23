@@ -27,6 +27,34 @@ if (!markdownFeed || !jsonFeed || !speedyFeed || !applyGuyFeed) {
 }
 
 describe("Career GitHub job feeds", () => {
+  it("keeps correctly aligned rows and reports malformed rows and editorial notes", () => {
+    const result = parseGitHubSnapshot(
+      markdownFeed,
+      [
+        "| Company | Role | Application |",
+        "| --- | --- | --- |",
+        "| Acme | Systems \\| Tools Intern | https://jobs.example/1 |",
+        "| Too short | Engineer |",
+        "| ↳ | Intern | https://jobs.example/2 |",
+        "| Too long | Engineer | https://jobs.example/3 | Extra |",
+        "| Newest entries go at the top.🔝 |",
+        "| Beta | [Engineer](https://jobs.example/4) | |",
+        "",
+        "<table><tr><th>Company</th><th>Role</th></tr><tr><td>Closed table</td><td>Intern</td></tr></table>",
+        "<table><tr><th>Company</th><th>Role</th><th>Location</th><th>Age</th><th>Apply</th></tr><tr><td>Gamma</td><td>Intern</td><td>US</td><td>1d</td><td>Summer</td><td>https://jobs.example/5</td></tr></table>",
+      ].join("\n"),
+    );
+    expect(result.listings.map(({ applyUrl }) => applyUrl)).toEqual([
+      "https://jobs.example/1",
+      "https://jobs.example/4",
+    ]);
+    expect(result.skippedRows).toEqual({
+      malformed_width: 3,
+      editorial_note: 1,
+      missing_company_context: 1,
+    });
+  });
+
   it("uses the snapshot's UTC day for ages and prefers explicit dates", () => {
     const fetchedAt = new Date("2026-03-02T05:00:00Z");
     const result = parseGitHubSnapshot(
@@ -50,7 +78,7 @@ describe("Career GitHub job feeds", () => {
     ]);
   });
 
-  it("reads ApplyGuy's posted date field", () => {
+  it("accepts ApplyGuy posted dates and isolates invalid JSON records", () => {
     const good = {
       company: "Acme",
       title: "Intern",
@@ -59,12 +87,16 @@ describe("Career GitHub job feeds", () => {
     };
     const result = parseGitHubSnapshot(
       applyGuyFeed,
-      JSON.stringify({ jobs: [good] }),
+      JSON.stringify({ jobs: [null, {}, good] }),
     );
     expect(result.listings[0]?.postedAt).toEqual(new Date("2026-12-19Z"));
+    expect(result.skippedRows).toEqual({ non_object: 1, invalid_listing: 1 });
+    expect(() => parseGitHubSnapshot(jsonFeed, "[null, {}]")).toThrow(
+      "no ingestible job rows",
+    );
   });
 
-  it("uses the same fetch clock in both GitHub fetch entry points", async () => {
+  it("shares dates and skip counts between both GitHub fetch entry points", async () => {
     const input = [
       "| Company | Role | Application | Age |",
       "| --- | --- | --- | --- |",
@@ -88,6 +120,7 @@ describe("Career GitHub job feeds", () => {
         vi.fn<typeof fetch>().mockResolvedValue(new Response(input)),
       );
       expect(standalone).toEqual(registered);
+      expect(registered.skippedRows).toEqual({ closed: 1 });
       expect(registered.listings[0]?.postedAt).toEqual(new Date("2026-02-27Z"));
     } finally {
       vi.useRealTimers();

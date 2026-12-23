@@ -424,11 +424,31 @@ export const careerJobListingSchema = z
   })
   .strict();
 
-/**
- * Contract between cron source adapters (#652) and `@forge/api` ingestion
- * (#649), agreed in #633. `complete` means the whole response parsed;
- * `inventory` says whether missing listings may be closed.
- */
+const lossyRowSkipReasons = [
+  "malformed_width",
+  "missing_company_context",
+  "invalid_listing",
+  "non_object",
+  "detail_failed",
+] as const;
+
+const careerRowSkipReasonSchema = z.enum([
+  ...lossyRowSkipReasons,
+  "editorial_note",
+  "closed",
+]);
+
+export type CareerRowSkipCounts = z.infer<typeof careerRowSkipCountsSchema>;
+const careerRowSkipCountsSchema = z.partialRecord(
+  careerRowSkipReasonSchema,
+  z.number().int().positive(),
+);
+
+export function hasLossyCareerRowSkips(counts?: CareerRowSkipCounts): boolean {
+  return lossyRowSkipReasons.some((reason) => Boolean(counts?.[reason]));
+}
+
+/** A complete response is usable. Lossy skips make it unsafe to infer absence. */
 export const careerJobSourceSnapshotSchema = z
   .object({
     source: z
@@ -445,6 +465,7 @@ export const careerJobSourceSnapshotSchema = z
     complete: z.boolean(),
     inventory: z.enum(JOB_BOARD.JOB_SOURCE_INVENTORIES),
     listings: z.array(careerJobListingSchema),
+    skippedRows: careerRowSkipCountsSchema.optional(),
   })
   .strict();
 

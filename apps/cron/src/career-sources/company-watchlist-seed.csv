@@ -16,7 +16,7 @@ AeroVect,https://jobs.ashbyhq.com/AeroVect,https://jobs.ashbyhq.com,US,startup,t
 AeroVironment,https://avav.wd1.myworkdayjobs.com/avav,https://avav.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Affirm,https://job-boards.greenhouse.io/affirm,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 AG Technologies,https://jobs.smartrecruiters.com/AGTechnologies1/112718194,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Age of Learning,https://jobs.lever.co/aofl,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Age of Learning,https://job-boards.greenhouse.io/ageoflearninginc,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Moved from the retired Lever aofl board; verified on Greenhouse (#693),true
 Agility,https://www.agilityrobotics.com/about/job-post,https://www.agilityrobotics.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Agility Robotics,https://www.agilityrobotics.com/about/job-post,https://www.agilityrobotics.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 AI Intern to the CEO,https://jobs.ashbyhq.com/cyvl,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -53,9 +53,9 @@ Angle Health,https://jobs.ashbyhq.com/anglehealth,https://jobs.ashbyhq.com,US,st
 Antora,https://job-boards.greenhouse.io/antora,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Antora Energy,https://job-boards.greenhouse.io/antora,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Apex Clean Energy,https://jobs.smartrecruiters.com/ApexCleanEnergy/744000110245645,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Applied Intuition,https://job-boards.greenhouse.io/appliedintuition,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Applied Intuition,https://job-boards.greenhouse.io/appliedintuition,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Applied Materials,https://amat.wd1.myworkdayjobs.com/External,https://amat.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Appliedintuition,https://job-boards.greenhouse.io/appliedintuition,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Appliedintuition,https://job-boards.greenhouse.io/appliedintuition,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Apptronik,https://job-boards.greenhouse.io/apptronik,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Aptiv,https://aptiv.wd5.myworkdayjobs.com/aptiv_careers,https://aptiv.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Aquatic Capital Management,https://job-boards.greenhouse.io/aquaticcapitalmanagement,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -67,7 +67,7 @@ Arlo,https://arlo.wd12.myworkdayjobs.com/external_careers,https://arlo.wd12.mywo
 Armada,https://job-boards.greenhouse.io/armada,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Arrowhead Pharmaceuticals,https://arrowheadpharma.com/careers,https://arrowheadpharma.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Arrowstreet Capital,https://arrowstreetcapital.wd5.myworkdayjobs.com/Campus_Careers,https://arrowstreetcapital.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Artefact,https://job-boards.greenhouse.io/artefactus,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Artefact,https://job-boards.greenhouse.io/artefactus,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Arvinas,https://job-boards.greenhouse.io/arvinas,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Ascensus,https://ascensushr.wd1.myworkdayjobs.com/ascensuscareers,https://ascensushr.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 ASM Global,https://asmglobal.wd1.myworkdayjobs.com/careers,https://asmglobal.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -79,7 +79,7 @@ Assent,https://jobs.smartrecruiters.com/Assent/744000118984367,https://jobs.smar
 AssetMark,https://assetmark.wd5.myworkdayjobs.com/AssetMark_Careers,https://assetmark.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Astranis,https://job-boards.greenhouse.io/astranis,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 AtkinsRéalis,https://slihrms.wd3.myworkdayjobs.com/careers,https://slihrms.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Atomic Semi,https://jobs.ashbyhq.com/atomicsemi,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Atomic Semi,https://jobs.ashbyhq.com/atomicsemi,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Atos,https://jobs.atos.net/job/London-Apprentice-D&AI-Resource/1380728533,https://jobs.atos.net,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 ATPCO,https://jobs.smartrecruiters.com/ATPCO1/744000119253267,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Attentive,https://job-boards.greenhouse.io/attentive,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -176,8 +176,8 @@ Cohu,https://hcbo.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1
 Collabera,https://jobs.smartrecruiters.com/Collabera2/82528810,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Commonwealth of Massachusetts,https://massanf.taleo.net/careersection/ex/jobdetail.ftl,https://massanf.taleo.net,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Comstock Companies,https://job-boards.greenhouse.io/comstock,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-ConductorOne,https://jobs.ashbyhq.com/conductorone,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Continue,https://jobs.ashbyhq.com/continue,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+ConductorOne,https://jobs.ashbyhq.com/conductorone,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
+Continue,https://jobs.ashbyhq.com/continue,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 CooperSurgical,https://hcjy.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/10499,https://hcjy.fa.us2.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 CoorsTek,https://coorstek.wd1.myworkdayjobs.com/CoorsTekCareers,https://coorstek.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Copart,https://copart.wd12.myworkdayjobs.com/copart,https://copart.wd12.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -291,10 +291,10 @@ Gen,https://gen.wd1.myworkdayjobs.com/careers,https://gen.wd1.myworkdayjobs.com,
 Generac,https://generac.wd5.myworkdayjobs.com/external,https://generac.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 General Dynamics Mission Systems,https://careers-gdms.icims.com/jobs/71864/job,https://careers-gdms.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 General Motors,https://generalmotors.wd5.myworkdayjobs.com/Careers_GM,https://generalmotors.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Genesis Therapeutics,https://jobs.ashbyhq.com/genesis-therapeutics,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Genesis Therapeutics,https://jobs.ashbyhq.com/genesis-therapeutics,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Geneva Trading,https://job-boards.greenhouse.io/genevatrading,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Genmab,https://genmab.wd3.myworkdayjobs.com/Genmab_Careers_Site,https://genmab.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Genmo,https://jobs.ashbyhq.com/genmo,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Genmo,https://jobs.ashbyhq.com/genmo,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Gentex Corporation,https://gentex.wd5.myworkdayjobs.com/Gentex,https://gentex.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Genuine Parts Company,https://genpt.wd1.myworkdayjobs.com/Careers,https://genpt.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Geotab,https://job-boards.greenhouse.io/geotab,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -381,7 +381,7 @@ John Deere,https://johndeere.eightfold.ai/careers/job/137479072146,https://johnd
 Johnson & Johnson,https://jj.wd5.myworkdayjobs.com/JJ,https://jj.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Joint Commission International,https://careers-jointcommission.icims.com/jobs/7166/job,https://careers-jointcommission.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Jonas Software,https://talentmanagementsolution.wd3.myworkdayjobs.com/JonasSoftwareCanada,https://talentmanagementsolution.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Judi Health,https://job-boards.greenhouse.io/capitalrx,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Judi Health,https://job-boards.greenhouse.io/capitalrx,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Juniper Square,https://jobs.ashbyhq.com/junipersquare,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 K1,https://k1im.applytojob.com/apply/ISSTIdON0L/AI-Automation-Intern,https://k1im.applytojob.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Kaiser Permanente,https://kp.taleo.net/careersection/external/jobdetail.ftl,https://kp.taleo.net,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -396,7 +396,7 @@ Knowbe4,https://job-boards.greenhouse.io/knowbe4,https://job-boards.greenhouse.i
 Kobo,https://rakuten.wd1.myworkdayjobs.com/Kobo,https://rakuten.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Kodiak,https://job-boards.greenhouse.io/kodiak,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Kodiak Robotics,https://job-boards.greenhouse.io/kodiak,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Konrad Group,https://job-boards.greenhouse.io/embed,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Konrad Group,https://job-boards.greenhouse.io/embed,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 KRG Technologies,https://jobs.smartrecruiters.com/KrgTechnologyInc/101351633,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Kroll,https://hcxs.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/21012997,https://hcxs.fa.us2.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 L3Harris Technologies,https://jobs.l3harris.com/job/Ottawa-Embedded-Software-Engineering-Intern-ON-K2H-9N6/1379049700,https://jobs.l3harris.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -418,12 +418,12 @@ LG Electronics,https://job-boards.greenhouse.io/lgelectronics,https://job-boards
 Liberty University,https://liberty.wd5.myworkdayjobs.com/lu_job_board_staff,https://liberty.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Life Fitness,https://lifefitness.wd1.myworkdayjobs.com/searchLFN,https://lifefitness.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Lightfield,https://jobs.ashbyhq.com/Lightfield,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Lindy,https://jobs.ashbyhq.com/lindy,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Lindy,https://jobs.ashbyhq.com/lindy,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Littelfuse,https://littelfuse.wd1.myworkdayjobs.com/Littelfuse-Careers,https://littelfuse.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 LMI,https://careers-lmi.icims.com/jobs/13868/job,https://careers-lmi.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 LogicGate,https://job-boards.greenhouse.io/logicgate,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Logitech,https://logitech.wd5.myworkdayjobs.com/Logitech,https://logitech.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Loop,https://job-boards.greenhouse.io/loop,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Loop,https://job-boards.greenhouse.io/loop,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 LPL Financial Holdings,https://lplfinancial.wd1.myworkdayjobs.com/university,https://lplfinancial.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Lucid Motors,https://job-boards.greenhouse.io/lucidmotors,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Lucidmotors,https://job-boards.greenhouse.io/lucidmotors,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -437,11 +437,11 @@ Mackenzie Investments,https://careersen-mackenzieinvestments.icims.com/jobs/5735
 Macy's,https://ebwh.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs/job/80534,https://ebwh.fa.us2.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Madison Energy Infrastructure,https://job-boards.greenhouse.io/madisonenergyinfrastructure,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Madisonenergyinfrastructure,https://job-boards.greenhouse.io/madisonenergyinfrastructure,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Magical,https://jobs.ashbyhq.com/magical,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Magical,https://jobs.ashbyhq.com/magical,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Magna,https://magna.wd3.myworkdayjobs.com/magna,https://magna.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Magna International,https://magna.wd3.myworkdayjobs.com/Magna,https://magna.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Marathon Fusion,https://jobs.ashbyhq.com/Marathon%20Fusion,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Marqeta,https://job-boards.greenhouse.io/mqreferrals,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Marqeta,https://job-boards.greenhouse.io/mqreferrals,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Marvell,https://marvell.wd1.myworkdayjobs.com/MarvellCareers2,https://marvell.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Mass General Brigham,https://massgeneralbrigham.wd1.myworkdayjobs.com/mgbexternal,https://massgeneralbrigham.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 MAT Holdings,https://jobs.smartrecruiters.com/MATHoldings/744000117063117,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -449,7 +449,7 @@ McDonald's,https://jobs.mcdonalds.com/job/Chicago-Software-Engineer-I-C-IL-60607
 McKesson,https://mckesson.wd3.myworkdayjobs.com/External_Careers,https://mckesson.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Medra,https://jobs.ashbyhq.com/medraai,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Medtronic,https://medtronic.wd1.myworkdayjobs.com/redeploymentmedtroniccareers,https://medtronic.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Mentis AI,https://jobs.ashbyhq.com/mentis,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Mentis AI,https://jobs.ashbyhq.com/mentis,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Mercedes-Benz,https://jobs.lever.co/MBRDNA,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Meriton,https://job-boards.greenhouse.io/meriton,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 🔥 Meta,https://www.metacareers.com/jobs/871535115847099,https://www.metacareers.com,US,big_tech,t1,every_run,both,db_snapshot,Generated from canonical job inventory,true
@@ -464,7 +464,7 @@ Monolithic Power Systems,https://monolithicpower.wd12.myworkdayjobs.com/MPS_Care
 Moog,https://moog.wd5.myworkdayjobs.com/moog_external_career_site,https://moog.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Motional,https://motional.com/open-positions,https://motional.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Motorola,https://motorolasolutions.wd5.myworkdayjobs.com/Careers,https://motorolasolutions.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Mqreferrals,https://job-boards.greenhouse.io/mqreferrals,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Mqreferrals,https://job-boards.greenhouse.io/mqreferrals,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 MSX International,https://jobs.smartrecruiters.com/MSXInternational/3743990012261931,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 mthree,https://job-boards.greenhouse.io/mthreerecruitingportal,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 MultiCare Health System,https://multicare.wd1.myworkdayjobs.com/multicare,https://multicare.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -475,7 +475,7 @@ N1,https://jobs.ashbyhq.com/n1,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db
 Nascent,https://jobs.ashbyhq.com/nascent,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Nasuni,https://www.nasuni.com/about-us/careers/open-positions,https://www.nasuni.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Navan,https://navan.com/careers/openings,https://navan.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Nectar Social,https://jobs.ashbyhq.com/nectar-social,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Nectar Social,https://jobs.ashbyhq.com/nectar-social,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 🔥 Netflix,https://netflix.wd1.myworkdayjobs.com/Netflix,https://netflix.wd1.myworkdayjobs.com,US,big_tech,t1,every_run,both,db_snapshot,Generated from canonical job inventory,true
 Netic,https://jobs.ashbyhq.com/netic,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Neuralink,https://job-boards.greenhouse.io/neuralink,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -505,7 +505,7 @@ nVent,https://nvent.wd5.myworkdayjobs.com/nVent,https://nvent.wd5.myworkdayjobs.
 🔥 NVIDIA,https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite,https://nvidia.wd5.myworkdayjobs.com,US,big_tech,t1,every_run,both,db_snapshot,Generated from canonical job inventory,true
 NXP Semiconductors,https://nxp.wd3.myworkdayjobs.com/careers,https://nxp.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Nymbus,https://nymbus.com/careers,https://nymbus.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-OakNorth Bank,https://jobs.lever.co/oaknorth.ai,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+OakNorth Bank,https://jobs.lever.co/oaknorth.ai,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 OCLC,https://oclc.wd1.myworkdayjobs.com/OCLC_Careers,https://oclc.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Octopus Energy,https://jobs.lever.co/octoenergy,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Oklahoma State Government,https://okgov.wd1.myworkdayjobs.com/okgovjobs,https://okgov.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -582,7 +582,7 @@ Rackner,https://job-boards.greenhouse.io/rackner,https://job-boards.greenhouse.i
 Radian,https://compass.wd501.myworkdayjobs.com/radian_external_career_site,https://compass.wd501.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Rakuten Advertising,https://rakuten.wd1.myworkdayjobs.com/RakutenAdvertising,https://rakuten.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Reality Defender,https://jobs.ashbyhq.com/realitydefender,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Realtor.com,https://job-boards.greenhouse.io/rdccareers,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Realtor.com,https://job-boards.greenhouse.io/rdccareers,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Red Bull,https://jobs.smartrecruiters.com/RedBull/b0db20c3-80cd-4a14-b542-140aaca93ed6,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Redwood Credit Union,https://jobs.lever.co/redwoodcu,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Redwood Materials,https://job-boards.greenhouse.io/redwoodmaterials,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -620,11 +620,11 @@ Samaya,https://job-boards.greenhouse.io/samayaai,https://job-boards.greenhouse.i
 Samsung,https://sec.wd3.myworkdayjobs.com/Samsung_Careers,https://sec.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Samsung Research America,https://job-boards.greenhouse.io/samsungresearchamericainternship,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Samsungresearchamericainternship,https://job-boards.greenhouse.io/samsungresearchamericainternship,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Sanctuary AI,https://jobs.lever.co/sanctuary,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Sanctuary AI,https://jobs.lever.co/sanctuary,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Sandisk,https://jobs.smartrecruiters.com/Sandisk/744000111192185,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 SanMar,https://job-boards.greenhouse.io/sanmar,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Sarasota County,https://scgov.wd5.myworkdayjobs.com/SCGOV,https://scgov.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Saronic,https://jobs.lever.co/saronic,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Saronic,https://jobs.lever.co/saronic,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Scale AI,https://job-boards.greenhouse.io/scaleai,https://job-boards.greenhouse.io,US,"unicorn,yc",t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Scaleai,https://job-boards.greenhouse.io/scaleai,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Schneider Electric,https://careers-se.icims.com/jobs/111032/embedded-sw-fw-engineering-intern/job,https://careers-se.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -632,7 +632,7 @@ Schnucks,https://schnucks.wd5.myworkdayjobs.com/SchnucksCareers,https://schnucks
 Schonfeld,https://job-boards.greenhouse.io/schonfeld,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Schweitzer Engineering Laboratories,https://selinc.wd1.myworkdayjobs.com/SEL,https://selinc.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Scientific Research Corporation,https://careers-scires.icims.com/jobs/11082/job,https://careers-scires.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Scout AI,https://job-boards.greenhouse.io/scoutai,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Scout AI,https://job-boards.greenhouse.io/scoutai,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Scout Motors,https://job-boards.greenhouse.io/scoutmotors,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Scoutmotors,https://job-boards.greenhouse.io/scoutmotors,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Seagate Technology,https://seagatecareers.com/job/Shakopee-Intern-Advanced-Controls-Embedded-Engineer-MN/1379679700,https://seagatecareers.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -731,7 +731,7 @@ Thermo Fisher Scientific,https://thermofisher.wd5.myworkdayjobs.com/ThermoFisher
 Thomson Reuters,https://thomsonreuters.wd5.myworkdayjobs.com/External_Career_Site,https://thomsonreuters.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Thorlabs,https://apply.workable.com/thorlabs/j/313D67D856/apply,https://apply.workable.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 🔥 TikTok,https://lifeattiktok.com/search/7624284785283746053,https://lifeattiktok.com,US,big_tech,t1,every_run,both,db_snapshot,Generated from canonical job inventory,true
-Tilde Research,https://jobs.ashbyhq.com/tilderesearch,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Tilde Research,https://jobs.ashbyhq.com/tilderesearch,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Titan,https://jobs.ashbyhq.com/titan-msp,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 TNS,https://tnsi.wd1.myworkdayjobs.com/Search,https://tnsi.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Tokyo Electron,https://tel.wd3.myworkdayjobs.com/tel-careers,https://tel.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -741,7 +741,7 @@ Tower Research Capital,https://www.tower-research.com/open-positions,https://www
 Toyota Research Institute,https://jobs.lever.co/tri,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Trackonomy,https://trackonomysystems.com/career-details,https://trackonomysystems.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Trane Technologies,https://careers.tranetechnologies.com/global/en/job/92601996,https://careers.tranetechnologies.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Transcarent,https://job-boards.greenhouse.io/transcarent,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Transcarent,https://job-boards.greenhouse.io/transcarent,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 TransPerfect,https://transperfect.wd5.myworkdayjobs.com/transperfect,https://transperfect.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Travelers,https://travelers.wd5.myworkdayjobs.com/External,https://travelers.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Trexquant,https://apply.workable.com/trexquant/j/11DC4EA360/apply,https://apply.workable.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -752,7 +752,7 @@ True Anomaly,https://job-boards.greenhouse.io/trueanomalyinc,https://job-boards.
 TrueBuilt,https://job-boards.greenhouse.io/applytotruebuilt,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 TRUMPF,https://trumpf.wd3.myworkdayjobs.com/TRUMPF_Students,https://trumpf.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Truveta,https://job-boards.greenhouse.io/truveta,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Tuesday Lab,https://jobs.ashbyhq.com/tuesday-lab,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Tuesday Lab,https://jobs.ashbyhq.com/tuesday-lab,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Twitch,https://job-boards.greenhouse.io/twitch,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 U.S. Venture,https://usventure.wd1.myworkdayjobs.com/usvexternal,https://usventure.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Uare.ai,https://job-boards.greenhouse.io/uareai,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -763,7 +763,7 @@ UiPath,https://jobs.ashbyhq.com/uipath,https://jobs.ashbyhq.com,US,startup,t3,7d
 Ultima Genomics,https://job-boards.greenhouse.io/ultimagenomics,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Ultra Maritime,https://ultra.wd3.myworkdayjobs.com/ultra-careers,https://ultra.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Uncountable,https://jobs.ashbyhq.com/uncountable,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Underdog Fantasy,https://job-boards.greenhouse.io/underdogfantasy,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Underdog Fantasy,https://job-boards.greenhouse.io/underdogfantasy,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Unisys,https://unisys.wd5.myworkdayjobs.com/External,https://unisys.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 University of Arkansas,https://uasys.wd5.myworkdayjobs.com/uasys,https://uasys.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 University of Chicago,https://uchicago.wd5.myworkdayjobs.com/External,https://uchicago.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -807,7 +807,7 @@ WeRide,https://jobs.lever.co/weride,https://jobs.lever.co,US,startup,t3,7d,both,
 Western Digital,https://jobs.smartrecruiters.com/WesternDigital/744000119175242,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Westinghouse Electric Company,https://careers.westinghousenuclear.com/job/Cranberry-Township-APX-Systems-Analyst-Intern-Summer-2026-NC/1378795000,https://careers.westinghousenuclear.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Weston & Sampson,https://careers-wseinc.icims.com/jobs/3334/job,https://careers-wseinc.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Whatnot,https://jobs.ashbyhq.com/whatnot,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Whatnot,https://jobs.ashbyhq.com/whatnot,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
 Whoop,https://jobs.lever.co/whoop,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 WindBorne Systems,https://jobs.ashbyhq.com/windborne-systems,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 "WiSC Enterprises, LLC",https://careers-wiscenterprises.icims.com/jobs/1637/job,https://careers-wiscenterprises.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
