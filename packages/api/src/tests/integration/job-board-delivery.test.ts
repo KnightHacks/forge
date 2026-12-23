@@ -361,25 +361,22 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(messages[0]?.body.allowed_mentions).toEqual({ parse: [] });
     });
 
-    it("pings opted-in members outside production when the preview asks", async () => {
+    it("pings only the preview's own testers outside production", async () => {
       mode.nodeEnv = "development";
-      const recipients = await subscribe(2);
+      const [tester, stranger] = await subscribe(2);
       await insertJob();
       const { gateway, messages } = fakeDiscord();
 
       await delivery.runJobDeliveryCycle({
         now: NOW,
         gateway,
-        allowDevMentions: true,
+        mentionOnly: [tester ?? ""],
       });
 
       expect(messages).toHaveLength(1);
-      expect(messages[0]?.body.allowed_mentions?.users?.sort()).toEqual(
-        [...recipients].sort(),
-      );
-      for (const id of recipients) {
-        expect(messages[0]?.content).toContain(`<@${id}>`);
-      }
+      expect(messages[0]?.body.allowed_mentions?.users).toEqual([tester]);
+      expect(messages[0]?.content).toContain(`<@${tester}>`);
+      expect(messages[0]?.content).not.toContain(`<@${stranger}>`);
     });
 
     it("builds the post in the CS Job Poster layout", async () => {
@@ -652,7 +649,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       });
     });
 
-    it("doesn't ping again when a 10th member joins before recovery", async () => {
+    it("pings only the newcomer when a 10th member joins before recovery", async () => {
       await subscribe(9);
       const job = await insertJob();
       const { gateway, messages, record } = fakeDiscord();
@@ -666,8 +663,145 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
 
       await delivery.runJobDeliveryCycle({ now: later(1), gateway });
 
-      expect(messages).toHaveLength(1);
+      expect(messages).toHaveLength(2);
+      expect(messages[1]?.body.allowed_mentions?.users).toEqual([
+        "399999999999999999",
+      ]);
       expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("pings each member once when the list shifts between attempts", async () => {
+      await subscribe(170);
+      const job = await insertJob();
+      const { gateway, messages, record } = fakeDiscord();
+      // The post and the first 80 pings go out; the second ping message fails.
+      gateway.post
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockRejectedValueOnce(httpError(502));
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      expect(messages).toHaveLength(2);
+      // A newcomer sorts first, shifting everyone by one place.
+      await subscribeOne("299999999999999999");
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      const pinged = messages.flatMap(
+        (message) => message.body.allowed_mentions?.users ?? [],
+      );
+      expect(pinged).toHaveLength(171);
+      expect(new Set(pinged).size).toBe(171);
+      expect(pinged).toContain("299999999999999999");
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("sends the remaining ping messages after one is refused", async () => {
+      const recipients = await subscribe(200);
+      const job = await insertJob();
+      const { gateway, messages, record } = fakeDiscord();
+      gateway.post
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockRejectedValueOnce(httpError(400));
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      // The post, then pings 2 and 3; ping 1 was refused.
+      expect(result.sent).toBe(1);
+      expect(messages).toHaveLength(3);
+      const pinged = messages.flatMap(
+        (message) => message.body.allowed_mentions?.users ?? [],
+      );
+      expect(pinged.sort()).toEqual(recipients.slice(80).sort());
+      const saved = await reload(job.id);
+      expect(saved?.deliveryState).toBe("sent");
+      expect(saved?.deliveryError).toContain(
+        delivery.deliveryMarker(`job:${job.id}:1`),
+      );
+      expect(saved?.deliveryError).toContain("HTTP 400");
+    });
+
+    it("abandons a send that outlives its lease", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const job = await insertJob();
+        const { gateway } = fakeDiscord();
+        let called!: () => void;
+        const posting = new Promise<void>((resolve) => (called = resolve));
+        // Stuck behind a rate limit until something aborts it.
+        gateway.post.mockImplementationOnce(
+          (_channelId, _body, _files, signal?: AbortSignal) =>
+            new Promise((_resolve, reject) => {
+              signal?.addEventListener("abort", () =>
+                reject(new Error("aborted")),
+              );
+              called();
+            }),
+        );
+
+        const run = delivery.runJobDeliveryCycle({ now: NOW, gateway });
+        await posting;
+        vi.advanceTimersByTime(60_000);
+
+        expect((await run).retrying).toBe(1);
+        // Still claimed: recovery checks history before sending again.
+        expect((await reload(job.id))?.deliveryState).toBe("sending");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("records a post the last attempt sent before its reply was lost", async () => {
+      const job = await insertJob();
+      const { gateway, record } = fakeDiscord();
+      const { id: postId } = record({
+        embeds: [
+          { footer: { text: delivery.deliveryMarker(`job:${job.id}:0`) } },
+        ],
+      });
+      // Eight attempts used, the eighth's outcome unknown and its lease over.
+      await client
+        .update(schema.Job)
+        .set({
+          deliveryState: "sending",
+          deliveryAttempts: 8,
+          deliveryClaimToken: crypto.randomUUID(),
+          deliveryLeaseExpiresAt: NOW,
+          deliveryError: "socket hang up",
+        })
+        .where(eq(schema.Job.id, job.id));
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect(gateway.post).not.toHaveBeenCalled();
+      expect(await reload(job.id)).toMatchObject({
+        deliveryState: "sent",
+        discordMessageId: postId,
+      });
+    });
+
+    it("marks the job uncertain after eight attempts with no post in history", async () => {
+      const job = await insertJob();
+      const { gateway } = fakeDiscord();
+      await client
+        .update(schema.Job)
+        .set({
+          deliveryState: "sending",
+          deliveryAttempts: 8,
+          deliveryClaimToken: crypto.randomUUID(),
+          deliveryLeaseExpiresAt: NOW,
+        })
+        .where(eq(schema.Job.id, job.id));
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect(gateway.post).not.toHaveBeenCalled();
+      expect((await reload(job.id))?.deliveryState).toBe("uncertain");
     });
 
     it("still pings when a member leaves before recovery, leaving 9", async () => {
@@ -1198,6 +1332,37 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       });
 
       expect(messages).toHaveLength(1);
+    });
+
+    it("records a brief the last attempt sent before its reply was lost", async () => {
+      await sentJob(new Date("2026-11-20T14:00:00Z"), "Inside window");
+      const { gateway, messages, record } = fakeDiscord(AFTER_DIGEST);
+      // Discord posts the brief, then the response is lost.
+      gateway.post.mockImplementationOnce((_channelId, body) => {
+        record(body);
+        return Promise.reject(new Error("socket hang up"));
+      });
+      await delivery.runJobDigestCycle({ now: AFTER_DIGEST, gateway });
+      // Pretend that was the eighth attempt and its lease is over.
+      await client
+        .update(schema.JobDigest)
+        .set({ attempts: 8, leaseExpiresAt: AFTER_DIGEST })
+        .where(eq(schema.JobDigest.track, "internship"));
+
+      await delivery.runJobDigestCycle({
+        now: new Date(AFTER_DIGEST.getTime() + 60_000),
+        gateway,
+      });
+
+      const [row] = await client
+        .select()
+        .from(schema.JobDigest)
+        .where(eq(schema.JobDigest.track, "internship"));
+      expect(row).toMatchObject({
+        deliveryState: "sent",
+        discordMessageId: messages[0]?.id,
+      });
+      expect(gateway.post).toHaveBeenCalledTimes(1);
     });
 
     it("suppresses an empty brief whose worker died before posting", async () => {

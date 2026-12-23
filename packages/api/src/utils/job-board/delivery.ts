@@ -50,6 +50,9 @@ import { reconcileDigestRole } from "./digest-subscriptions";
 // the claim token, so a worker that lost its lease can't overwrite a newer one.
 
 const LEASE_MS = 60_000;
+// A send still waiting this long into its lease is abandoned, so it can't
+// land after another worker has taken the job over.
+const SEND_DEADLINE_MS = LEASE_MS - 5_000;
 const MAX_ATTEMPTS = 8;
 const RETRY_BASE_MS = 30_000;
 const RETRY_CAP_MS = 30 * 60_000;
@@ -101,10 +104,12 @@ export interface ChannelMessage {
 
 /** Everything that reaches Discord or the Discord config. Tests swap it. */
 export interface JobDeliveryGateway {
+  /** `signal` aborts the send, even while it waits on a rate limit. */
   post: (
     channelId: string,
     body: MessageBody,
     files?: MessageFile[],
+    signal?: AbortSignal,
   ) => Promise<{ id: string }>;
   /** Up to 100 messages newer than `afterId`, in any order. */
   listMessagesAfter: (
@@ -134,9 +139,10 @@ const loadBotUser = cachedUntilFailure(
 );
 
 const discordGateway: JobDeliveryGateway = {
-  post: (channelId, body, files) =>
+  post: (channelId, body, files, signal) =>
     discord.api.post(Routes.channelMessages(channelId), {
       body,
+      signal,
       ...(files?.length ? { files } : {}),
     }) as Promise<APIMessage>,
   listMessagesAfter: (channelId, afterId) =>
@@ -204,8 +210,8 @@ function withThumbnail(part: Part, file: MessageFile): Part {
 }
 
 type SendOutcome =
-  | { status: "sent"; ids: string[] }
-  | { status: "rejected"; part: number; ids: string[]; error: unknown }
+  | { status: "sent"; ids: string[]; error: string | null }
+  | { status: "rejected"; error: unknown }
   | { status: "ambiguous"; error: unknown }
   | { status: "unconfirmed" }
   | { status: "lost" };
@@ -236,8 +242,8 @@ const shortHash = (text: string) =>
  * `ref <code>` and its ping messages are `ref <code>-1`, `-2`, and so on. A
  * brief's code comes from its key, `digest:<track>:<date>`.
  */
-/** Parts already in the channel: message id, and whether it mentions anyone. */
-type Found = Map<string, { id: string; pinged: boolean }>;
+/** Parts already in the channel: message id, and the members it mentions. */
+type Found = Map<string, { id: string; users: string[] }>;
 
 export function deliveryMarker(key: string) {
   const job = /^(job:.+):(\d+)$/.exec(key);
@@ -299,13 +305,15 @@ const isProduction = () => nodeEnv === "production";
 /**
  * Finds which markers are already in the channel, reading every message since
  * `since`. Returns null when the history is longer than recovery reads, so the
- * caller can't tell whether a message went out.
+ * caller can't tell whether a message went out. Keys past the first
+ * `required` may not exist, so finding them isn't needed to stop early.
  */
 async function findMarkers(
   gateway: JobDeliveryGateway,
   channelId: string,
   since: Date,
   keys: string[],
+  required = keys.length,
 ) {
   const found: Found = new Map();
   // Another bot could repeat a marker (a quote or mirror bot); only our own
@@ -324,13 +332,20 @@ async function findMarkers(
         if (!found.has(key) && hasMarker(text, key)) {
           found.set(key, {
             id: message.id,
-            pinged: /<@!?\d/.test(message.content),
+            users: [...message.content.matchAll(/<@!?(\d+)>/g)].flatMap(
+              (match) => (match[1] ? [match[1]] : []),
+            ),
           });
         }
       }
     }
-    // Every marker found is a full answer, however long the history.
-    if (messages.length < 100 || found.size === keys.length) return found;
+    // Every required marker found is a full answer, however long the history.
+    if (
+      messages.length < 100 ||
+      keys.slice(0, required).every((key) => found.has(key))
+    ) {
+      return found;
+    }
     for (const { id } of messages) {
       if (BigInt(id) > BigInt(after)) after = id;
     }
@@ -348,11 +363,12 @@ async function sentParts(
   since: Date,
   keys: string[],
   recovering: boolean,
+  required = keys.length,
 ): Promise<Found | SendOutcome> {
   if (!recovering) return new Map();
   try {
     return (
-      (await findMarkers(gateway, channelId, since, keys)) ?? {
+      (await findMarkers(gateway, channelId, since, keys, required)) ?? {
         status: "unconfirmed",
       }
     );
@@ -363,7 +379,8 @@ async function sentParts(
 
 /**
  * Sends the parts in order. Parts already in the channel are skipped; the
- * rest go out with the same nonce they had the first time.
+ * rest go out with the same nonce they had the first time. A refused post
+ * stops the send; a refused ping message doesn't stop the ones after it.
  */
 async function sendParts({
   channelId,
@@ -379,6 +396,7 @@ async function sendParts({
   renewLease: () => Promise<boolean>;
 }): Promise<SendOutcome> {
   const ids: string[] = [];
+  const refused: string[] = [];
   for (const [index, part] of parts.entries()) {
     const existing = found.get(part.key);
     if (existing) {
@@ -386,6 +404,8 @@ async function sendParts({
       continue;
     }
     if (!(await renewLease())) return { status: "lost" };
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), SEND_DEADLINE_MS);
     try {
       const message = await gateway.post(
         channelId,
@@ -395,15 +415,24 @@ async function sendParts({
           enforce_nonce: true,
         },
         part.files,
+        deadline.signal,
       );
       ids.push(message.id);
     } catch (error) {
-      return isRejection(error)
-        ? { status: "rejected", part: index, ids, error }
-        : { status: "ambiguous", error };
+      if (!isRejection(error)) return { status: "ambiguous", error };
+      if (index === 0) return { status: "rejected", error };
+      // Discord refused this exact message, so resending it would fail the
+      // same way. The other ping messages still go out.
+      refused.push(`ping ${deliveryMarker(part.key)}: ${errorText(error)}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
-  return { status: "sent", ids };
+  return {
+    status: "sent",
+    ids,
+    error: refused.length > 0 ? `Refused ${refused.join("; ")}` : null,
+  };
 }
 
 function chunk<T>(values: readonly T[], size: number) {
@@ -511,8 +540,8 @@ function jobEmbed(
  * A few pings (up to 9) go on the post, above the embed. More than that would
  * push the embed down, so the post is the embed alone and the pings follow in
  * messages under it, 80 per message, each with its own marker. `separate`
- * forces the second layout; recovery uses it when the post it found carries
- * no pings, whatever the recipient count is now.
+ * forces the second layout, and `firstPing` numbers its ping messages;
+ * recovery uses both to ping members its earlier messages missed.
  */
 /** Where the job came from and when an internship runs, for the embed. */
 interface PostDetails {
@@ -526,6 +555,7 @@ export function jobParts(
   recipients: readonly string[],
   details: PostDetails = { source: null, seasons: [] },
   separate = false,
+  firstPing = 1,
 ): Part[] {
   const key = (part: number) => `job:${job.id}:${part}`;
   const embeds = [jobEmbed(job, locations, key(0), details)];
@@ -547,9 +577,9 @@ export function jobParts(
       body: { embeds, allowed_mentions: { parse: [] } },
     },
     ...chunk(recipients, PINGS_PER_MESSAGE).map((userIds, index) => ({
-      key: key(index + 1),
+      key: key(index + firstPing),
       body: {
-        content: `${mentions(userIds)}\n-# ${deliveryMarker(key(index + 1))}`,
+        content: `${mentions(userIds)}\n-# ${deliveryMarker(key(index + firstPing))}`,
         allowed_mentions: { parse: [], users: userIds },
       },
     })),
@@ -656,6 +686,7 @@ async function deliverJob(
   gateway: JobDeliveryGateway,
   clock: () => Date,
   mentions: boolean,
+  mentionOnly: readonly string[] | undefined,
 ): Promise<JobDeliveryOutcome> {
   const { job, token, recovering } = claim;
   const finish = async (
@@ -666,12 +697,13 @@ async function deliverJob(
       ? outcome
       : "lost";
 
-  if (job.deliveryAttempts > MAX_ATTEMPTS) {
-    return finish("uncertain", {
-      deliveryState: "uncertain",
-      deliveryError: `Stopped after ${MAX_ATTEMPTS} attempts. ${job.deliveryError ?? ""}`,
+  const markSent = (ids: string[], error: string | null) =>
+    finish("sent", {
+      deliveryState: "sent",
+      discordMessageId: ids[0],
+      deliveredAt: clock(),
+      deliveryError: error,
     });
-  }
   const channelId = job.discordChannelId;
   if (!channelId) {
     // The destination check makes this unreachable; it narrows the type.
@@ -679,6 +711,25 @@ async function deliverJob(
       deliveryState: "uncertain",
       deliveryError: "No channel.",
     });
+  }
+  const postKey = `job:${job.id}:0`;
+  if (job.deliveryAttempts > MAX_ATTEMPTS) {
+    const stopped = `Stopped after ${MAX_ATTEMPTS} attempts. ${job.deliveryError ?? ""}`;
+    // The last attempt may have posted and then lost Discord's reply.
+    const found = await sentParts(
+      gateway,
+      channelId,
+      job.firstSeenAt,
+      [postKey],
+      recovering,
+    );
+    const post = found instanceof Map ? found.get(postKey) : undefined;
+    return post
+      ? markSent([post.id], stopped)
+      : finish("uncertain", {
+          deliveryState: "uncertain",
+          deliveryError: stopped,
+        });
   }
 
   // A fresh claim has posted nothing, so a failure before sending hands the
@@ -711,17 +762,16 @@ async function deliverJob(
           deliveryNextAttemptAt: values.retryAt,
           deliveryError: values.error,
         }),
-      sent: (ids, error) =>
-        finish("sent", {
-          deliveryState: "sent",
-          discordMessageId: ids[0],
-          deliveredAt: settledAt,
-          deliveryError: error,
-        }),
+      sent: markSent,
     });
   };
 
-  let build: (separate: boolean) => Part[];
+  let recipients: string[];
+  let build: (
+    people: string[],
+    separate: boolean,
+    firstPing?: number,
+  ) => Part[];
   try {
     const locations = await db
       .select({ text: JobLocation.sourceText })
@@ -730,9 +780,10 @@ async function deliverJob(
     // Mentions come from saved preferences at send time, and never outside
     // production (where the config falls back to the real channels) unless
     // the preview script asks for them.
-    const recipients = mentions
-      ? await findAlertRecipientsForJob(db, job.id)
-      : [];
+    const matched = mentions ? await findAlertRecipientsForJob(db, job.id) : [];
+    recipients = mentionOnly
+      ? matched.filter((id) => mentionOnly.includes(id))
+      : matched;
     // Every source that saw the job, first one first: the first names the
     // feed in the footer, and any of them may state the season.
     const observations = await db
@@ -752,37 +803,53 @@ async function deliverJob(
             )
           : [],
     };
-    build = (separate) =>
+    build = (people, separate, firstPing) =>
       jobParts(
         job,
         locations.map((location) => location.text),
-        recipients,
+        people,
         details,
         separate,
+        firstPing,
       );
   } catch (error) {
     return release(error);
   }
 
-  // Recovery searches for every part of the separate layout: the post plus
-  // each ping message.
+  // Recovery searches for every part of the separate layout (the post plus
+  // each ping message), and one more in case an earlier attempt had more
+  // members to ping than there are now.
+  // ponytail: if that many members left between attempts, a ping message
+  // past the spare goes unseen and its members still following are pinged
+  // twice. Store each job's recipients if that ever matters.
+  const keys = build(recipients, true).map((part) => part.key);
   const found = await sentParts(
     gateway,
     channelId,
     job.firstSeenAt,
-    build(true).map((part) => part.key),
+    [...keys, `job:${job.id}:${keys.length}`],
     recovering,
+    keys.length,
   );
   if (!(found instanceof Map)) return settleJob(found);
-  // Recipients are read again on recovery, so the count can cross 9 between
-  // attempts. The post that went out decides: pings on it means they're
-  // done; a post without them gets its pings in messages under it.
-  const post = found.get(`job:${job.id}:0`);
-  let parts = post
-    ? post.pinged
-      ? build(true).slice(0, 1)
-      : build(true)
-    : build(false);
+  // Recipients are read again on recovery, so they can change between
+  // attempts. The messages already out decide: whoever they mention is done,
+  // and the rest are pinged in new messages numbered after the last one.
+  const post = found.get(postKey);
+  let parts: Part[];
+  if (post) {
+    const pinged = new Set([...found.values()].flatMap((part) => part.users));
+    const last = Math.max(
+      ...[...found.keys()].map((key) => Number(key.split(":").at(-1))),
+    );
+    parts = build(
+      recipients.filter((id) => !pinged.has(id)),
+      true,
+      last + 1,
+    );
+  } else {
+    parts = build(recipients, false);
+  }
   // The post isn't in the channel yet: a fresh claim, or a worker that died
   // before posting. Either way the closed, stale and repeat checks apply.
   if (!post) {
@@ -849,7 +916,7 @@ async function settle(
   const { attempts, now } = handlers;
   switch (result.status) {
     case "sent":
-      return handlers.sent(result.ids, null);
+      return handlers.sent(result.ids, result.error);
     case "lost":
       return "lost";
     case "unconfirmed":
@@ -869,13 +936,6 @@ async function settle(
         : "lost";
     case "rejected": {
       const error = errorText(result.error);
-      // The post is out but a follow-up was refused: the job is delivered.
-      if (result.part > 0) {
-        return handlers.sent(
-          result.ids,
-          `Follow-up ping ${result.part} failed: ${error}`,
-        );
-      }
       if (attempts >= MAX_ATTEMPTS) {
         return handlers.finish("uncertain", {
           deliveryState: "uncertain",
@@ -892,13 +952,16 @@ export async function runJobDeliveryCycle({
   now = new Date(),
   limit = 25,
   gateway = discordGateway,
-  allowDevMentions = false,
+  mentionOnly,
 }: {
   now?: Date;
   limit?: number;
   gateway?: JobDeliveryGateway;
-  /** Preview only: ping opted-in members outside production too. */
-  allowDevMentions?: boolean;
+  /**
+   * Preview only: ping opted-in members outside production too, but only
+   * these Discord users.
+   */
+  mentionOnly?: readonly string[];
 } = {}) {
   const counts: Record<JobDeliveryOutcome, number> = {
     sent: 0,
@@ -907,14 +970,14 @@ export async function runJobDeliveryCycle({
     uncertain: 0,
     lost: 0,
   };
-  const mentions = allowDevMentions || isProduction();
+  const mentions = Boolean(mentionOnly) || isProduction();
   const clock = cycleClock(now);
   const channels = await gateway.sendableChannels();
   for (let index = 0; index < limit; index++) {
     const claim = await claimJob(clock(), channels);
     if (!claim) break;
     try {
-      counts[await deliverJob(claim, gateway, clock, mentions)]++;
+      counts[await deliverJob(claim, gateway, clock, mentions, mentionOnly)]++;
     } catch (error) {
       // The lease expires and recovery picks the job up again.
       logger.error(`Career delivery failed for job ${claim.job.id}`, error);
@@ -1259,11 +1322,26 @@ async function deliverDigest(
       ? outcome
       : "lost";
 
+  const key = `digest:${digest.track}:${digestSchedule(digest.scheduledAt).dateKey}`;
   if (digest.attempts > MAX_ATTEMPTS) {
-    return finish("uncertain", {
-      deliveryState: "uncertain",
-      lastError: `Stopped after ${MAX_ATTEMPTS} attempts. ${digest.lastError ?? ""}`,
-    });
+    const stopped = `Stopped after ${MAX_ATTEMPTS} attempts. ${digest.lastError ?? ""}`;
+    // The last attempt may have posted and then lost Discord's reply.
+    const found = await sentParts(
+      gateway,
+      digest.discordChannelId,
+      digest.scheduledAt,
+      [key],
+      recovering,
+    );
+    const posted = found instanceof Map ? found.get(key) : undefined;
+    return posted
+      ? finish("sent", {
+          deliveryState: "sent",
+          discordMessageId: posted.id,
+          deliveredAt: clock(),
+          lastError: stopped,
+        })
+      : finish("uncertain", { deliveryState: "uncertain", lastError: stopped });
   }
   const buildFailed = (error: unknown) => {
     // Same rule as jobs: only a fresh claim is safe to hand back, because
@@ -1375,7 +1453,6 @@ async function deliverDigest(
     });
   };
 
-  const key = `digest:${digest.track}:${digestSchedule(digest.scheduledAt).dateKey}`;
   const found = await sentParts(
     gateway,
     digest.discordChannelId,
@@ -1386,7 +1463,9 @@ async function deliverDigest(
   if (!(found instanceof Map)) return settleDigest(found);
   const posted = found.get(key);
   // Already in the channel: record it without syncing the role again.
-  if (posted) return settleDigest({ status: "sent", ids: [posted.id] });
+  if (posted) {
+    return settleDigest({ status: "sent", ids: [posted.id], error: null });
+  }
   // Not posted yet, on a fresh claim or after a worker died before posting.
   if (jobs.length === 0) {
     return finish("suppressed", {

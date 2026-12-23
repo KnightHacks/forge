@@ -29,10 +29,11 @@ import type {
 } from "@forge/api/job-board.server";
 import type { JOB_BOARD } from "@forge/consts";
 import {
+  digestSchedule,
   runJobDeliveryCycle,
   runJobDigestCycle,
 } from "@forge/api/job-board.server";
-import { and, eq, gte, inArray, like, not } from "@forge/db";
+import { and, eq, inArray, like, not } from "@forge/db";
 import { db } from "@forge/db/client";
 import { env as dbEnv } from "@forge/db/env";
 import { User } from "@forge/db/schemas/auth";
@@ -246,6 +247,14 @@ async function memberFor(discordUserId: string) {
   return member.id;
 }
 
+// Placeholder snowflakes: Discord shows them as unknown users and notifies
+// nobody.
+const overflow = values.overflow
+  ? Array.from({ length: 85 }, (_, index) =>
+      String(100_000_000_000_000_000n + BigInt(index)),
+    )
+  : [];
+
 async function seed(channelId: string, pings: string[]) {
   // Clear the last run so the repeat-title check and digest rows start fresh.
   const old = db
@@ -259,11 +268,6 @@ async function seed(channelId: string, pings: string[]) {
     .delete(JobAlertPreference)
     .where(like(JobAlertPreference.targetKey, "preview-%"));
 
-  const overflow = values.overflow
-    ? Array.from({ length: 85 }, (_, index) =>
-        String(100_000_000_000_000_000n + BigInt(index)),
-      )
-    : [];
   const follow = async (discordUserId: string, companies: string[]) => {
     const memberId = await memberFor(discordUserId);
     await db.insert(JobAlertPreference).values(
@@ -365,7 +369,7 @@ function previewGateway(
   const run = randomUUID();
   return {
     // Always the test channel, whatever channel the row was stamped with.
-    post: (_ignored, body, files) =>
+    post: (_ignored, body, files, signal) =>
       discord.api.post(Routes.channelMessages(channelId), {
         body: {
           ...body,
@@ -374,6 +378,7 @@ function previewGateway(
             .digest("base64url")
             .slice(0, 22),
         },
+        signal,
         ...(files?.length ? { files } : {}),
       }) as Promise<{ id: string }>,
     listMessagesAfter: (_ignored, afterId) =>
@@ -444,22 +449,31 @@ async function main() {
     const posts = await runJobDeliveryCycle({
       gateway,
       limit: count,
-      allowDevMentions: true,
+      // Other members in the local database may follow the same companies;
+      // only the testers and placeholders are ever pinged.
+      mentionOnly: [...pings, ...overflow],
     });
     logger.info(`Posts: ${JSON.stringify(posts)}`);
   }
 
-  // One brief per track per day, whatever the channel: clear recent ones, or a
-  // brief from an earlier run blocks this one.
-  await db
-    .delete(JobDigest)
-    .where(gte(JobDigest.scheduledAt, new Date(Date.now() - 2 * 86_400_000)));
-
   // A brief covers posts up to the next 4 PM Eastern. Running the digest a
   // day plus an hour ahead lands past that 4 PM on any day, DST included.
+  const briefNow = new Date(Date.now() + 25 * 3_600_000);
+  // One brief per track per 4 PM, whatever the channel: clear only the slot
+  // this run uses, which is still in the future, so the real cron never made
+  // it and an earlier preview's brief doesn't block this one.
+  await db
+    .delete(JobDigest)
+    .where(
+      eq(
+        JobDigest.scheduledAt,
+        digestSchedule(new Date(briefNow.getTime() - 2 * 60_000)).scheduledAt,
+      ),
+    );
+
   const digests = await runJobDigestCycle({
     gateway,
-    now: new Date(Date.now() + 25 * 3_600_000),
+    now: briefNow,
     allowDevMentions: true,
   });
   logger.info(`Briefs: ${JSON.stringify(digests)}`);
