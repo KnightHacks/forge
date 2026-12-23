@@ -1,8 +1,10 @@
+import type { CareerRowSkipCounts } from "@forge/validators";
 import { JOB_BOARD } from "@forge/consts";
+import { hasLossyCareerRowSkips } from "@forge/validators";
 
 import type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
 import { makeSnapshot } from "./mapping";
-import { parseMarkdownTables } from "./parsers/html";
+import { isGitHubEditorialNote, parseMarkdownTables } from "./parsers/html";
 import { parsePostedDate, parseRelativePostedDate } from "./posted-date";
 
 export type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
@@ -209,15 +211,25 @@ export function parseGitHubSnapshot(
 
   const sourceUrl = `https://github.com/${feed.repository}/blob/${feed.branch}/${feed.path}`;
 
+  const skippedRows: CareerRowSkipCounts = {};
   const listings =
     feed.format === "json"
-      ? parseJsonFeed(feed, payload, sourceUrl)
-      : parseMarkdownFeed(feed, payload, sourceUrl, fetchedAt);
+      ? parseJsonFeed(feed, payload, sourceUrl, skippedRows)
+      : parseMarkdownFeed(feed, payload, sourceUrl, fetchedAt, skippedRows);
+  if (
+    listings.length === 0 &&
+    (!skippedRows.closed || hasLossyCareerRowSkips(skippedRows))
+  ) {
+    throw new Error(
+      `GitHub feed ${feed.boardKey} has no ingestible job rows: ${JSON.stringify(skippedRows)}.`,
+    );
+  }
   return makeSnapshot(
     { provider: "github", boardKey: feed.boardKey, label: feed.label },
     listings,
     "full",
     fetchedAt,
+    skippedRows,
   );
 }
 
@@ -226,14 +238,17 @@ function parseMarkdownFeed(
   markdown: string,
   sourceUrl: string,
   fetchedAt: Date,
+  skippedRows: CareerRowSkipCounts,
 ): RawCareerJobListing[] {
   const listings: RawCareerJobListing[] = [];
   let hasSupportedTable = false;
-  let skippedClosedRows = 0;
   for (const table of parseMarkdownTables(markdown)) {
     const headers = table.headers.map(normalizeFieldName);
+    const companyIndex = findHeader(headers, COLUMN_ALIASES.company);
+    const applyIndex = findHeader(headers, COLUMN_ALIASES.applyUrl);
     if (
-      findHeader(headers, COLUMN_ALIASES.company) === undefined ||
+      companyIndex === undefined ||
+      applyIndex === undefined ||
       findHeader(headers, COLUMN_ALIASES.title) === undefined
     ) {
       continue;
@@ -242,23 +257,23 @@ function parseMarkdownFeed(
 
     let previousCompany = "";
     for (const cells of table.rows) {
+      const nonempty = cells.filter((cell) => cell.trim());
+      if (nonempty.length === 1 && isGitHubEditorialNote(nonempty[0] ?? "")) {
+        skippedRows.editorial_note = (skippedRows.editorial_note ?? 0) + 1;
+        continue;
+      }
       if (cells.length !== headers.length) {
-        throw new Error(
-          `GitHub feed ${feed.boardKey} contains a malformed table row.`,
-        );
+        previousCompany = "";
+        skippedRows.malformed_width = (skippedRows.malformed_width ?? 0) + 1;
+        continue;
       }
-      const companyIndex = findHeader(headers, COLUMN_ALIASES.company);
-      if (companyIndex === undefined) {
-        throw new Error(
-          `GitHub feed ${feed.boardKey} is missing a required company column.`,
-        );
-      }
+      const closed = /🔒|🔐/u.test(cells[applyIndex] ?? "");
       const rawCompany = cells[companyIndex] ?? "";
       if (!cleanMarkdownText(rawCompany) || rawCompany.includes("↳")) {
         if (!previousCompany) {
-          throw new Error(
-            `GitHub feed ${feed.boardKey} has a company continuation without a preceding company.`,
-          );
+          const reason = closed ? "closed" : "missing_company_context";
+          skippedRows[reason] = (skippedRows[reason] ?? 0) + 1;
+          continue;
         }
         cells[companyIndex] = previousCompany;
       } else {
@@ -266,6 +281,10 @@ function parseMarkdownFeed(
           .replace(/[🔥⭐✓🆁]/gu, "")
           .trim();
         cells[companyIndex] = previousCompany;
+      }
+      if (closed) {
+        skippedRows.closed = (skippedRows.closed ?? 0) + 1;
+        continue;
       }
 
       const rawFields = Object.fromEntries(
@@ -283,17 +302,13 @@ function parseMarkdownFeed(
         fetchedAt,
       );
       if (listing) listings.push(listing);
-      else skippedClosedRows += 1;
+      else skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
     }
   }
 
   if (!hasSupportedTable) {
     throw new Error(`GitHub feed ${feed.boardKey} has no supported job table.`);
   }
-  if (listings.length === 0 && skippedClosedRows === 0) {
-    throw new Error(`GitHub feed ${feed.boardKey} has no ingestible job rows.`);
-  }
-
   return listings;
 }
 
@@ -309,14 +324,6 @@ function listingFromMarkdownRow(
   const rawTitle = findCell(headers, cells, COLUMN_ALIASES.title);
   const rawApplyUrl = findCell(headers, cells, COLUMN_ALIASES.applyUrl);
   const rawLocation = findCell(headers, cells, COLUMN_ALIASES.location);
-  const locationIndex = headers.findIndex((header) =>
-    (COLUMN_ALIASES.location as readonly string[]).includes(header),
-  );
-  const linksAfterLocation = (
-    locationIndex < 0 ? [] : cells.slice(locationIndex + 1)
-  )
-    .map(linkUrl)
-    .filter((url): url is string => Boolean(url));
   const rawExternalId = findCell(headers, cells, COLUMN_ALIASES.externalId);
 
   const companyLabel = cleanMarkdownText(rawCompany);
@@ -333,25 +340,11 @@ function listingFromMarkdownRow(
       "github",
     );
   const applyUrl = safeHttpUrl(
-    linkUrl(rawApplyUrl) ??
-      linksAfterLocation[0] ??
-      linkUrl(rawTitle) ??
-      cleanMarkdownText(rawApplyUrl),
+    rawApplyUrl.trim()
+      ? (linkUrl(rawApplyUrl) ?? cleanMarkdownText(rawApplyUrl))
+      : (linkUrl(rawTitle) ?? ""),
   );
-  if (!companyLabel) {
-    throw new Error(`GitHub feed ${feed.boardKey} row is missing company.`);
-  }
-  if (!title) {
-    throw new Error(`GitHub feed ${feed.boardKey} row is missing title.`);
-  }
-  // Simplify keeps closed rows in the feed with a lock icon in place of the
-  // application link. They are not ingestible listings, so skip them.
-  if (!applyUrl && /🔒|🔐/u.test(rawApplyUrl)) return undefined;
-  if (!applyUrl) {
-    throw new Error(
-      `GitHub feed ${feed.boardKey} row is missing an application URL.`,
-    );
-  }
+  if (!companyLabel || !title || !applyUrl) return undefined;
 
   return {
     externalId: cleanMarkdownText(rawExternalId) || applyUrl,
@@ -373,6 +366,7 @@ function parseJsonFeed(
   feed: GitHubJobFeed,
   text: string,
   sourceUrl: string,
+  skippedRows: CareerRowSkipCounts,
 ): RawCareerJobListing[] {
   const payload: unknown = JSON.parse(text);
   const records = findJsonRecords(payload);
@@ -380,24 +374,19 @@ function parseJsonFeed(
     throw new Error(`GitHub feed ${feed.boardKey} has no job records.`);
   }
 
-  return records.map((record) => {
+  return records.flatMap((record) => {
+    if (!isRecord(record)) {
+      skippedRows.non_object = (skippedRows.non_object ?? 0) + 1;
+      return [];
+    }
     const companyLabel = firstString(record, JSON_FIELD_ALIASES.company);
     const title = firstString(record, JSON_FIELD_ALIASES.title);
     const applyUrl = safeHttpUrl(
       firstString(record, JSON_FIELD_ALIASES.applyUrl),
     );
-    if (!companyLabel) {
-      throw new Error(
-        `GitHub feed ${feed.boardKey} record is missing company.`,
-      );
-    }
-    if (!title) {
-      throw new Error(`GitHub feed ${feed.boardKey} record is missing title.`);
-    }
-    if (!applyUrl) {
-      throw new Error(
-        `GitHub feed ${feed.boardKey} record is missing an application URL.`,
-      );
+    if (!companyLabel || !title || !applyUrl) {
+      skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
+      return [];
     }
 
     const postedAt = JSON_FIELD_ALIASES.postedDate
@@ -422,7 +411,7 @@ function parseJsonFeed(
   });
 }
 
-function findJsonRecords(value: unknown): Record<string, unknown>[] {
+function findJsonRecords(value: unknown): unknown[] {
   const records = findJsonRecordsWithin(value);
   if (records === undefined) {
     throw new Error("GitHub JSON feed contains no supported job records.");
@@ -430,14 +419,10 @@ function findJsonRecords(value: unknown): Record<string, unknown>[] {
   return records;
 }
 
-function findJsonRecordsWithin(
-  value: unknown,
-): Record<string, unknown>[] | undefined {
+function findJsonRecordsWithin(value: unknown): unknown[] | undefined {
   if (Array.isArray(value)) {
-    if (!value.every(isRecord)) {
-      throw new Error("GitHub JSON feed contains a non-object job record.");
-    }
-    return value;
+    const records: unknown[] = value;
+    return records;
   }
 
   if (!isRecord(value)) return undefined;

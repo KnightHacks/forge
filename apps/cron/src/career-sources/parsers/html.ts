@@ -1,3 +1,4 @@
+import type { Tokens } from "marked";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { marked } from "marked";
 
@@ -15,6 +16,12 @@ export interface HtmlLink {
   text: string;
   context: string;
   paragraphs: string[];
+}
+
+export function isGitHubEditorialNote(value: string): boolean {
+  return /^(?:\|\s*)?Newest entries go at the top\.\s*🔝?\s*(?:\|\s*)*$/u.test(
+    value.trim(),
+  );
 }
 
 type HtmlNode = ReturnType<typeof parseDocument>["children"][number];
@@ -46,8 +53,45 @@ function cellValue(cell: HtmlNode) {
 
 /** Parse Markdown and inline HTML tables through the same HTML table walker. */
 export function parseMarkdownTables(markdown: string): HtmlTable[] {
-  const html = marked.parse(markdown, { async: false });
+  const html = marked.parse(markdown, {
+    async: false,
+    walkTokens(token) {
+      if (token.type !== "table") return;
+      const table = token as Tokens.Table;
+      const lines = table.raw.trimEnd().split("\n").slice(2);
+      for (const index of table.rows.keys()) {
+        const line = lines[index];
+        if (line !== undefined && pipeRowWidth(line) === table.header.length)
+          continue;
+        if (line !== undefined && isGitHubEditorialNote(line)) continue;
+        // Marked pads or truncates rows. Preserve an invalid width so the
+        // adapter can reject the row without shifting any fields.
+        table.rows[index] = [
+          { text: "", tokens: [], header: false, align: null },
+        ];
+      }
+    },
+  });
   return parseHtmlTables(html);
+}
+
+function pipeRowWidth(line: string): number {
+  const text = line.trim();
+  let width = 1;
+  let escapes = 0;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (character === "\\") {
+      escapes++;
+      continue;
+    }
+    if (character === "|" && escapes % 2 === 0) {
+      if (index === 0) continue;
+      if (index !== text.length - 1) width++;
+    }
+    escapes = 0;
+  }
+  return width;
 }
 
 export function parseHtmlTables(html: string): HtmlTable[] {

@@ -34,6 +34,12 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - WHEN Cron imports the opening or sees it again after a dateless import
 - THEN Blade can find the opening using the company posting date filter
 
+#### Scenario: CAREER-002-S3 A source returns a partially readable list
+
+- GIVEN a source returns readable openings alongside rows that may hide valid openings
+- WHEN Cron imports the readable openings
+- THEN Forge retains unseen observations and defers an unfinished silent baseline until a usable run without lossy skips
+
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
 Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views.

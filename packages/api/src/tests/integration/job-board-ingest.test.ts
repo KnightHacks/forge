@@ -127,6 +127,45 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect(await jobs()).toMatchObject([{ postedAt }]);
   });
 
+  it("keeps unseen jobs active and defers the baseline when adapter rows are lost", async () => {
+    const otherJob = listing({
+      externalId: "row-2",
+      title: "Data Engineer Intern",
+      applyUrl: "https://boards.greenhouse.io/acme/jobs/456",
+    });
+    const first = await run({
+      ...board([listing(), otherJob]),
+      skippedRows: { invalid_listing: 1 },
+    });
+    expect(first).toMatchObject({ created: 2, baselined: false });
+    expect(await client.select().from(schema.JobSource)).toMatchObject([
+      { baselineCompletedAt: null },
+    ]);
+    const partial = await run({
+      ...board([listing({ title: "Updated Software Engineer Intern" })]),
+      skippedRows: { malformed_width: 1 },
+    });
+    expect(partial).toMatchObject({
+      updated: 1,
+      deactivated: 0,
+      baselined: false,
+    });
+    expect(await jobs()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: "Updated Software Engineer Intern",
+          active: true,
+        }),
+        expect.objectContaining({ title: otherJob.title, active: true }),
+      ]),
+    );
+    const clean = await run({
+      ...board([listing({ title: "Updated Software Engineer Intern" })]),
+      skippedRows: { closed: 1, editorial_note: 1 },
+    });
+    expect(clean).toMatchObject({ deactivated: 1, baselined: true });
+  });
+
   it("TC-011 keeps a new source's first run silent and records the baseline", async () => {
     const result = await run(snapshot([listing()]), {
       internship: INTERN_CHANNEL,

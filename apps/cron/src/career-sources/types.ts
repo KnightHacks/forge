@@ -1,4 +1,5 @@
 import type { JOB_BOARD } from "@forge/consts";
+import type { CareerRowSkipCounts } from "@forge/validators";
 
 /** One source listing before API-owned normalization and classification. */
 export interface RawCareerJobListing {
@@ -26,6 +27,7 @@ export interface CareerJobSourceSnapshot {
   complete: boolean;
   inventory: "full" | "rolling";
   listings: RawCareerJobListing[];
+  skippedRows?: CareerRowSkipCounts;
 }
 
 export interface JobSourceHttp {

@@ -167,8 +167,18 @@ export function makeSnapshot(
   listings: RawCareerJobListing[],
   inventory: CareerJobSourceSnapshot["inventory"],
   fetchedAt = new Date(),
+  skippedRows?: CareerJobSourceSnapshot["skippedRows"],
 ): CareerJobSourceSnapshot {
-  return { source, fetchedAt, complete: true, inventory, listings };
+  return {
+    source,
+    fetchedAt,
+    complete: true,
+    inventory,
+    listings,
+    ...(skippedRows && Object.keys(skippedRows).length > 0
+      ? { skippedRows }
+      : {}),
+  };
 }
 
 export function isHttpUrl(value: string) {
