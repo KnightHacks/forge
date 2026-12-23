@@ -115,6 +115,18 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     await database.drop();
   });
 
+  it("fills a missing posted date from a fresh sighting without duplicating the job", async () => {
+    await run(board([listing()]));
+    expect(await jobs()).toMatchObject([{ postedAt: null }]);
+    expect(await observations()).toMatchObject([{ postedAt: null }]);
+    const postedAt = new Date("2026-10-30T14:00:00Z");
+    await run(board([listing({ postedAt })]));
+    expect(await jobs()).toMatchObject([{ postedAt }]);
+    expect(await observations()).toMatchObject([{ postedAt }]);
+    await run(board([listing()]));
+    expect(await jobs()).toMatchObject([{ postedAt }]);
+  });
+
   it("TC-011 keeps a new source's first run silent and records the baseline", async () => {
     const result = await run(snapshot([listing()]), {
       internship: INTERN_CHANNEL,
