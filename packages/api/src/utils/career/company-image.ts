@@ -97,3 +97,32 @@ export async function removeCompanyImage(
     return "failed_external" as const;
   }
 }
+
+/**
+ * The company's uploaded image as bytes, for posts that attach it rather than
+ * link it (a presigned link expires, and Discord loads embed images late).
+ * Null when there's none or it can't be read.
+ */
+export async function readCompanyImage(
+  companyId: string,
+  objectName: string | null | undefined,
+): Promise<{ data: Buffer; extension: string } | null> {
+  if (!objectName || !isCompanyImageObjectName(companyId, objectName)) {
+    return null;
+  }
+  try {
+    const stream = await profilePictureStorageClient.getObject(
+      MINIO.PROFILE_PICTURES_BUCKET_NAME,
+      objectName,
+    );
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    return {
+      data: Buffer.concat(chunks),
+      extension: objectName.slice(objectName.lastIndexOf(".") + 1),
+    };
+  } catch (error) {
+    logger.warn("Unable to read company image:", error);
+    return null;
+  }
+}

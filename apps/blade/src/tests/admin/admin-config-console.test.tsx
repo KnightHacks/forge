@@ -369,8 +369,6 @@ describe("TC-004: inert keys are structurally distinct from live keys", () => {
     }
 
     expect(DISCORD.INERT_CONFIG_KEYS).toEqual([
-      "career_internship_channel",
-      "career_new_grad_channel",
       "career_source_health_channel",
       "officer_role",
       "admin_role",
@@ -381,6 +379,8 @@ describe("TC-004: inert keys are structurally distinct from live keys", () => {
       "guild",
       "log_channel",
       "recruiting_channel",
+      "career_internship_channel",
+      "career_new_grad_channel",
       "alumni_role",
       "outreach_director_role",
       "design_director_role",
