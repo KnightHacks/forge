@@ -55,6 +55,12 @@ Members SHALL be able to subscribe to company or location alerts independently o
 - WHEN that employer posts an internship in that city
 - THEN Cron mentions the Member once and leaves their digest preference unchanged
 
+#### Scenario: CAREER-004-S2 Members follow or leave while Cron retries the pings
+
+- GIVEN Cron posted a job and some of its pings before a send failed
+- WHEN a Member follows or leaves the employer before the retry
+- THEN Cron pings only the current followers that no earlier message mentioned
+
 ### Requirement: CAREER-005 Post each new opening once, even after a failure
 
 Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days.
@@ -64,6 +70,12 @@ Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) i
 - GIVEN Cron sent an internship post and lost Discord’s reply
 - WHEN the next cycle retries the job
 - THEN Cron finds the post in the channel and records it without posting again
+
+#### Scenario: CAREER-005-S3 Discord accepts the last allowed attempt but the reply is lost
+
+- GIVEN Cron has used every attempt and lost Discord’s reply to the last one
+- WHEN the next cycle reaches the job
+- THEN Cron finds the post in the channel and records it as sent instead of uncertain
 
 #### Scenario: CAREER-005-S2 A company closes a job before it is posted
 

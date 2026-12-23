@@ -1,4 +1,5 @@
 export {
+  digestSchedule,
   runJobDeliveryCycle,
   runJobDigestCycle,
 } from "./utils/job-board/delivery";
