@@ -1,4 +1,7 @@
-export { ingestJobSnapshot } from "./utils/job-board/ingest";
+export {
+  ingestJobSnapshot,
+  JobSourceLeaseLostError,
+} from "./utils/job-board/ingest";
 export {
   claimDueJobSources,
   completeJobSourcePoll,
@@ -9,4 +12,5 @@ export type { JobSourceCatalogEntry } from "./utils/job-board/polling";
 export type {
   JobDestinations,
   JobIngestResult,
+  JobSourceClaim,
 } from "./utils/job-board/ingest";

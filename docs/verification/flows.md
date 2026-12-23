@@ -4,13 +4,14 @@ Start in the [feature map](features.md) for the implementation and tests. Follow
 
 ## Career source polling
 
-[CAREER-002](../../openspec/specs/career/spec.md)
+[CAREER-001 and CAREER-002](../../openspec/specs/career/spec.md)
 
 ```mermaid
 flowchart TD
-  A[Scheduled tick] --> B[Claim due sources]
+    A[Scheduled tick] --> B[Claim a due source before fetching]
   B --> C[Fetch and parse]
-  C -->|Usable result| D[Ingest readable listings and log row skips]
+    C -->|Usable result and valid lease| D[Ingest readable listings and log row skips]
+    C -->|Lost lease| G[Skip the snapshot]
   C -->|Workday 429| E[Record the failure and pause Workday]
   C -->|Other fetch failure| F[Record the source failure and continue]
 ```

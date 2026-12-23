@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, isNull, lte, ne, or } from "@forge/db";
+import { and, asc, eq, isNull, lt, lte, ne, or } from "@forge/db";
 import { db } from "@forge/db/client";
 import { JobSource } from "@forge/db/schemas/job-board";
 
@@ -20,7 +20,13 @@ export async function registerJobSourceCatalog(
   if (sources.length === 0) return 0;
   const inserted = await db
     .insert(JobSource)
-    .values(sources.map((source) => ({ ...source, enabled: true })))
+    .values(
+      sources.map((source) => ({
+        ...source,
+        enabled: true,
+        nextPollAt: new Date(),
+      })),
+    )
     .onConflictDoNothing({
       target: [JobSource.provider, JobSource.boardKeyHash],
     })
@@ -30,10 +36,16 @@ export async function registerJobSourceCatalog(
 
 /** Atomically claim due sources; concurrent cron instances skip locked rows. */
 export async function claimDueJobSources({
-  limit = 1_000,
+  limit = 1,
   now = new Date(),
+  dueBefore,
   workday,
-}: { limit?: number; now?: Date; workday?: "only" | "exclude" } = {}) {
+}: {
+  limit?: number;
+  now?: Date;
+  dueBefore?: Date;
+  workday?: "only" | "exclude";
+} = {}) {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new Error("Job source claim limit must be a positive integer.");
   }
@@ -49,7 +61,14 @@ export async function claimDueJobSources({
             : workday === "exclude"
               ? ne(JobSource.provider, "workday")
               : undefined,
-          lte(JobSource.nextPollAt, now),
+          lte(JobSource.nextPollAt, dueBefore ?? now),
+          // A long tick must not reclaim one of its own expired attempts.
+          dueBefore
+            ? or(
+                isNull(JobSource.lastAttemptAt),
+                lt(JobSource.lastAttemptAt, dueBefore),
+              )
+            : undefined,
           or(
             isNull(JobSource.leaseExpiresAt),
             lte(JobSource.leaseExpiresAt, now),

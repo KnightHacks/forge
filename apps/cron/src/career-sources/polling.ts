@@ -1,10 +1,14 @@
-import type { JobDestinations } from "@forge/api/job-board.server";
+import type {
+  JobDestinations,
+  JobSourceClaim,
+} from "@forge/api/job-board.server";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
 import {
   claimDueJobSources,
   completeJobSourcePoll,
   failJobSourcePoll,
   ingestJobSnapshot,
+  JobSourceLeaseLostError,
   registerJobSourceCatalog,
 } from "@forge/api/job-board.server";
 
@@ -15,11 +19,12 @@ interface PollingStore {
   register(sources: readonly JobSourceAdapter["source"][]): Promise<unknown>;
   claimDue(options: {
     workday: "only" | "exclude";
-    limit: number;
+    dueBefore: Date;
   }): Promise<ClaimedSource[]>;
   ingest(
     snapshot: CareerJobSourceSnapshot,
     destinations: JobDestinations,
+    claim: JobSourceClaim,
   ): Promise<unknown>;
   complete(input: {
     id: string;
@@ -96,8 +101,8 @@ export async function pollCareerSources({
   }
 
   await store.register(adapters.map((adapter) => adapter.source));
-  const claimed = await store.claimDue({ workday: "exclude", limit: 1_000 });
-  let claimedCount = claimed.length;
+  const dueBefore = new Date(now());
+  let claimedCount = 0;
   let succeeded = 0;
   let failed = 0;
   let skipped = 0;
@@ -109,7 +114,6 @@ export async function pollCareerSources({
     total: number;
     reasons: NonNullable<CareerJobSourceSnapshot["skippedRows"]>;
   }[] = [];
-  let cursor = 0;
 
   async function pollSource(source: ClaimedSource) {
     if (!source.claimToken) {
@@ -132,7 +136,10 @@ export async function pollCareerSources({
       ) {
         throw new Error("Adapter returned a snapshot for a different source.");
       }
-      await store.ingest(snapshot, destinations);
+      await store.ingest(snapshot, destinations, {
+        id: source.id,
+        claimToken: source.claimToken,
+      });
       if (snapshot.skippedRows) {
         const total = Object.values(snapshot.skippedRows).reduce(
           (sum, count) => sum + count,
@@ -156,6 +163,10 @@ export async function pollCareerSources({
       if (completed) succeeded += 1;
       else skipped += 1;
     } catch (error) {
+      if (error instanceof JobSourceLeaseLostError) {
+        skipped += 1;
+        return;
+      }
       failed += 1;
       const message = errorMessage(error);
       failures.push({ sourceId: source.id, error: message });
@@ -186,9 +197,11 @@ export async function pollCareerSources({
   }
 
   async function work() {
-    while (cursor < claimed.length) {
-      const source = claimed[cursor++];
-      if (source) await pollSource(source);
+    for (;;) {
+      const [source] = await store.claimDue({ workday: "exclude", dueBefore });
+      if (!source) return;
+      claimedCount += 1;
+      await pollSource(source);
     }
   }
 
@@ -198,7 +211,7 @@ export async function pollCareerSources({
     try {
       for (let i = 0; i < WORKDAY_BATCH_LIMIT; i++) {
         // Claim only the board we're about to fetch so a 429 leaves the rest due.
-        const [source] = await store.claimDue({ workday: "only", limit: 1 });
+        const [source] = await store.claimDue({ workday: "only", dueBefore });
         if (!source) return;
         claimedCount += 1;
         if (await pollSource(source)) return;
@@ -209,10 +222,7 @@ export async function pollCareerSources({
     }
   }
 
-  const workerCount = Math.min(
-    claimed.length,
-    Math.max(1, Math.floor(concurrency)),
-  );
+  const workerCount = Math.floor(concurrency);
   await Promise.all([
     ...Array.from({ length: workerCount }, () => work()),
     pollWorkday(),

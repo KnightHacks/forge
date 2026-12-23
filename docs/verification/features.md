@@ -45,3 +45,5 @@ The [Cron polling tests](../../apps/cron/src/tests/career-source-polling.test.ts
 cover row diagnostics, Workday pacing, and provider cooldown. The
 [polling repository tests](../../packages/api/src/tests/integration/job-board-polling.test.ts)
 verify that each Workday claim leaves the rest of its backlog available.
+The [Postgres poll cycle tests](../../apps/cron/src/tests/career-source-polling.integration.test.ts)
+cover the silent baseline, recovery after a Workday rate limit, and an expired lease takeover.

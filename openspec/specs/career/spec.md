@@ -18,6 +18,12 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 - WHEN another source reports the same opening
 - THEN Blade shows one listing and Cron sends no duplicate announcement
 
+#### Scenario: CAREER-001-S2 A worker loses its source lease during a poll
+
+- GIVEN a scheduled worker is fetching a source and its lease expires
+- WHEN a second worker claims the source before the first worker writes its snapshot
+- THEN the first worker cannot change listings, observations, or the source baseline
+
 ### Requirement: CAREER-002 Preserve application history when a listing closes
 
 Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications.

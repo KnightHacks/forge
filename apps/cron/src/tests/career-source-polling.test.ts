@@ -35,20 +35,14 @@ function storeFor(
       order.push("register");
       return Promise.resolve();
     }),
-    claimDue: vi.fn(
-      ({ workday }: { workday: "only" | "exclude"; limit: number }) => {
-        if (workday === "only") {
-          const index = sources.findIndex(
-            ({ provider }) => provider === "workday",
-          );
-          return Promise.resolve(index < 0 ? [] : sources.splice(index, 1));
-        }
-        order.push("claim");
-        return Promise.resolve(
-          sources.filter(({ provider }) => provider !== "workday"),
-        );
-      },
-    ),
+    claimDue: vi.fn(({ workday }: { workday: "only" | "exclude" }) => {
+      const index = sources.findIndex(
+        ({ provider }) => (provider === "workday") === (workday === "only"),
+      );
+      if (index < 0) return Promise.resolve([]);
+      if (workday === "exclude") order.push("claim");
+      return Promise.resolve(sources.splice(index, 1));
+    }),
     ingest: vi.fn(() => Promise.resolve(undefined)),
     complete: vi.fn(() => Promise.resolve(true)),
     fail: vi.fn(() => Promise.resolve(true)),
@@ -288,7 +282,14 @@ describe("career source polling", () => {
       http: { getText: vi.fn(), getJson: vi.fn(), postJson: vi.fn() },
       store,
     });
-    expect(store.ingest).toHaveBeenCalledWith(snapshot, {});
+    expect(store.ingest).toHaveBeenCalledWith(
+      snapshot,
+      {},
+      {
+        id: source.id,
+        claimToken: source.claimToken,
+      },
+    );
     expect(result.skippedRowsBySource).toEqual([
       {
         sourceId: "source-1",
@@ -373,7 +374,7 @@ describe("career source polling", () => {
         now,
       };
       const result = await pollCareerSources(options);
-      await pollCareerSources(options);
+      const next = await pollCareerSources(options);
       expect(result).toMatchObject({
         claimed: 2,
         succeeded: 1,
@@ -384,7 +385,8 @@ describe("career source polling", () => {
       });
       expect(fetcher).toHaveBeenCalledOnce();
       expect(waitingFetch).not.toHaveBeenCalled();
-      expect(healthyFetch).toHaveBeenCalledTimes(2);
+      expect(next.claimed).toBe(0);
+      expect(healthyFetch).toHaveBeenCalledOnce();
       expect(store.fail).toHaveBeenCalledWith(
         expect.objectContaining({
           id: "blocked",

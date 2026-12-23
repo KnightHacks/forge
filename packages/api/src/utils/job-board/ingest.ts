@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { JOB_BOARD } from "@forge/consts";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
-import { and, eq, inArray, isNull, lt, notExists, sql } from "@forge/db";
+import { and, eq, gt, inArray, isNull, lt, notExists, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   Job,
@@ -46,6 +46,33 @@ const snapshotEnvelopeSchema = careerJobSourceSnapshotSchema.extend({
 
 /** A hash collision on a different raw key: never overwrite, always surface. */
 class IdentityMismatchError extends Error {}
+
+export interface JobSourceClaim {
+  id: string;
+  claimToken: string;
+}
+
+export class JobSourceLeaseLostError extends Error {}
+
+async function lockClaim(tx: TransactionDb, claim: JobSourceClaim) {
+  // Check ownership and hold the source row through the write. Another worker
+  // can reclaim an expired lease between listings, but never during one.
+  const [source] = await tx
+    .select()
+    .from(JobSource)
+    .where(
+      and(
+        eq(JobSource.id, claim.id),
+        eq(JobSource.claimToken, claim.claimToken),
+        gt(JobSource.leaseExpiresAt, sql`clock_timestamp()`),
+        eq(JobSource.enabled, true),
+      ),
+    )
+    .for("update");
+  if (!source)
+    throw new JobSourceLeaseLostError("Career source lease was lost.");
+  return source;
+}
 
 async function findOrCreateSource(source: CareerJobSourceSnapshot["source"]) {
   const boardKeyHash = identityHash(source.boardKey);
@@ -155,9 +182,11 @@ async function ingestListing(
     baselined: boolean;
     destinations: JobDestinations;
     companyIds: Map<string, string>;
+    claim?: JobSourceClaim;
   },
 ) {
   return db.transaction(async (tx) => {
+    if (context.claim) await lockClaim(tx, context.claim);
     const { seenAt } = context;
     const companyId = context.companyIds.get(listing.companyKey) ?? null;
     let job = await findJob(tx, sourceId, listing);
@@ -294,75 +323,70 @@ async function ingestListing(
 }
 
 /** Closes this source's observations missing from a full inventory, then their jobs. */
-async function closeMissing(sourceId: string, seenAt: Date) {
+async function closeMissing(tx: TransactionDb, sourceId: string, seenAt: Date) {
   const missing = and(
     eq(JobObservation.sourceId, sourceId),
     isNull(JobObservation.inactiveAt),
     lt(JobObservation.lastSeenAt, seenAt),
   );
-  return db.transaction(async (tx) => {
-    const candidates = await tx
-      .selectDistinct({ jobId: JobObservation.jobId })
-      .from(JobObservation)
-      .where(missing);
-    if (candidates.length === 0) return 0;
+  const candidates = await tx
+    .selectDistinct({ jobId: JobObservation.jobId })
+    .from(JobObservation)
+    .where(missing);
+  if (candidates.length === 0) return 0;
 
-    // Lock the jobs first, in a statement of their own and in id order, like
-    // the listing transactions do. Two sources closing the last two open
-    // observations of one job then run one after the other, so the second
-    // sees the first's closure and deactivates the job.
-    await tx
-      .select({ id: Job.id })
-      .from(Job)
-      .where(
+  // Lock the jobs first, in a statement of their own and in id order, like
+  // the listing transactions do. Two sources closing the last two open
+  // observations of one job then run one after the other, so the second
+  // sees the first's closure and deactivates the job.
+  await tx
+    .select({ id: Job.id })
+    .from(Job)
+    .where(
+      inArray(
+        Job.id,
+        candidates.map((row) => row.jobId),
+      ),
+    )
+    .orderBy(Job.id)
+    .for("update");
+
+  // Only the locked jobs' observations: one committed after the candidate
+  // read belongs to a job this transaction doesn't hold.
+  const closed = await tx
+    .update(JobObservation)
+    .set({ inactiveAt: seenAt })
+    .where(
+      and(
+        missing,
         inArray(
-          Job.id,
+          JobObservation.jobId,
           candidates.map((row) => row.jobId),
         ),
-      )
-      .orderBy(Job.id)
-      .for("update");
+      ),
+    )
+    .returning({ jobId: JobObservation.jobId });
+  const jobIds = [...new Set(closed.map((row) => row.jobId))];
+  if (jobIds.length === 0) return 0;
 
-    // Only the locked jobs' observations: one committed after the candidate
-    // read belongs to a job this transaction doesn't hold.
-    const closed = await tx
-      .update(JobObservation)
-      .set({ inactiveAt: seenAt })
-      .where(
-        and(
-          missing,
-          inArray(
-            JobObservation.jobId,
-            candidates.map((row) => row.jobId),
-          ),
-        ),
-      )
-      .returning({ jobId: JobObservation.jobId });
-    const jobIds = [...new Set(closed.map((row) => row.jobId))];
-    if (jobIds.length === 0) return 0;
-
-    const openObservation = tx
-      .select({ id: JobObservation.id })
-      .from(JobObservation)
-      .where(
-        and(
-          eq(JobObservation.jobId, Job.id),
-          isNull(JobObservation.inactiveAt),
-        ),
-      );
-    const deactivated = await tx
-      .update(Job)
-      .set({ active: false, inactiveAt: seenAt })
-      .where(
-        and(
-          inArray(Job.id, jobIds),
-          eq(Job.active, true),
-          notExists(openObservation),
-        ),
-      )
-      .returning({ id: Job.id });
-    return deactivated.length;
-  });
+  const openObservation = tx
+    .select({ id: JobObservation.id })
+    .from(JobObservation)
+    .where(
+      and(eq(JobObservation.jobId, Job.id), isNull(JobObservation.inactiveAt)),
+    );
+  const deactivated = await tx
+    .update(Job)
+    .set({ active: false, inactiveAt: seenAt })
+    .where(
+      and(
+        inArray(Job.id, jobIds),
+        eq(Job.active, true),
+        notExists(openObservation),
+      ),
+    )
+    .returning({ id: Job.id });
+  return deactivated.length;
 }
 
 /**
@@ -370,15 +394,13 @@ async function closeMissing(sourceId: string, seenAt: Date) {
  * `@forge/api/job-board.server`. Throws on an incomplete snapshot or a DB
  * failure, leaving the baseline unset so the next run is still silent.
  *
- * Callers run one ingest per source at a time, holding the `JobSource` claim
- * (#647, #653). Runs of different sources may overlap; the job locks and
- * conflict handling below cover that. Two runs of the same source at once, or
- * an older snapshot finishing after a newer one, are guarded only where it is
- * cheap; the claim is what prevents them.
+ * Scheduled callers pass their claim so each write is fenced against a
+ * worker that reclaimed the source. Runs of different sources may overlap.
  */
 export async function ingestJobSnapshot(
   input: CareerJobSourceSnapshot,
   destinations: JobDestinations,
+  claim?: JobSourceClaim,
 ): Promise<JobIngestResult> {
   const snapshot = snapshotEnvelopeSchema.parse(input);
   if (!snapshot.complete) {
@@ -394,12 +416,23 @@ export async function ingestJobSnapshot(
     }
   }
 
-  const source = await findOrCreateSource(snapshot.source);
+  const source = claim
+    ? await db.transaction((tx) => lockClaim(tx, claim))
+    : await findOrCreateSource(snapshot.source);
+  if (
+    source.provider !== snapshot.source.provider ||
+    source.boardKey !== snapshot.source.boardKey
+  ) {
+    throw new IdentityMismatchError(
+      "Snapshot does not match its source claim.",
+    );
+  }
   const context = {
     seenAt: snapshot.fetchedAt,
     baselined: source.baselineCompletedAt !== null,
     destinations,
     companyIds: await loadCompanyIds(),
+    claim,
   };
   const result: JobIngestResult = {
     created: 0,
@@ -425,36 +458,43 @@ export async function ingestJobSnapshot(
     else result.updated++;
   }
 
-  const lossy = hasLossyCareerRowSkips(snapshot.skippedRows);
-  if (snapshot.inventory === "full" && !lossy) {
-    result.deactivated = await closeMissing(source.id, snapshot.fetchedAt);
-  }
+  return db.transaction(async (tx) => {
+    if (claim) await lockClaim(tx, claim);
+    const lossy = hasLossyCareerRowSkips(snapshot.skippedRows);
+    if (snapshot.inventory === "full" && !lossy) {
+      result.deactivated = await closeMissing(
+        tx,
+        source.id,
+        snapshot.fetchedAt,
+      );
+    }
 
-  // Only the run that actually sets the baseline reports it. A full inventory
-  // that accepted nothing is far likelier a broken adapter than an empty
-  // board, so it doesn't count: otherwise the corrected run would queue every
-  // posting on the board for Discord.
-  const now = new Date();
-  const accepted = result.created + result.updated > 0;
-  const [baselinedSource] =
-    lossy || (snapshot.inventory === "full" && !accepted)
-      ? []
-      : await db
-          .update(JobSource)
-          .set({ baselineCompletedAt: now, lastSuccessAt: now })
-          .where(
-            and(
-              eq(JobSource.id, source.id),
-              isNull(JobSource.baselineCompletedAt),
-            ),
-          )
-          .returning({ id: JobSource.id });
-  if (!baselinedSource) {
-    await db
-      .update(JobSource)
-      .set({ lastSuccessAt: now })
-      .where(eq(JobSource.id, source.id));
-  }
-  result.baselined = Boolean(baselinedSource);
-  return result;
+    // Only the run that actually sets the baseline reports it. A full inventory
+    // that accepted nothing is far likelier a broken adapter than an empty
+    // board, so it doesn't count: otherwise the corrected run would queue every
+    // posting on the board for Discord.
+    const now = new Date();
+    const accepted = result.created + result.updated > 0;
+    const [baselinedSource] =
+      lossy || (snapshot.inventory === "full" && !accepted)
+        ? []
+        : await tx
+            .update(JobSource)
+            .set({ baselineCompletedAt: now, lastSuccessAt: now })
+            .where(
+              and(
+                eq(JobSource.id, source.id),
+                isNull(JobSource.baselineCompletedAt),
+              ),
+            )
+            .returning({ id: JobSource.id });
+    if (!baselinedSource) {
+      await tx
+        .update(JobSource)
+        .set({ lastSuccessAt: now })
+        .where(eq(JobSource.id, source.id));
+    }
+    result.baselined = Boolean(baselinedSource);
+    return result;
+  });
 }
