@@ -1,0 +1,515 @@
+.space {
+  --silver: #d6daf4;
+  position: relative;
+  isolation: isolate;
+  height: 100svh;
+  min-height: 610px;
+  overflow: hidden;
+  background: #020630;
+  color: #ecfbff;
+  font:
+    bold 16px "Courier New",
+    monospace;
+}
+.sky {
+  position: absolute;
+  inset: 0 0 48px;
+  z-index: -1;
+}
+.landscape {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  background: url(/observatory/night.png) center bottom/100% 100% no-repeat;
+}
+/* Keep the hit area and shutter in the wallpaper's original pixel coordinates. */
+.observatory {
+  position: absolute;
+  left: calc(1270 / 1672 * 100%);
+  top: calc(600 / 941 * 100%);
+  width: calc(320 / 1672 * 100%);
+  height: calc(240 / 941 * 100%);
+}
+.observatory svg {
+  width: 100%;
+  height: 100%;
+}
+.shutter {
+  transform-box: fill-box;
+  clip-path: inset(0);
+  transition: clip-path 650ms ease-in-out;
+}
+.panes {
+  transition: opacity 180ms ease 350ms;
+}
+.observatory[aria-pressed="true"] .shutter {
+  clip-path: inset(0 0 100% 0);
+}
+.observatory[aria-pressed="true"] .panes {
+  opacity: 0;
+  transition-delay: 0s;
+}
+.sky i {
+  pointer-events: none;
+  position: absolute;
+  left: 31%;
+  top: 5%;
+  width: 128px;
+  height: 3px;
+  opacity: 0;
+  background: linear-gradient(90deg, white, #9878ff, transparent);
+  filter: drop-shadow(0 0 5px #76baff);
+  animation: shoot 8s linear infinite;
+}
+.sky i:nth-of-type(2) {
+  left: 93%;
+  top: 4%;
+  animation-delay: -3s;
+}
+.sky i:last-child {
+  left: 57%;
+  top: 51%;
+  animation-delay: -5.5s;
+}
+@keyframes shoot {
+  0% {
+    transform: rotate(-31deg);
+  }
+  3% {
+    opacity: 1;
+  }
+  14%,
+  100% {
+    transform: translate(-37vw, 22vw) rotate(-31deg);
+    opacity: 0;
+  }
+}
+.space header {
+  position: absolute;
+  top: 7%;
+  left: 4%;
+  width: 60%;
+  text-align: center;
+}
+.space h1 {
+  background: url(/observatory/name.png) center/contain no-repeat;
+  image-rendering: pixelated;
+  color: transparent;
+  font-size: 0;
+  aspect-ratio: 190/14;
+  width: 88%;
+  margin: auto;
+  filter: drop-shadow(0 4px #30579e) drop-shadow(0 0 12px #34c7b655);
+}
+.space header p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  font-size: clamp(14px, 1.8vw, 34px);
+  margin-top: 1.1em;
+  text-shadow: 2px 2px #53559b;
+}
+.space header p::before,
+.space header p::after {
+  content: "";
+  flex: 0 0 1.5em;
+  height: 1.5em;
+  background: linear-gradient(145deg, #edffff 10%, #73e5ff 46%, #768cff 85%);
+  mask: url(/knight-hacks-logo.svg) center / contain no-repeat;
+}
+@media (max-width: 900px) {
+  .space header p {
+    font-size: clamp(12px, 3.85vw, 22px);
+  }
+}
+.space button {
+  cursor: pointer;
+}
+.space :focus-visible {
+  outline: 3px solid #ffe448;
+  outline-offset: 4px;
+}
+.system {
+  position: absolute;
+  left: 5%;
+  width: 58%;
+  height: 46%;
+  top: 28%;
+  container-type: size;
+}
+.system:before,
+.system:after,
+.sun:before {
+  content: "";
+  position: absolute;
+  inset: 6% 4%;
+  border: 1px solid #99bcf4aa;
+  border-radius: 50%;
+}
+.system:after {
+  inset: 15% 11%;
+  pointer-events: none;
+  border-style: dashed;
+}
+.sun:before {
+  inset: 24% 18%;
+}
+.sun {
+  position: absolute;
+  inset: 0;
+  background: url(/observatory/sun.png) center/auto min(42cqh, 27cqw) no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 16px #ff8400ad);
+}
+.planet {
+  position: absolute;
+  offset-path: ellipse(42% 40% at center);
+  offset-rotate: 0deg;
+  offset-anchor: 50% 50%;
+  animation: orbit 120s linear infinite;
+  width: min(19cqw, 32cqh);
+  aspect-ratio: 4/3;
+  z-index: 1;
+}
+@keyframes orbit {
+  to {
+    offset-distance: 100%;
+  }
+}
+.planet i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  background: center/contain no-repeat;
+  transition: transform 0.18s;
+}
+.planet span {
+  position: absolute;
+  top: 88%;
+  left: 50%;
+  translate: -50%;
+  color: #090d31;
+  background: #d9eaff;
+  padding: 4px 11px;
+  box-shadow:
+    inset 2px 2px white,
+    inset -3px -3px #859aca,
+    0 0 0 2px #040b2d;
+  font-size: clamp(14px, 1.3vw, 21px);
+  white-space: nowrap;
+}
+.planet:is(:hover, :focus-visible) i {
+  transform: translateY(-6px) scale(1.12);
+  filter: drop-shadow(0 0 9px #ffd95b);
+}
+.planet:is(:hover, :focus-visible) span {
+  background: #fff4ae;
+  box-shadow:
+    0 0 0 3px gold,
+    0 0 18px orange;
+}
+.space[data-paused="true"] *,
+.space:has(dialog[open]) *,
+.system:has(button:is(:hover, :focus-visible)) .planet {
+  animation-play-state: paused;
+}
+.window {
+  background: var(--silver);
+  padding: 5px;
+  border: 2px solid #080c29;
+  box-shadow:
+    inset 2px 2px white,
+    inset -3px -3px #7476a1,
+    5px 6px #02031c99;
+  border-radius: 7px;
+  color: #11142e;
+}
+.space aside {
+  position: absolute;
+  right: 4%;
+  top: 29%;
+  width: 29%;
+  max-width: 520px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  padding: 5px 7px;
+  gap: 10px;
+  background: linear-gradient(90deg, #969dea, #eef2ff);
+  font-size: 18px;
+}
+.bar:before,
+.folders i {
+  content: "";
+  background: #ffd855;
+  border: 2px solid #231535;
+  box-shadow:
+    inset 2px 2px #fff49c,
+    inset -2px -3px #ee901e;
+  width: 22px;
+  height: 16px;
+}
+.bar button {
+  display: block;
+  background: #ff8484;
+  box-shadow:
+    inset 2px 2px #fff,
+    inset -2px -2px #942349;
+  width: 26px;
+  height: 26px;
+  font-size: 22px;
+  line-height: 1;
+}
+.bar button,
+.bar form {
+  margin-left: auto;
+}
+.folders,
+.window article {
+  background: #171933;
+  color: white;
+  border: 3px inset var(--silver);
+}
+.folders {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  row-gap: 8px;
+  padding: 22px 4px 12px;
+}
+.folders button {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 7px;
+  padding: 6px 0;
+  font-size: clamp(14px, 1.25vw, 19px);
+}
+.folders button:hover,
+.start div button:hover {
+  background: #444c97;
+}
+.folders i {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 52px;
+  height: 39px;
+  font: bold 24px monospace;
+  color: #181232;
+}
+.folders i:before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: -9px;
+  width: 24px;
+  height: 8px;
+  background: #ffba28;
+  border: 2px solid #231535;
+  border-bottom: none;
+}
+.space footer {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 48px;
+  background: #080916;
+  border-top: 3px solid #999bc6;
+  display: flex;
+  align-items: center;
+  padding: 0 1.5vw 0 0;
+  gap: 2vw;
+}
+.space nav {
+  display: flex;
+  gap: 3vw;
+}
+.space nav a:hover {
+  color: #aff76f;
+  text-decoration: underline;
+}
+.start {
+  position: relative;
+}
+.start > button {
+  border: 2px outset #8789aa;
+  padding: 8px 16px;
+  color: #acff70;
+  font-size: 19px;
+}
+.start span {
+  color: white;
+}
+.start div {
+  position: absolute;
+  bottom: 100%;
+  background: #171933;
+  border: 3px outset var(--silver);
+  z-index: 3;
+}
+.start div button {
+  display: block;
+  white-space: nowrap;
+  padding: 12px 20px;
+  width: 100%;
+  text-align: left;
+}
+.pause {
+  margin-left: auto;
+  color: #acff70;
+  min-width: 30px;
+  height: 40px;
+}
+.space time {
+  color: #acff70;
+}
+.space dialog {
+  margin: auto;
+  width: min(92vw, 480px);
+}
+.space dialog::backdrop {
+  background: #07082185;
+}
+.window article {
+  padding: 22px;
+  line-height: 1.55;
+  font-family: Arial, sans-serif;
+  font-weight: 400;
+}
+.window article img {
+  padding: 3px;
+  background: #090d31;
+  border: 5px solid var(--silver);
+  border-color: #effaff #7476a1 #7476a1 var(--silver);
+  box-shadow:
+    inset 0 0 0 1px #73e5ff,
+    0 0 0 2px #080c29,
+    4px 4px #080c29;
+}
+.repository {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 6px 10px;
+  border: 3px outset var(--silver);
+  background: var(--silver);
+  color: #11142e;
+  font:
+    bold 14px "Courier New",
+    monospace;
+}
+.repository:hover {
+  background: #9bfada;
+}
+.repository:active {
+  border-style: inset;
+}
+.window h3 {
+  font-weight: bold;
+  color: #9bfada;
+}
+.window article p + h3 {
+  margin-top: 18px;
+}
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  .space {
+    min-height: 730px;
+  }
+  .landscape {
+    width: auto;
+    aspect-ratio: 1672 / 941;
+    left: 89%;
+    translate: -89% 0;
+  }
+  .space header {
+    width: 98%;
+    left: 1%;
+    top: 6%;
+  }
+  .system {
+    width: 88%;
+    left: 6%;
+    height: 36%;
+    top: 21%;
+  }
+  .space aside {
+    width: min(76%, 380px);
+    top: 64%;
+    left: 5%;
+  }
+  .space footer {
+    gap: 2vw;
+    font-size: clamp(11px, 3vw, 16px);
+  }
+  .space nav {
+    gap: 2.5vw;
+  }
+  .start > button {
+    padding: 8px;
+    font-size: 15px;
+  }
+  .space time {
+    display: none;
+  }
+  .planet span {
+    font-size: 13px;
+    padding: 4px 6px;
+  }
+  .folders {
+    padding: 14px 2px 4px;
+  }
+  .folders i {
+    width: 42px;
+    height: 32px;
+    font-size: 18px;
+  }
+}
+@media (max-width: 500px) {
+  .landscape {
+    height: 53%;
+    left: 91%;
+    translate: -91% 0;
+    mask-image: linear-gradient(transparent, black 25%);
+  }
+  .space {
+    background: #020630 url(/observatory/night.png) left top/auto 120%;
+  }
+  .space aside {
+    top: 60%;
+    width: 74%;
+    left: 3%;
+  }
+  .system {
+    width: 84%;
+    left: 8%;
+    height: 34%;
+  }
+  .planet {
+    width: 22cqw;
+    offset-path: ellipse(38% 40% at center);
+  }
+  .start > button {
+    font-size: 14px;
+    padding: 10px 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .planet,
+  .sky i {
+    animation-play-state: paused;
+  }
+  .shutter,
+  .panes,
+  .planet i {
+    transition: none;
+  }
+  .pause {
+    display: none;
+  }
+  .space time {
+    margin-left: auto;
+  }
+}
