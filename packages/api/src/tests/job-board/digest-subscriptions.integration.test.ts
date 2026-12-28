@@ -317,6 +317,28 @@ describe.runIf(runLocally)(
       expect([...current].sort()).toEqual([shouldKeep, userId, secondGrant]);
     });
 
+    it("does not grant the role to a member who opted out during the repair (D3)", async () => {
+      const gateway = createGateway();
+      const stray = "666666666666666666";
+      await db
+        .update(Member)
+        .set({ jobInternshipDigestEnabled: true })
+        .where(eq(Member.id, memberId));
+      gateway.listRoleMemberIds.mockResolvedValue([stray]);
+      // Revocations run first; Blade saves the opt-out meanwhile.
+      gateway.revokeRole.mockImplementation(async () => {
+        await db
+          .update(Member)
+          .set({ jobInternshipDigestEnabled: false })
+          .where(eq(Member.id, memberId));
+      });
+
+      expect(
+        await services.reconcileDigestRole(db, "internship", gateway),
+      ).toMatchObject({ granted: 0, revoked: 1, failed: 0 });
+      expect(gateway.grantRole).not.toHaveBeenCalled();
+    });
+
     it("makes no role changes if a later page of the Discord member list fails (D4)", async () => {
       const { api } = await import("@forge/utils/discord");
       const failure = new Error("Discord member listing failed");

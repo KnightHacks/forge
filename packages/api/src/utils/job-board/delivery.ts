@@ -50,8 +50,10 @@ import { reconcileDigestRole } from "./digest-subscriptions";
 // the claim token, so a worker that lost its lease can't overwrite a newer one.
 
 const LEASE_MS = 60_000;
-// A send still waiting this long into its lease is abandoned, so it can't
-// land after another worker has taken the job over.
+// A send still waiting this long into its lease is abandoned before the lease
+// runs out. A request Discord already received can still land after another
+// worker takes over; the nonce stops that copy only within Discord's window of
+// a few minutes.
 const SEND_DEADLINE_MS = LEASE_MS - 5_000;
 const MAX_ATTEMPTS = 8;
 const RETRY_BASE_MS = 30_000;
@@ -104,7 +106,10 @@ export interface ChannelMessage {
 
 /** Everything that reaches Discord or the Discord config. Tests swap it. */
 export interface JobDeliveryGateway {
-  /** `signal` aborts the send, even while it waits on a rate limit. */
+  /**
+   * `signal` stops a send that hasn't reached Discord yet. A rate-limit wait
+   * may ignore it, so the caller also stops waiting at the deadline.
+   */
   post: (
     channelId: string,
     body: MessageBody,
@@ -236,15 +241,15 @@ export function deliveryNonce(key: string) {
 const shortHash = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, 12);
 
+/** Markers already in the channel: message id, and the members it mentions. */
+type Found = Map<string, { id: string; users: string[] }>;
+
 /**
  * A short code recovery searches channel history for. Every message for one
  * job shares the job's code, so they visibly belong together: the post is
  * `ref <code>` and its ping messages are `ref <code>-1`, `-2`, and so on. A
  * brief's code comes from its key, `digest:<track>:<date>`.
  */
-/** Parts already in the channel: message id, and the members it mentions. */
-type Found = Map<string, { id: string; users: string[] }>;
-
 export function deliveryMarker(key: string) {
   const job = /^(job:.+):(\d+)$/.exec(key);
   if (!job?.[1]) return `ref ${shortHash(key)}`;
@@ -253,12 +258,14 @@ export function deliveryMarker(key: string) {
 }
 
 /**
- * Whether a message's text carries this marker. The post's `ref <code>` sits
- * inside its pings' `ref <code>-1`, and `-1` inside `-10`, so a match must not
- * run on into another digit or a dash.
+ * Every marker in a message's text. The post's `ref <code>` sits inside its
+ * pings' `ref <code>-1`, and `-1` inside `-10`, so a match takes the whole
+ * code and never stops short of a digit or a dash.
  */
-export const hasMarker = (text: string, key: string) =>
-  new RegExp(`${deliveryMarker(key)}(?![\\w-])`).test(text);
+export const markersIn = (text: string) =>
+  [...text.matchAll(/ref [0-9a-f]{12}(?:-\d+)?(?![\w-])/g)].map(
+    ([marker]) => marker,
+  );
 
 function snowflakeAt(date: Date) {
   return ((BigInt(date.getTime()) - DISCORD_EPOCH) << 22n).toString();
@@ -303,17 +310,15 @@ function escapeMarkdown(value: string) {
 const isProduction = () => nodeEnv === "production";
 
 /**
- * Finds which markers are already in the channel, reading every message since
- * `since`. Returns null when the history is longer than recovery reads, so the
- * caller can't tell whether a message went out. Keys past the first
- * `required` may not exist, so finding them isn't needed to stop early.
+ * Reads the bot's messages since `since` and records every marker in them.
+ * `complete` is false when the history is longer than recovery reads, unless
+ * `enough` says the markers found so far already answer the question.
  */
 async function findMarkers(
   gateway: JobDeliveryGateway,
   channelId: string,
   since: Date,
-  keys: string[],
-  required = keys.length,
+  enough: (found: Found) => boolean,
 ) {
   const found: Found = new Map();
   // Another bot could repeat a marker (a quote or mirror bot); only our own
@@ -328,54 +333,49 @@ async function findMarkers(
         message.content,
         ...message.embeds.map((embed) => embed.footer?.text ?? ""),
       ].join("\n");
-      for (const key of keys) {
-        if (!found.has(key) && hasMarker(text, key)) {
-          found.set(key, {
-            id: message.id,
-            users: [...message.content.matchAll(/<@!?(\d+)>/g)].flatMap(
-              (match) => (match[1] ? [match[1]] : []),
-            ),
-          });
-        }
+      for (const marker of markersIn(text)) {
+        if (found.has(marker)) continue;
+        found.set(marker, {
+          id: message.id,
+          users: [...message.content.matchAll(/<@!?(\d+)>/g)].flatMap(
+            (match) => (match[1] ? [match[1]] : []),
+          ),
+        });
       }
     }
-    // Every required marker found is a full answer, however long the history.
-    if (
-      messages.length < 100 ||
-      keys.slice(0, required).every((key) => found.has(key))
-    ) {
-      return found;
+    if (messages.length < 100 || enough(found)) {
+      return { found, complete: true };
     }
     for (const { id } of messages) {
       if (BigInt(id) > BigInt(after)) after = id;
     }
   }
-  return null;
+  return { found, complete: false };
 }
 
 /**
- * On recovery, reads which parts already reached the channel. A fresh claim
- * has sent nothing, so it skips the read.
+ * On recovery, reads which markers already reached the channel. A fresh
+ * claim has sent nothing, so it skips the read.
  */
 async function sentParts(
   gateway: JobDeliveryGateway,
   channelId: string,
   since: Date,
-  keys: string[],
   recovering: boolean,
-  required = keys.length,
-): Promise<Found | SendOutcome> {
-  if (!recovering) return new Map();
+  enough: (found: Found) => boolean = () => false,
+): Promise<{ found: Found; complete: boolean } | SendOutcome> {
+  if (!recovering) return { found: new Map(), complete: true };
   try {
-    return (
-      (await findMarkers(gateway, channelId, since, keys, required)) ?? {
-        status: "unconfirmed",
-      }
-    );
+    return await findMarkers(gateway, channelId, since, enough);
   } catch (error) {
     return { status: "ambiguous", error };
   }
 }
+
+/** Whether `sentParts` returned history rather than a send outcome. */
+const isHistory = (
+  result: { found: Found; complete: boolean } | SendOutcome,
+): result is { found: Found; complete: boolean } => "found" in result;
 
 /**
  * Sends the parts in order. Parts already in the channel are skipped; the
@@ -398,25 +398,41 @@ async function sendParts({
   const ids: string[] = [];
   const refused: string[] = [];
   for (const [index, part] of parts.entries()) {
-    const existing = found.get(part.key);
+    const existing = found.get(deliveryMarker(part.key));
     if (existing) {
       ids.push(existing.id);
       continue;
     }
+    // Read before the renewal, like the lease it writes, so the deadline
+    // always ends before the stored lease does.
+    const renewedAt = Date.now();
     if (!(await renewLease())) return { status: "lost" };
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), SEND_DEADLINE_MS);
+    const expired = new Promise<never>((_resolve, reject) =>
+      deadline.signal.addEventListener("abort", () =>
+        reject(new Error("Send deadline passed.")),
+      ),
+    );
+    const timer = setTimeout(
+      () => deadline.abort(),
+      renewedAt + SEND_DEADLINE_MS - Date.now(),
+    );
     try {
-      const message = await gateway.post(
-        channelId,
-        {
-          ...part.body,
-          nonce: deliveryNonce(part.key),
-          enforce_nonce: true,
-        },
-        part.files,
-        deadline.signal,
-      );
+      // The abort keeps a waiting request from reaching Discord; the race
+      // stops this worker waiting on a rate limit that ignores it.
+      const message = await Promise.race([
+        gateway.post(
+          channelId,
+          {
+            ...part.body,
+            nonce: deliveryNonce(part.key),
+            enforce_nonce: true,
+          },
+          part.files,
+          deadline.signal,
+        ),
+        expired,
+      ]);
       ids.push(message.id);
     } catch (error) {
       if (!isRejection(error)) return { status: "ambiguous", error };
@@ -716,14 +732,15 @@ async function deliverJob(
   if (job.deliveryAttempts > MAX_ATTEMPTS) {
     const stopped = `Stopped after ${MAX_ATTEMPTS} attempts. ${job.deliveryError ?? ""}`;
     // The last attempt may have posted and then lost Discord's reply.
-    const found = await sentParts(
+    const postMarker = deliveryMarker(postKey);
+    const history = await sentParts(
       gateway,
       channelId,
       job.firstSeenAt,
-      [postKey],
       recovering,
+      (found) => found.has(postMarker),
     );
-    const post = found instanceof Map ? found.get(postKey) : undefined;
+    const post = isHistory(history) ? history.found.get(postMarker) : undefined;
     return post
       ? markSent([post.id], stopped)
       : finish("uncertain", {
@@ -816,31 +833,39 @@ async function deliverJob(
     return release(error);
   }
 
-  // Recovery searches for every part of the separate layout (the post plus
-  // each ping message), and one more in case an earlier attempt had more
-  // members to ping than there are now.
-  // ponytail: if that many members left between attempts, a ping message
-  // past the spare goes unseen and its members still following are pinged
-  // twice. Store each job's recipients if that ever matters.
-  const keys = build(recipients, true).map((part) => part.key);
-  const found = await sentParts(
+  // Recovery reads the whole history since the job was first seen: earlier
+  // attempts may have sent more ping messages than today's followers need,
+  // so their count can't be worked out from the current recipients.
+  const history = await sentParts(
     gateway,
     channelId,
     job.firstSeenAt,
-    [...keys, `job:${job.id}:${keys.length}`],
     recovering,
-    keys.length,
   );
-  if (!(found instanceof Map)) return settleJob(found);
-  // Recipients are read again on recovery, so they can change between
-  // attempts. The messages already out decide: whoever they mention is done,
-  // and the rest are pinged in new messages numbered after the last one.
-  const post = found.get(postKey);
+  if (!isHistory(history)) return settleJob(history);
+  const postMarker = deliveryMarker(postKey);
+  const post = history.found.get(postMarker);
+  if (!post && !history.complete) return settleJob({ status: "unconfirmed" });
   let parts: Part[];
+  if (post && !history.complete) {
+    // The post is out, but older ping messages may sit past what recovery
+    // reads. Pinging again could ping someone twice, so stop here.
+    return markSent(
+      [post.id],
+      "Channel history too long to check its pings; sent no more.",
+    );
+  }
   if (post) {
-    const pinged = new Set([...found.values()].flatMap((part) => part.users));
+    // Recipients are read again on recovery, so they can change between
+    // attempts. The messages already out decide: whoever they mention is
+    // done, and the rest are pinged in new messages numbered after the last.
+    const ours = [...history.found].filter(
+      ([marker]) =>
+        marker === postMarker || marker.startsWith(`${postMarker}-`),
+    );
+    const pinged = new Set(ours.flatMap(([, part]) => part.users));
     const last = Math.max(
-      ...[...found.keys()].map((key) => Number(key.split(":").at(-1))),
+      ...ours.map(([marker]) => Number(/-(\d+)$/.exec(marker)?.[1] ?? 0)),
     );
     parts = build(
       recipients.filter((id) => !pinged.has(id)),
@@ -886,7 +911,7 @@ async function deliverJob(
       channelId,
       gateway,
       parts,
-      found,
+      found: history.found,
       renewLease: () =>
         updateClaimedJob(job.id, token, {
           deliveryLeaseExpiresAt: new Date(clock().getTime() + LEASE_MS),
@@ -1323,17 +1348,18 @@ async function deliverDigest(
       : "lost";
 
   const key = `digest:${digest.track}:${digestSchedule(digest.scheduledAt).dateKey}`;
+  const marker = deliveryMarker(key);
   if (digest.attempts > MAX_ATTEMPTS) {
     const stopped = `Stopped after ${MAX_ATTEMPTS} attempts. ${digest.lastError ?? ""}`;
     // The last attempt may have posted and then lost Discord's reply.
-    const found = await sentParts(
+    const history = await sentParts(
       gateway,
       digest.discordChannelId,
       digest.scheduledAt,
-      [key],
       recovering,
+      (found) => found.has(marker),
     );
-    const posted = found instanceof Map ? found.get(key) : undefined;
+    const posted = isHistory(history) ? history.found.get(marker) : undefined;
     return posted
       ? finish("sent", {
           deliveryState: "sent",
@@ -1453,15 +1479,18 @@ async function deliverDigest(
     });
   };
 
-  const found = await sentParts(
+  const history = await sentParts(
     gateway,
     digest.discordChannelId,
     digest.scheduledAt,
-    [key],
     recovering,
+    (found) => found.has(marker),
   );
-  if (!(found instanceof Map)) return settleDigest(found);
-  const posted = found.get(key);
+  if (!isHistory(history)) return settleDigest(history);
+  const posted = history.found.get(marker);
+  if (!posted && !history.complete) {
+    return settleDigest({ status: "unconfirmed" });
+  }
   // Already in the channel: record it without syncing the role again.
   if (posted) {
     return settleDigest({ status: "sent", ids: [posted.id], error: null });
@@ -1525,7 +1554,7 @@ async function deliverDigest(
       channelId: digest.discordChannelId,
       gateway,
       parts: [part],
-      found,
+      found: history.found,
       renewLease: () =>
         updateClaimedDigest(digest.id, token, {
           leaseExpiresAt: new Date(clock().getTime() + LEASE_MS),

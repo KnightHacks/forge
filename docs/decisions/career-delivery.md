@@ -8,7 +8,7 @@ Discord can accept a post after Cron loses the reply. A blind retry would post t
 
 Before retrying, Cron looks for the job’s ref code in its own recent messages in the channel. Forge stores no record of each message sent, so the bot must keep Read Message History in both Career channels. Without it, a lost reply can become a duplicate post.
 
-Recovery pings only the current followers that the messages already in the channel don't mention. A send still waiting near the end of its lease is cancelled, so it can't post after another worker has taken the job over.
+Recovery pings only the current followers that the messages already in the channel don't mention. A send still waiting near the end of its lease is cancelled before the lease runs out. A request Discord already received can still land after another worker takes over; its nonce stops a second copy only within Discord's window of a few minutes.
 
 Work out an internship’s hiring cycle when its post is built instead of saving it. Saving it on the job would let Members filter or set alerts by cycle.
 

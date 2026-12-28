@@ -220,8 +220,15 @@ export async function reconcileDigestRole(
       await repairMembership(discordUserId, false);
   }
   for (const discordUserId of desired) {
-    if (!current.has(discordUserId))
-      await repairMembership(discordUserId, true);
+    if (current.has(discordUserId)) continue;
+    // Blade may have saved and mirrored an opt-out since the read above;
+    // granting from that read would put the member back in the role.
+    const [stillSubscribed] = await selectDigestSubscribers(
+      db,
+      track,
+      discordUserId,
+    ).limit(1);
+    if (stillSubscribed) await repairMembership(discordUserId, true);
   }
 
   return { roleId, ...counts };

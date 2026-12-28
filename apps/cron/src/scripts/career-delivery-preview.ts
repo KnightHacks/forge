@@ -392,8 +392,9 @@ function previewGateway(
     guildId: () => Promise.resolve(guildId),
     channelId: () => Promise.resolve(channelId),
     // Never touches role membership: it pings the role the tester already holds.
-    // Every post is forced to --channel, so any stored channel is fine.
-    sendableChannels: () => Promise.resolve(null),
+    // Only rows stamped with --channel: a real brief left pending in the
+    // local database must not be claimed and posted here.
+    sendableChannels: () => Promise.resolve([channelId]),
     companyLogo: async () => {
       const logo = values.logo;
       if (!logo) return null;
@@ -456,20 +457,19 @@ async function main() {
     logger.info(`Posts: ${JSON.stringify(posts)}`);
   }
 
-  // A brief covers posts up to the next 4 PM Eastern. Running the digest a
-  // day plus an hour ahead lands past that 4 PM on any day, DST included.
-  const briefNow = new Date(Date.now() + 25 * 3_600_000);
+  // This run's posts fall in the brief for the first 4 PM Eastern at or after
+  // now (a window ends on its 4 PM). A day is 23 to 25 hours, so the latest
+  // 4 PM within 26 hours of the one before is the next. The digest runs just
+  // past its 2-minute grace.
+  const last = digestSchedule(new Date(Date.now() - 1)).scheduledAt;
+  const slot = digestSchedule(
+    new Date(last.getTime() + 26 * 3_600_000),
+  ).scheduledAt;
+  const briefNow = new Date(slot.getTime() + 2 * 60_000 + 1_000);
   // One brief per track per 4 PM, whatever the channel: clear only the slot
   // this run uses, which is still in the future, so the real cron never made
   // it and an earlier preview's brief doesn't block this one.
-  await db
-    .delete(JobDigest)
-    .where(
-      eq(
-        JobDigest.scheduledAt,
-        digestSchedule(new Date(briefNow.getTime() - 2 * 60_000)).scheduledAt,
-      ),
-    );
+  await db.delete(JobDigest).where(eq(JobDigest.scheduledAt, slot));
 
   const digests = await runJobDigestCycle({
     gateway,

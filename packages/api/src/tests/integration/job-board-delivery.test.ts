@@ -12,7 +12,7 @@ import {
 import type { db } from "@forge/db/client";
 import type * as JobBoardSchema from "@forge/db/schemas/job-board";
 import type { DisposableDatabase } from "@forge/db/testing";
-import { eq, sql } from "@forge/db";
+import { eq, inArray, sql } from "@forge/db";
 import { User } from "@forge/db/schemas/auth";
 import { Company, Member } from "@forge/db/schemas/knight-hacks";
 import {
@@ -272,9 +272,9 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(delivery.deliveryMarker(`job:${job.id}:1`)).toBe(`${code}-1`);
       expect(delivery.deliveryMarker(`job:${job.id}:10`)).toBe(`${code}-10`);
       // Recovery never mistakes one part's marker for another's.
-      expect(delivery.hasMarker(`${code}-1`, key)).toBe(false);
-      expect(delivery.hasMarker(`${code}-10`, `job:${job.id}:1`)).toBe(false);
-      expect(delivery.hasMarker(`x · ${code}`, key)).toBe(true);
+      expect(delivery.markersIn(`${code}-1`)).toEqual([`${code}-1`]);
+      expect(delivery.markersIn(`${code}-10`)).toEqual([`${code}-10`]);
+      expect(delivery.markersIn(`x · ${code}`)).toEqual([code]);
       expect(body?.embeds?.[0]?.footer?.text).toContain(
         delivery.deliveryMarker(key),
       );
@@ -756,6 +756,30 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       }
     });
 
+    it("stops waiting at the deadline when a rate limit ignores the abort", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const job = await insertJob();
+        const { gateway } = fakeDiscord();
+        let called!: () => void;
+        const posting = new Promise<void>((resolve) => (called = resolve));
+        // Asleep on a rate limit that never looks at the signal.
+        gateway.post.mockImplementationOnce(() => {
+          called();
+          return new Promise(() => undefined);
+        });
+
+        const run = delivery.runJobDeliveryCycle({ now: NOW, gateway });
+        await posting;
+        vi.advanceTimersByTime(60_000);
+
+        expect((await run).retrying).toBe(1);
+        expect((await reload(job.id))?.deliveryState).toBe("sending");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("records a post the last attempt sent before its reply was lost", async () => {
       const job = await insertJob();
       const { gateway, record } = fakeDiscord();
@@ -833,6 +857,73 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         delivery.deliveryMarker(`job:${job.id}:1`),
       );
       expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("finds every earlier ping message after most followers leave", async () => {
+      const recipients = await subscribe(170);
+      const job = await insertJob();
+      const { gateway, messages, record } = fakeDiscord();
+      // The post and all three ping messages (80 + 80 + 10) go out, but the
+      // last reply is lost.
+      gateway.post
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockImplementationOnce((_channelId, body) => {
+          record(body);
+          return Promise.reject(new Error("socket hang up"));
+        });
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      expect(messages).toHaveLength(4);
+      // 100 leave, so today's 70 would need one ping message; the third,
+      // whose 10 members still follow, lies past that count.
+      const leavers = await client
+        .select({ id: Member.id })
+        .from(Member)
+        .innerJoin(User, eq(User.id, Member.userId))
+        .where(inArray(User.discordUserId, recipients.slice(0, 100)));
+      await client.delete(schema.JobAlertPreference).where(
+        inArray(
+          schema.JobAlertPreference.memberId,
+          leavers.map((leaver) => leaver.id),
+        ),
+      );
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect(messages).toHaveLength(4);
+      expect((await reload(job.id))?.deliveryState).toBe("sent");
+    });
+
+    it("sends no more pings when the post is found but history runs long", async () => {
+      await subscribe(10);
+      const job = await insertJob();
+      const { gateway, messages, record } = fakeDiscord();
+      // The embed-only post goes out, then its ping message's reply is lost.
+      gateway.post
+        .mockImplementationOnce((_channelId, body) =>
+          Promise.resolve(record(body)),
+        )
+        .mockImplementationOnce((_channelId, body) => {
+          record(body);
+          return Promise.reject(new Error("socket hang up"));
+        });
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+      for (let index = 0; index < 1_100; index++) record({ content: "chat" });
+
+      await delivery.runJobDeliveryCycle({ now: later(1), gateway });
+
+      expect(messages.filter((message) => message.body.nonce)).toHaveLength(2);
+      expect(await reload(job.id)).toMatchObject({
+        deliveryState: "sent",
+        deliveryError: expect.stringContaining("history too long") as string,
+      });
     });
 
     it("retries a lookup that failed instead of caching the failure", async () => {
