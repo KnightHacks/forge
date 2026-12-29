@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import type { CareerRowSkipCounts } from "@forge/validators";
 import { logger } from "@forge/utils";
 
 import type {
@@ -124,12 +125,6 @@ const CURATED_BOARDS: readonly DirectAtsBoard[] = [
       "https://www.optiver.com/join-us/jobs/?level=internship&numberposts=100",
   },
   {
-    companyLabel: "ByteDance",
-    provider: "bytedance",
-    token: "en",
-    careersUrl: "https://joinbytedance.com/search",
-  },
-  {
     companyLabel: "Rippling",
     provider: "rippling",
     token: "rippling",
@@ -169,8 +164,13 @@ function targetFromUrl(
   }
   if (host === "jobs.lever.co" && first)
     return { provider: "lever", token: first };
-  if (host === "jobs.ashbyhq.com" && first)
-    return { provider: "ashby", token: first };
+  if (host === "jobs.ashbyhq.com" && first) {
+    try {
+      return { provider: "ashby", token: decodeURIComponent(first) };
+    } catch {
+      return undefined;
+    }
+  }
   if (host === "jobs.smartrecruiters.com" && first)
     return { provider: "smartrecruiters", token: first };
   if (host.includes("myworkdayjobs.com") && parts.length >= 1) {
@@ -291,14 +291,14 @@ function requestUrl(board: DirectAtsBoard) {
 function rowsForProvider(
   payload: unknown,
   provider: DirectAtsProvider,
-): Record<string, unknown>[] {
+): unknown[] {
   if (provider === "lever") {
-    if (!Array.isArray(payload) || !payload.every(isRecord))
+    if (!Array.isArray(payload))
       throw new Error("Lever payload must be an array.");
     return payload;
   }
   if (provider === "rippling") {
-    if (!Array.isArray(payload) || !payload.every(isRecord)) {
+    if (!Array.isArray(payload)) {
       throw new Error("Rippling payload must be an array.");
     }
     return payload;
@@ -333,7 +333,7 @@ function rowsForProvider(
       rows = payload.jobs;
       break;
   }
-  if (!Array.isArray(rows) || !rows.every(isRecord)) {
+  if (!Array.isArray(rows)) {
     throw new Error(`${provider} payload has no supported job list.`);
   }
   return rows;
@@ -485,6 +485,7 @@ async function smartRecruitersListings(
   board: DirectAtsBoard,
   http: JobSourceHttp,
   fetchedAt: Date,
+  skippedRows: CareerRowSkipCounts,
 ): Promise<RawCareerJobListing[]> {
   const listings: RawCareerJobListing[] = [];
   for (
@@ -519,6 +520,7 @@ async function smartRecruitersListings(
       // Keep a single failed posting detail request from discarding valid rows
       // returned by the board. The batch size bounds concurrent requests.
       if (result.status === "rejected") {
+        skippedRows.detail_failed = (skippedRows.detail_failed ?? 0) + 1;
         const row = batch[index];
         if (!row) continue;
         const postingRef = firstString(row, ["ref", "id", "uuid"]);
@@ -539,28 +541,35 @@ async function smartRecruitersListings(
           parsePostedDate(batch[index]?.releasedDate),
       );
       if (!listing) {
-        throw new Error(
-          "SmartRecruiters returned a listing missing required job fields.",
-        );
+        skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
+        continue;
       }
       listings.push(listing);
     }
   }
-  if (rows.length > 0 && listings.length === 0) {
-    throw new Error("SmartRecruiters returned no usable postings.");
-  }
   return listings;
 }
 
-function parseOptiver(html: string, board: DirectAtsBoard) {
+function parseOptiver(
+  html: string,
+  board: DirectAtsBoard,
+  skippedRows: CareerRowSkipCounts,
+) {
   const unique = new Map<string, RawCareerJobListing>();
   for (const link of parseHtmlLinks(html)) {
     if (!link.href.includes("/join-us/jobs/")) continue;
-    const url = new URL(link.href, board.careersUrl).href;
-    const path = new URL(url).pathname.replace(/\/+$/, "");
+    const parsed = URL.parse(link.href, board.careersUrl);
+    if (!parsed || !["http:", "https:"].includes(parsed.protocol)) {
+      skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
+      continue;
+    }
+    const url = parsed.href;
+    const path = parsed.pathname.replace(/\/+$/, "");
+    if (!path.startsWith("/join-us/jobs/") && path !== "/join-us/jobs")
+      continue;
     if (path === "/join-us/jobs") continue;
     const title = link.text.replace(/\s+/g, " ").trim();
-    if (!title || unique.has(url)) continue;
+    if (unique.has(url)) continue;
     const location = link.paragraphs[0] ?? "";
     const listing = mapJobListing(
       {
@@ -574,26 +583,35 @@ function parseOptiver(html: string, board: DirectAtsBoard) {
       { companyLabel: board.companyLabel, sourceUrl: board.careersUrl },
     );
     if (listing) unique.set(url, listing);
+    else skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
   }
   if (unique.size === 0)
-    throw new Error("Optiver page contains no supported job links.");
+    throw new Error(
+      `Optiver page contains no supported job links: ${JSON.stringify(skippedRows)}.`,
+    );
   return [...unique.values()];
 }
 
 export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
+  const source = {
+    provider: board.provider,
+    boardKey: board.token,
+    label: `${board.companyLabel} careers`,
+  };
   return {
     id: sourceId(board),
     async fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot> {
       let payload: unknown;
+      const skippedRows: CareerRowSkipCounts = {};
       if (board.provider === "optiver") {
+        const html = await http.getText(requestUrl(board));
+        const fetchedAt = new Date();
         return makeSnapshot(
-          {
-            provider: board.provider,
-            boardKey: board.token,
-            label: `${board.companyLabel} careers`,
-          },
-          parseOptiver(await http.getText(requestUrl(board)), board),
+          source,
+          parseOptiver(html, board, skippedRows),
           "rolling",
+          fetchedAt,
+          skippedRows,
         );
       }
       if (board.provider === "workday") {
@@ -620,10 +638,20 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
         });
       }
       const fetchedAt = new Date();
-      let rows = rowsForProvider(payload, board.provider);
+      const entries = rowsForProvider(payload, board.provider);
+      let rows = entries.filter((entry): entry is Record<string, unknown> => {
+        if (isRecord(entry)) return true;
+        skippedRows.non_object = (skippedRows.non_object ?? 0) + 1;
+        return false;
+      });
       if (board.provider === "rippling") {
         const grouped = new Map<string, Record<string, unknown>>();
         for (const row of rows) {
+          if (!normalizeAtsItem(row, board, fetchedAt)) {
+            skippedRows.invalid_listing =
+              (skippedRows.invalid_listing ?? 0) + 1;
+            continue;
+          }
           const id = firstString(row, ["uuid", "id", "objectID"]);
           const key = id || JSON.stringify(row);
           const existing = grouped.get(key);
@@ -648,31 +676,33 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
       }
       const listings =
         board.provider === "smartrecruiters"
-          ? await smartRecruitersListings(rows, board, http, fetchedAt)
-          : rows.map((row) => {
+          ? await smartRecruitersListings(
+              rows,
+              board,
+              http,
+              fetchedAt,
+              skippedRows,
+            )
+          : rows.flatMap((row) => {
               const listing = normalizeAtsItem(row, board, fetchedAt);
               if (!listing) {
-                throw new Error(
-                  `${board.provider} returned a listing missing required job fields.`,
-                );
+                skippedRows.invalid_listing =
+                  (skippedRows.invalid_listing ?? 0) + 1;
+                return [];
               }
               return listing;
             });
+      if (entries.length > 0 && listings.length === 0) {
+        throw new Error(
+          `${board.provider} returned no usable postings: ${JSON.stringify(skippedRows)}.`,
+        );
+      }
       const inventory = ["greenhouse", "lever", "ashby"].includes(
         board.provider,
       )
         ? "full"
         : "rolling";
-      return makeSnapshot(
-        {
-          provider: board.provider,
-          boardKey: board.token,
-          label: `${board.companyLabel} careers`,
-        },
-        listings,
-        inventory,
-        fetchedAt,
-      );
+      return makeSnapshot(source, listings, inventory, fetchedAt, skippedRows);
     },
   };
 }

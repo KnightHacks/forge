@@ -578,6 +578,47 @@ describe("Career direct ATS sources", () => {
     expect(snapshot.listings[0]?.sourceData).toEqual(jobs[0]);
   });
 
+  it("keeps valid ATS rows and ignores update-only or impossible dates", async () => {
+    const board: DirectAtsBoard = {
+      provider: "greenhouse",
+      token: "acme",
+      companyLabel: "Acme",
+      careersUrl: "https://job-boards.greenhouse.io/acme",
+    };
+    const source = createDirectAtsSource(board);
+    const result = await source.fetch(
+      mockHttp({
+        getJson: vi.fn(
+          resolved({
+            jobs: [
+              null,
+              {},
+              listingRecord({ updated_at: "2026-03-01T00:00:00Z" }),
+              listingRecord({
+                id: "bad-date",
+                first_published: "2026-02-30T01:00:00Z",
+              }),
+              listingRecord({
+                id: "too-old",
+                first_published: "1999-12-01T00:00:00Z",
+              }),
+            ],
+          }),
+        ),
+      }),
+    );
+    expect(result.listings.map(({ postedAt }) => postedAt)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(result.skippedRows).toEqual({ non_object: 1, invalid_listing: 1 });
+    expect(
+      (await source.fetch(mockHttp({ getJson: vi.fn(resolved({ jobs: [] })) })))
+        .listings,
+    ).toEqual([]);
+  });
+
   it("includes Ashby secondary locations and preserves the source payload", async () => {
     const board: DirectAtsBoard = {
       provider: "ashby",
@@ -660,7 +701,7 @@ describe("Career direct ATS sources", () => {
           getJson: vi.fn(resolved({ jobs: [{ id: "gh-1", title: "Intern" }] })),
         }),
       ),
-    ).rejects.toThrow("missing required job fields");
+    ).rejects.toThrow('no usable postings: {"invalid_listing":1}');
   });
 
   it("logs a failed SmartRecruiters detail request and keeps valid postings", async () => {
@@ -696,6 +737,7 @@ describe("Career direct ATS sources", () => {
 
       expect(snapshot.listings).toHaveLength(1);
       expect(snapshot.listings[0]?.externalId).toBe("valid-posting");
+      expect(snapshot.skippedRows).toEqual({ detail_failed: 1 });
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining("https://api.example/posting/failed"),
       );
