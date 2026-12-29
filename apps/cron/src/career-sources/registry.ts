@@ -3,9 +3,8 @@ import type { JobSourceAdapter } from "./types";
 import { loadCompanyWatchlist } from "./catalog";
 import { COMPANY_JOB_SOURCES } from "./companies";
 import { createDirectAtsSources } from "./direct-ats";
-import { GITHUB_JOB_FEEDS, parseGitHubJobFeed } from "./github-feeds";
+import { GITHUB_JOB_FEEDS, parseGitHubSnapshot } from "./github-feeds";
 import { jobrightSource } from "./jobright";
-import { makeSnapshot } from "./mapping";
 
 function githubSources(): JobSourceAdapter[] {
   return GITHUB_JOB_FEEDS.map((feed) => ({
@@ -17,11 +16,7 @@ function githubSources(): JobSourceAdapter[] {
           Accept: "text/markdown, application/json;q=0.9, */*;q=0.8",
         },
       });
-      return makeSnapshot(
-        { provider: "github", boardKey: feed.boardKey, label: feed.label },
-        parseGitHubJobFeed(feed, markdownOrJson),
-        "full",
-      );
+      return parseGitHubSnapshot(feed, markdownOrJson);
     },
   }));
 }

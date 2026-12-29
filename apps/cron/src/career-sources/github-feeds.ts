@@ -1,7 +1,9 @@
 import { JOB_BOARD } from "@forge/consts";
 
 import type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
+import { makeSnapshot } from "./mapping";
 import { parseMarkdownTables } from "./parsers/html";
+import { parsePostedDate, parseRelativePostedDate } from "./posted-date";
 
 export type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
 
@@ -124,10 +126,18 @@ const COLUMN_ALIASES = {
     "apply_url",
     "application_link",
     "application_url",
+    "posting",
     "url",
     "link",
   ],
-  postedDate: ["date_posted", "posted_date", "posted", "date", "date_added"],
+  postedDate: [
+    "date_posted",
+    "posted_date",
+    "posted",
+    "date",
+    "date_added",
+    "added",
+  ],
   location: ["location", "locations", "office"],
   externalId: ["id", "job_id", "posting_id", "external_id"],
 } as const;
@@ -145,7 +155,14 @@ const JSON_FIELD_ALIASES = {
     "url",
     "link",
   ],
-  postedDate: ["posted_date", "date_posted", "posted_at", "date", "created_at"],
+  postedDate: [
+    "posted_date",
+    "date_posted",
+    "posted_at",
+    "posted",
+    "date",
+    "created_at",
+  ],
   location: ["location", "locations", "work_location"],
   externalId: ["external_id", "job_id", "posting_id", "id"],
 } as const;
@@ -170,39 +187,45 @@ export async function fetchAndParseGitHubJobFeed(
     );
   }
 
-  const listings = parseGitHubJobFeed(feed, await response.text());
-  return {
-    source: {
-      provider: "github",
-      boardKey: feed.boardKey,
-      label: feed.label,
-    },
-    fetchedAt: new Date(),
-    complete: true,
-    inventory: "full",
-    listings,
-  };
+  return parseGitHubSnapshot(feed, await response.text());
 }
 
 export function parseGitHubJobFeed(
   feed: GitHubJobFeed,
   payload: string,
+  fetchedAt = new Date(),
 ): RawCareerJobListing[] {
+  return parseGitHubSnapshot(feed, payload, fetchedAt).listings;
+}
+
+export function parseGitHubSnapshot(
+  feed: GitHubJobFeed,
+  payload: string,
+  fetchedAt = new Date(),
+) {
   if (!JOB_BOARD.JOB_TRACKS.includes(feed.track)) {
     throw new Error(`GitHub feed ${feed.boardKey} has an unsupported track.`);
   }
 
   const sourceUrl = `https://github.com/${feed.repository}/blob/${feed.branch}/${feed.path}`;
 
-  return feed.format === "json"
-    ? parseJsonFeed(feed, payload, sourceUrl)
-    : parseMarkdownFeed(feed, payload, sourceUrl);
+  const listings =
+    feed.format === "json"
+      ? parseJsonFeed(feed, payload, sourceUrl)
+      : parseMarkdownFeed(feed, payload, sourceUrl, fetchedAt);
+  return makeSnapshot(
+    { provider: "github", boardKey: feed.boardKey, label: feed.label },
+    listings,
+    "full",
+    fetchedAt,
+  );
 }
 
 function parseMarkdownFeed(
   feed: GitHubJobFeed,
   markdown: string,
   sourceUrl: string,
+  fetchedAt: Date,
 ): RawCareerJobListing[] {
   const listings: RawCareerJobListing[] = [];
   let hasSupportedTable = false;
@@ -257,6 +280,7 @@ function parseMarkdownFeed(
         cells,
         rawFields,
         sourceUrl,
+        fetchedAt,
       );
       if (listing) listings.push(listing);
       else skippedClosedRows += 1;
@@ -279,6 +303,7 @@ function listingFromMarkdownRow(
   cells: string[],
   sourceData: Record<string, unknown>,
   sourceUrl: string,
+  fetchedAt: Date,
 ): RawCareerJobListing | undefined {
   const rawCompany = findCell(headers, cells, COLUMN_ALIASES.company);
   const rawTitle = findCell(headers, cells, COLUMN_ALIASES.title);
@@ -292,12 +317,21 @@ function listingFromMarkdownRow(
   )
     .map(linkUrl)
     .filter((url): url is string => Boolean(url));
-  const rawPostedDate = findCell(headers, cells, COLUMN_ALIASES.postedDate);
   const rawExternalId = findCell(headers, cells, COLUMN_ALIASES.externalId);
 
   const companyLabel = cleanMarkdownText(rawCompany);
   const title = cleanMarkdownText(rawTitle);
-  const postedAt = parsePostedAt(cleanMarkdownText(rawPostedDate));
+  const postedAt =
+    COLUMN_ALIASES.postedDate
+      .map((field) =>
+        parsePostedDate(cleanMarkdownText(findCell(headers, cells, [field]))),
+      )
+      .find((date) => date !== undefined) ??
+    parseRelativePostedDate(
+      cleanMarkdownText(findCell(headers, cells, ["age"])),
+      fetchedAt,
+      "github",
+    );
   const applyUrl = safeHttpUrl(
     linkUrl(rawApplyUrl) ??
       linksAfterLocation[0] ??
@@ -366,8 +400,9 @@ function parseJsonFeed(
       );
     }
 
-    const postedDate = firstString(record, JSON_FIELD_ALIASES.postedDate);
-    const postedAt = parsePostedAt(postedDate);
+    const postedAt = JSON_FIELD_ALIASES.postedDate
+      .map((field) => parsePostedDate(record[field]))
+      .find((date) => date !== undefined);
     const locationTexts = rawLocationTexts(
       firstValue(record, JSON_FIELD_ALIASES.location),
     );
@@ -385,23 +420,6 @@ function parseJsonFeed(
       sourceData: record,
     };
   });
-}
-
-function parsePostedAt(value: string): Date | undefined {
-  if (
-    !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(
-      value,
-    )
-  ) {
-    return undefined;
-  }
-
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return undefined;
-  if (value.length === 10 && parsed.toISOString().slice(0, 10) !== value) {
-    return undefined;
-  }
-  return parsed;
 }
 
 function findJsonRecords(value: unknown): Record<string, unknown>[] {

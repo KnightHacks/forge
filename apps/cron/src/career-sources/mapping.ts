@@ -1,5 +1,6 @@
 import type { CareerJobSourceSnapshot, RawCareerJobListing } from "./types";
 import { firstString, isRecord } from "./parsers/html";
+import { parsePostedDate, validPostedDate } from "./posted-date";
 
 export function asRecordList(value: unknown, context: string) {
   if (!Array.isArray(value) || !value.every(isRecord)) {
@@ -57,12 +58,6 @@ export function locationTexts(record: Record<string, unknown>) {
     record.city;
   const values = Array.isArray(raw) ? raw : [raw];
   return values.map(textValue).filter(Boolean);
-}
-
-export function parseDate(value: unknown): Date | undefined {
-  if (typeof value !== "string" && typeof value !== "number") return undefined;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
 export function mapJobListing(
@@ -134,14 +129,23 @@ export function mapJobListing(
     "salary",
     "salaryRange",
   ]);
-  const postedAt = parseDate(
-    record.postedAt ??
-      record.postedAtDate ??
-      record.postedTs ??
-      record.posted_date ??
-      record.datePosted ??
-      record.dcdate,
-  );
+  const postedAt = [
+    record.postedAt,
+    record.postedAtDate,
+    record.postedTs,
+    record.posted_date,
+    record.datePosted,
+    record.dcdate,
+  ]
+    .map((value) =>
+      value instanceof Date
+        ? validPostedDate(value)
+        : typeof value === "number" ||
+            (typeof value === "string" && /^\d{13}$/.test(value))
+          ? validPostedDate(new Date(Number(value)))
+          : parsePostedDate(value),
+    )
+    .find((date) => date !== undefined);
   return {
     externalId,
     ...(defaults.track ? { track: defaults.track } : {}),

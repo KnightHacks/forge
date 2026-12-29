@@ -10,6 +10,12 @@ import type {
 } from "./types";
 import { makeSnapshot, mapJobListing } from "./mapping";
 import { firstString, isRecord, parseHtmlLinks } from "./parsers/html";
+import {
+  parseEnglishPostedDate,
+  parsePostedDate,
+  parseRelativePostedDate,
+  validPostedDate,
+} from "./posted-date";
 
 export const DIRECT_ATS_PROVIDERS = [
   "greenhouse",
@@ -336,6 +342,8 @@ function rowsForProvider(
 function normalizeAtsItem(
   item: Record<string, unknown>,
   board: DirectAtsBoard,
+  fetchedAt: Date,
+  postedDateOverride?: Date,
 ): RawCareerJobListing | undefined {
   const location =
     item.location ??
@@ -400,8 +408,37 @@ function normalizeAtsItem(
         `${encodeURIComponent(site)}/job/${encodeURIComponent(id)}`;
     }
   }
+  let postedAt = postedDateOverride;
+  switch (board.provider) {
+    case "greenhouse":
+      postedAt = parsePostedDate(item.first_published);
+      break;
+    case "ashby":
+      postedAt = parsePostedDate(item.publishedAt);
+      break;
+    case "lever":
+      if (
+        typeof item.createdAt === "number" &&
+        Number.isSafeInteger(item.createdAt)
+      )
+        postedAt = validPostedDate(new Date(item.createdAt));
+      break;
+    case "oracle":
+      postedAt = parsePostedDate(item.PostedDate);
+      break;
+    case "smartrecruiters":
+      postedAt ??= parsePostedDate(item.releasedDate);
+      break;
+    case "workday":
+      postedAt = parseRelativePostedDate(item.postedOn, fetchedAt, "workday");
+      break;
+    case "amazon":
+      postedAt = parseEnglishPostedDate(item.posted_date);
+      break;
+  }
   const rawRecord = {
     ...item,
+    ...(postedAt ? { postedAt } : {}),
     companyLabel: board.companyLabel,
     title: firstString(item, ["title", "Title", "text", "name"]),
     applyUrl: applicationUrl,
@@ -447,6 +484,7 @@ async function smartRecruitersListings(
   rows: Record<string, unknown>[],
   board: DirectAtsBoard,
   http: JobSourceHttp,
+  fetchedAt: Date,
 ): Promise<RawCareerJobListing[]> {
   const listings: RawCareerJobListing[] = [];
   for (
@@ -493,7 +531,13 @@ async function smartRecruitersListings(
         );
         continue;
       }
-      const listing = normalizeAtsItem(result.value, board);
+      const listing = normalizeAtsItem(
+        result.value,
+        board,
+        fetchedAt,
+        parsePostedDate(result.value.releasedDate) ??
+          parsePostedDate(batch[index]?.releasedDate),
+      );
       if (!listing) {
         throw new Error(
           "SmartRecruiters returned a listing missing required job fields.",
@@ -575,6 +619,7 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
           headers: { Accept: "application/json" },
         });
       }
+      const fetchedAt = new Date();
       let rows = rowsForProvider(payload, board.provider);
       if (board.provider === "rippling") {
         const grouped = new Map<string, Record<string, unknown>>();
@@ -603,9 +648,9 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
       }
       const listings =
         board.provider === "smartrecruiters"
-          ? await smartRecruitersListings(rows, board, http)
+          ? await smartRecruitersListings(rows, board, http, fetchedAt)
           : rows.map((row) => {
-              const listing = normalizeAtsItem(row, board);
+              const listing = normalizeAtsItem(row, board, fetchedAt);
               if (!listing) {
                 throw new Error(
                   `${board.provider} returned a listing missing required job fields.`,
@@ -626,6 +671,7 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
         },
         listings,
         inventory,
+        fetchedAt,
       );
     },
   };

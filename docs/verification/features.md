@@ -34,3 +34,9 @@ Find the entry point and the outcome to check. The first column opens the requir
 | [tk](../../openspec/specs/tk/spec.md) | Discord user · slash command | Check dispatch and unavailable commands | [command-handler.ts](../../apps/tk/src/command-handler.ts) | [command-handler.test.ts](../../apps/tk/src/tests/command-handler.test.ts) |
 | [cron](../../openspec/specs/cron/spec.md) | Scheduled worker · configured Discord server | Verify alumni reconciliation by account ID | [index.ts](../../apps/cron/src/index.ts) | [alumni-assign.test.ts](../../apps/cron/src/tests/alumni-assign.test.ts) |
 | [club-site](../../openspec/specs/club-site/spec.md) | Visitor · Club home and /events | Check public programs and event links | [page.tsx](../../apps/club/src/app/page.tsx) | [club-events-contract.test.ts](../../apps/club/src/tests/club-events-contract.test.ts) |
+
+## Career source adapter coverage
+
+The [GitHub adapter tests](../../apps/cron/src/tests/career-github-feeds.test.ts)
+and [source adapter tests](../../apps/cron/src/tests/career-source-adapters.test.ts)
+cover posting dates. The Career ingestion integration test above covers date backfill.
