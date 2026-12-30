@@ -323,11 +323,16 @@ async function ingestListing(
 }
 
 /** Closes this source's observations missing from a full inventory, then their jobs. */
-async function closeMissing(tx: TransactionDb, sourceId: string, seenAt: Date) {
+async function closeMissing(
+  tx: TransactionDb,
+  sourceId: string,
+  inactiveAt: Date,
+  seenBefore: Date | null = inactiveAt,
+) {
   const missing = and(
     eq(JobObservation.sourceId, sourceId),
     isNull(JobObservation.inactiveAt),
-    lt(JobObservation.lastSeenAt, seenAt),
+    seenBefore ? lt(JobObservation.lastSeenAt, seenBefore) : undefined,
   );
   const candidates = await tx
     .selectDistinct({ jobId: JobObservation.jobId })
@@ -355,7 +360,7 @@ async function closeMissing(tx: TransactionDb, sourceId: string, seenAt: Date) {
   // read belongs to a job this transaction doesn't hold.
   const closed = await tx
     .update(JobObservation)
-    .set({ inactiveAt: seenAt })
+    .set({ inactiveAt })
     .where(
       and(
         missing,
@@ -377,7 +382,7 @@ async function closeMissing(tx: TransactionDb, sourceId: string, seenAt: Date) {
     );
   const deactivated = await tx
     .update(Job)
-    .set({ active: false, inactiveAt: seenAt })
+    .set({ active: false, inactiveAt })
     .where(
       and(
         inArray(Job.id, jobIds),
@@ -387,6 +392,47 @@ async function closeMissing(tx: TransactionDb, sourceId: string, seenAt: Date) {
     )
     .returning({ id: Job.id });
   return deactivated.length;
+}
+
+/** Disable polling and withdraw only this board's observations in one transaction. */
+export async function retireJobSource(
+  source: CareerJobSourceSnapshot["source"],
+) {
+  await db.transaction(async (tx) => {
+    // Reserve the disabled identity even if an older build has yet to register it.
+    await tx
+      .insert(JobSource)
+      .values(source)
+      .onConflictDoNothing({
+        target: [JobSource.provider, JobSource.boardKeyHash],
+      });
+    const [row] = await tx
+      .select()
+      .from(JobSource)
+      .where(
+        and(
+          eq(JobSource.provider, source.provider),
+          eq(JobSource.boardKeyHash, identityHash(source.boardKey)),
+        ),
+      )
+      .for("update");
+    if (row?.boardKey !== source.boardKey) {
+      throw new IdentityMismatchError(
+        `Job source ${source.provider} board key does not match its hash.`,
+      );
+    }
+    if (row.enabled || row.claimToken !== null) {
+      await tx
+        .update(JobSource)
+        .set({
+          enabled: false,
+          claimToken: null,
+          leaseExpiresAt: null,
+        })
+        .where(eq(JobSource.id, row.id));
+    }
+    await closeMissing(tx, row.id, new Date(), null);
+  });
 }
 
 /**

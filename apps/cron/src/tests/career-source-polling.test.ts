@@ -78,9 +78,10 @@ describe("career source polling", () => {
     });
 
     expect(order).toEqual(["register", "claim"]);
-    expect(store.register).toHaveBeenCalledWith([
-      { provider: "test", boardKey: "one", label: "one" },
-    ]);
+    expect(store.register).toHaveBeenCalledWith(
+      [{ provider: "test", boardKey: "one", label: "one" }],
+      [],
+    );
     expect(fetch).toHaveBeenCalledOnce();
     expect(store.ingest).toHaveBeenCalledOnce();
     expect(store.complete).toHaveBeenCalledWith({
@@ -98,65 +99,71 @@ describe("career source polling", () => {
     });
   });
 
-  it("records one adapter failure and continues polling other sources", async () => {
-    const { store } = storeFor([
-      {
+  it.each([false, true])(
+    "continues after an adapter fails (failure write rejects: %s)",
+    async (rejectWrite) => {
+      const { store } = storeFor([
+        {
+          id: "source-1",
+          provider: "test",
+          boardKey: "broken",
+          claimToken: "claim-1",
+          pollIntervalSeconds: 900,
+        },
+        {
+          id: "source-2",
+          provider: "test",
+          boardKey: "healthy",
+          claimToken: "claim-2",
+          pollIntervalSeconds: 900,
+        },
+      ]);
+      if (rejectWrite)
+        store.fail.mockRejectedValueOnce(new Error("DB unavailable"));
+      const healthyFetch = vi.fn(() =>
+        Promise.resolve(
+          makeSnapshot(
+            { provider: "test", boardKey: "healthy", label: "healthy" },
+            [],
+            "rolling",
+          ),
+        ),
+      );
+
+      const result = await pollCareerSources({
+        adapters: [
+          adapter("broken", () =>
+            Promise.reject(new Error("upstream unavailable")),
+          ),
+          adapter("healthy", healthyFetch),
+        ],
+        destinations: {},
+        http: { getText: vi.fn(), getJson: vi.fn(), postJson: vi.fn() },
+        store,
+        concurrency: 1,
+      });
+
+      expect(store.fail).toHaveBeenCalledWith({
         id: "source-1",
-        provider: "test",
-        boardKey: "broken",
         claimToken: "claim-1",
         pollIntervalSeconds: 900,
-      },
-      {
-        id: "source-2",
-        provider: "test",
-        boardKey: "healthy",
-        claimToken: "claim-2",
-        pollIntervalSeconds: 900,
-      },
-    ]);
-    const healthyFetch = vi.fn(() =>
-      Promise.resolve(
-        makeSnapshot(
-          { provider: "test", boardKey: "healthy", label: "healthy" },
-          [],
-          "rolling",
-        ),
-      ),
-    );
-
-    const result = await pollCareerSources({
-      adapters: [
-        adapter("broken", () =>
-          Promise.reject(new Error("upstream unavailable")),
-        ),
-        adapter("healthy", healthyFetch),
-      ],
-      destinations: {},
-      http: { getText: vi.fn(), getJson: vi.fn(), postJson: vi.fn() },
-      store,
-      concurrency: 1,
-    });
-
-    expect(store.fail).toHaveBeenCalledWith({
-      id: "source-1",
-      claimToken: "claim-1",
-      pollIntervalSeconds: 900,
-      error: "Error: upstream unavailable",
-    });
-    expect(healthyFetch).toHaveBeenCalledOnce();
-    expect(store.complete).toHaveBeenCalledOnce();
-    expect(result).toEqual({
-      claimed: 2,
-      succeeded: 1,
-      failed: 1,
-      skipped: 0,
-      failures: [
-        { sourceId: "source-1", error: "Error: upstream unavailable" },
-      ],
-      skippedRowsBySource: [],
-    });
-  });
+        retryDelaySeconds: 0,
+        error: "Error: upstream unavailable",
+      });
+      expect(healthyFetch).toHaveBeenCalledOnce();
+      expect(store.complete).toHaveBeenCalledOnce();
+      expect(result).toEqual({
+        claimed: 2,
+        succeeded: 1,
+        failed: 1,
+        skipped: 0,
+        failures: [
+          { sourceId: "source-1", error: "Error: upstream unavailable" },
+        ],
+        skippedRowsBySource: [],
+      });
+    },
+  );
 
   it("schedules rate-limited sources after the requested Retry-After interval", async () => {
     const { store } = storeFor([
@@ -185,7 +192,8 @@ describe("career source polling", () => {
     expect(store.fail).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "source-1",
-        pollIntervalSeconds: 1_201,
+        pollIntervalSeconds: 900,
+        retryDelaySeconds: 1_201,
         error: "JobSourceFetchError: HTTP 429",
       }),
     );
@@ -303,11 +311,11 @@ describe("career source polling", () => {
   });
 
   it.each([
-    [undefined, 1_800],
-    ["2400", 2_400],
+    [undefined, 1_800, false],
+    ["172800", 172_800, true],
   ])(
     "pauses Workday across ticks after a 429 with Retry-After %s",
-    async (retryAfter, cooldownSeconds) => {
+    async (retryAfter, cooldownSeconds, rejectWrite) => {
       const workdayState = { resumeAt: 0 };
       const now = () => Date.UTC(2026, 11, 19);
       const { store } = storeFor([
@@ -333,6 +341,8 @@ describe("career source polling", () => {
           pollIntervalSeconds: 900,
         },
       ]);
+      if (rejectWrite)
+        store.fail.mockRejectedValueOnce(new Error("DB unavailable"));
       const fetcher = vi.fn<typeof fetch>(() =>
         Promise.resolve(
           new Response(null, {
@@ -390,7 +400,8 @@ describe("career source polling", () => {
       expect(store.fail).toHaveBeenCalledWith(
         expect.objectContaining({
           id: "blocked",
-          pollIntervalSeconds: cooldownSeconds,
+          pollIntervalSeconds: 900,
+          retryDelaySeconds: cooldownSeconds,
         }),
       );
     },

@@ -1,5 +1,6 @@
 import type {
   JobDestinations,
+  JobSourceCatalogEntry,
   JobSourceClaim,
 } from "@forge/api/job-board.server";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
@@ -11,12 +12,16 @@ import {
   JobSourceLeaseLostError,
   registerJobSourceCatalog,
 } from "@forge/api/job-board.server";
+import { logger } from "@forge/utils";
 
 import type { JobSourceAdapter, JobSourceHttp } from "./types";
 import { JobSourceFetchError } from "./http";
 
 interface PollingStore {
-  register(sources: readonly JobSourceAdapter["source"][]): Promise<unknown>;
+  register(
+    sources: readonly JobSourceCatalogEntry[],
+    retiredSources: readonly JobSourceCatalogEntry[],
+  ): Promise<unknown>;
   claimDue(options: {
     workday: "only" | "exclude";
     dueBefore: Date;
@@ -35,6 +40,7 @@ interface PollingStore {
     id: string;
     claimToken: string;
     pollIntervalSeconds: number;
+    retryDelaySeconds: number;
     error: string;
   }): Promise<boolean>;
 }
@@ -49,6 +55,7 @@ interface ClaimedSource {
 
 interface PollCareerSourcesOptions {
   adapters: readonly JobSourceAdapter[];
+  retiredSources?: readonly JobSourceCatalogEntry[];
   destinations: JobDestinations;
   http: JobSourceHttp;
   store?: PollingStore;
@@ -63,7 +70,7 @@ const WORKDAY_REQUEST_GAP_MS = 2_000;
 const WORKDAY_DEFAULT_COOLDOWN_MS = 30 * 60_000;
 
 const databaseStore: PollingStore = {
-  register: (sources) => registerJobSourceCatalog(sources),
+  register: registerJobSourceCatalog,
   claimDue: claimDueJobSources,
   ingest: ingestJobSnapshot,
   complete: completeJobSourcePoll,
@@ -78,6 +85,7 @@ function errorMessage(error: unknown) {
 /** Register the code catalog, then poll each claimed source independently. */
 export async function pollCareerSources({
   adapters,
+  retiredSources = [],
   destinations,
   http,
   store = databaseStore,
@@ -100,7 +108,10 @@ export async function pollCareerSources({
     throw new Error("Career source polling concurrency must be positive.");
   }
 
-  await store.register(adapters.map((adapter) => adapter.source));
+  await store.register(
+    adapters.map((adapter) => adapter.source),
+    retiredSources,
+  );
   const dueBefore = new Date(now());
   let claimedCount = 0;
   let succeeded = 0;
@@ -183,15 +194,21 @@ export async function pollCareerSources({
           )
         : (retryAfterMs ?? 0);
       if (workdayThrottled) workdayState.resumeAt = now() + delayMs;
-      await store.fail({
-        id: source.id,
-        claimToken: source.claimToken,
-        pollIntervalSeconds: Math.max(
-          source.pollIntervalSeconds,
-          Math.ceil(delayMs / 1_000),
-        ),
-        error: message,
-      });
+      try {
+        await store.fail({
+          id: source.id,
+          claimToken: source.claimToken,
+          pollIntervalSeconds: source.pollIntervalSeconds,
+          retryDelaySeconds: Math.ceil(delayMs / 1_000),
+          error: message,
+        });
+      } catch (recordError) {
+        const name =
+          recordError instanceof Error ? recordError.name : "Unknown error";
+        logger.error(
+          `Could not record Career poll failure for ${source.id} (${name}).`,
+        );
+      }
       return workdayThrottled;
     }
   }

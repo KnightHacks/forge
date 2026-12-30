@@ -51,6 +51,14 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - GIVEN several Workday boards are due for polling
 - WHEN Workday returns a rate limit response
 - THEN Cron pauses further Workday polls and continues processing other providers
+- AND the failed board cannot be claimed by another worker before its persisted retry time, which honors the provider's full Retry-After delay
+
+#### Scenario: CAREER-002-S5 A board is retired from the Career catalog
+
+- GIVEN a board has open observations and some of its jobs also appear on another board
+- WHEN the catalog marks that board retired and Cron runs
+- THEN Forge disables polling for the retired board and closes its observations
+- AND jobs with another open observation stay active while closed jobs remain available on existing applications
 
 ### Requirement: CAREER-003 Keep interview progress under Member control
 

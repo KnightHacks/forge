@@ -8,10 +8,12 @@ Start in the [feature map](features.md) for the implementation and tests. Follow
 
 ```mermaid
 flowchart TD
-    A[Scheduled tick] --> B[Claim a due source before fetching]
+  A[Scheduled tick] --> R[Reconcile explicit catalog retirements]
+  R --> B[Claim a due source before fetching]
   B --> C[Fetch and parse]
-    C -->|Usable result and valid lease| D[Ingest readable listings and log row skips]
-    C -->|Lost lease| G[Skip the snapshot]
+  C -->|Usable result and valid lease| D[Ingest readable listings and log row skips]
+  C -->|Lease lost before ingest| G[Skip the snapshot]
+  D -->|Lease lost during ingest| H[Stop ingesting and retain already committed listings]
   C -->|Workday 429| E[Record the failure and pause Workday]
   C -->|Other fetch failure| F[Record the source failure and continue]
 ```

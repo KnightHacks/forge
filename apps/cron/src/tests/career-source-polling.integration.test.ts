@@ -102,7 +102,7 @@ describe.runIf(canRunDatabaseTests())(
         .mockResolvedValueOnce(
           new Response(null, {
             status: 429,
-            headers: { "Retry-After": "2400" },
+            headers: { "Retry-After": "172800" },
           }),
         )
         .mockImplementation(() => Promise.resolve(new Response("{}")));
@@ -155,10 +155,10 @@ describe.runIf(canRunDatabaseTests())(
       expect(blocked.lastError).toContain("HTTP 429");
       expect(
         blocked.nextPollAt.getTime() - blocked.lastAttemptAt.getTime(),
-      ).toBeGreaterThanOrEqual(2_400_000);
+      ).toBeGreaterThanOrEqual(172_800_000);
       expect(await poll(options)).toMatchObject({ claimed: 0 });
 
-      // Advance eligibility without a 40-minute wait or altering the DB clock.
+      // Advance eligibility without waiting for the cooldown or altering the DB clock.
       workdayState.resumeAt = 0;
       await client
         .update(JobSource)
@@ -174,6 +174,55 @@ describe.runIf(canRunDatabaseTests())(
       expect(jobs.map(({ deliveryState }) => deliveryState)).toEqual(
         Array(3).fill("suppressed"),
       );
+    });
+
+    it("retires a board while keeping jobs still seen on another board", async () => {
+      const retired = source("retired");
+      const remaining = source("remaining");
+      const retiredSnapshot = snapshot(retired, "101");
+      retiredSnapshot.listings.push(...snapshot(retired, "202").listings);
+      const retiredFetch = vi.fn(() => Promise.resolve(retiredSnapshot));
+      const remainingAdapter = adapter(remaining, () =>
+        Promise.resolve(snapshot(remaining, "202")),
+      );
+      const options = { destinations, http: createJobSourceHttp() };
+      expect(
+        await poll({
+          ...options,
+          adapters: [adapter(retired, retiredFetch), remainingAdapter],
+        }),
+      ).toMatchObject({ succeeded: 2 });
+
+      const retirement = {
+        ...options,
+        adapters: [remainingAdapter],
+        retiredSources: [retired],
+      };
+      expect(await poll(retirement)).toMatchObject({ claimed: 0 });
+      expect(await poll(retirement)).toMatchObject({ claimed: 0 });
+      expect(retiredFetch).toHaveBeenCalledOnce();
+      const sources = await client.select().from(JobSource);
+      const retiredRow = sources.find(
+        (row) => row.boardKey === retired.boardKey,
+      );
+      expect(retiredRow).toMatchObject({ enabled: false, claimToken: null });
+      const observations = await client.select().from(JobObservation);
+      expect(observations).toHaveLength(3);
+      for (const observation of observations) {
+        if (observation.sourceId === retiredRow?.id) {
+          expect(observation.inactiveAt).toBeInstanceOf(Date);
+        } else {
+          expect(observation.inactiveAt).toBeNull();
+        }
+      }
+      const jobs = await client.select().from(Job);
+      expect(jobs).toHaveLength(2);
+      expect(
+        jobs.find((job) => job.identityKey === "ats:greenhouse:101")?.active,
+      ).toBe(false);
+      expect(
+        jobs.find((job) => job.identityKey === "ats:greenhouse:202")?.active,
+      ).toBe(true);
     });
 
     it("leaves a queued source unclaimed and rejects a snapshot from a worker that lost its lease", async () => {

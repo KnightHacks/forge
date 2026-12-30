@@ -3,7 +3,10 @@ import { getDiscordConfigId } from "@forge/utils/discord-config";
 
 import { createJobSourceHttp } from "../career-sources/http";
 import { pollCareerSources } from "../career-sources/polling";
-import { createJobSources } from "../career-sources/registry";
+import {
+  createJobSources,
+  RETIRED_JOB_SOURCES,
+} from "../career-sources/registry";
 import { CronBuilder } from "../structs/CronBuilder";
 
 const workdayState = { resumeAt: 0 };
@@ -18,6 +21,7 @@ export const careerSourcePolling = new CronBuilder({
   };
   const result = await pollCareerSources({
     adapters: createJobSources(),
+    retiredSources: RETIRED_JOB_SOURCES,
     destinations,
     http: createJobSourceHttp(),
     workdayState,

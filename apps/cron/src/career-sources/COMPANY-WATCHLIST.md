@@ -17,6 +17,13 @@ inactive with the reason recorded in the CSV. The curated ByteDance registration
 was removed after its public search endpoint returned HTTP 400 through the Cron
 client. Retain rate-limited and temporarily unavailable boards for a later retry.
 
+When removing or deactivating a previously polled board with no fallback,
+add its provider, board key, and label to `RETIRED_JOB_SOURCES` in `registry.ts`.
+Cron disables the source and closes its observations. Jobs still reported by
+another source remain active. Keep the retirement entry for deployments that
+skip releases. Restoring the board requires removing the retirement entry,
+restoring the adapter, and explicitly re-enabling the persisted source.
+
 Polling in #653 logs the nonzero `skippedRows` reasons once per source
 run. `closed` and `editorial_note` are informational. The remaining reasons
 can hide observations, so ingestion saves readable jobs while deferring closures
