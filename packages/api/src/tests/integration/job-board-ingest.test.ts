@@ -259,6 +259,116 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect(await client.select().from(schema.JobObservation)).toHaveLength(2);
   });
 
+  it("merges two feeds that link one requisition differently", async () => {
+    await run(
+      snapshot([
+        listing({
+          applyUrl: "https://www.amazon.jobs/en/jobs/42/software-intern",
+        }),
+      ]),
+    );
+    await run(snapshot([], { source: other }));
+    await run(
+      snapshot(
+        [
+          listing({
+            externalId: "b",
+            applyUrl: "https://www.amazon.jobs/jobs/42",
+          }),
+        ],
+        { source: other },
+      ),
+      { internship: INTERN_CHANNEL },
+    );
+    expect(await jobs()).toHaveLength(1);
+    expect((await jobs())[0]?.deliveryState).toBe("suppressed");
+  });
+
+  it.each([
+    ["the same company label", "Amazon"],
+    ["another company label", "Amazon Web Services"],
+  ])(
+    "recognizes a closed job saved before its link's ID was read, under %s",
+    async (_name, companyLabel) => {
+      const applyUrl = "https://www.amazon.jobs/en/jobs/42/software-intern";
+      await run(snapshot([listing({ applyUrl, companyLabel })]));
+      await run(snapshot([], { source: other }));
+      // As when a release retires the board that listed it.
+      await client.update(schema.Job).set({
+        identityKey: `url:${applyUrl}`,
+        active: false,
+        inactiveAt: new Date(0),
+      });
+
+      // "4" is part of the saved ID but a different requisition.
+      const relisted = (id: string) =>
+        listing({
+          externalId: id,
+          companyLabel: "Amazon",
+          applyUrl: `https://www.amazon.jobs/jobs/${id}`,
+        });
+      await run(snapshot([relisted("42"), relisted("4")], { source: other }), {
+        internship: INTERN_CHANNEL,
+      });
+
+      const stored = await jobs();
+      expect(stored).toHaveLength(2);
+      const known = stored.find((job) => job.identityKey === `url:${applyUrl}`);
+      expect(known).toMatchObject({
+        active: true,
+        deliveryState: "suppressed",
+      });
+    },
+  );
+
+  it("keeps the place inside a repaired location the source no longer sends", async () => {
+    await run(snapshot([listing({ locationTexts: ["Austin, TX"] })]));
+    await client.update(schema.JobLocation).set({
+      sourceText: "4 locationsAustin, TX",
+      kind: "state",
+      cityKey: null,
+    });
+
+    await run(snapshot([listing({ locationTexts: [] })]));
+
+    expect(await client.select().from(schema.JobLocation)).toMatchObject([
+      { sourceText: "Austin, TX", state: "TX" },
+    ]);
+  });
+
+  it("repairs a company name and locations saved under older rules", async () => {
+    await run(snapshot([listing({ locationTexts: ["LA", "Austin, TX"] })]));
+    const [job] = await jobs();
+    if (!job) throw new Error("Missing job.");
+    await client.update(schema.Job).set({ companyLabel: "🔥 Acme" });
+    await client
+      .update(schema.JobLocation)
+      .set({ kind: "state", cityKey: null, state: "LA" })
+      .where(sql`${schema.JobLocation.sourceText} = 'LA'`);
+    await client.insert(schema.JobLocation).values([
+      {
+        jobId: job.id,
+        sourceText: "4 locationsAustin, TX",
+        kind: "state",
+        state: "TX",
+      },
+      { jobId: job.id, sourceText: "Tokyo", kind: "unknown" },
+    ]);
+
+    await run(snapshot([listing({ locationTexts: ["LA", "Austin, TX"] })]));
+
+    expect((await jobs())[0]?.companyLabel).toBe("Acme");
+    const locations = await client.select().from(schema.JobLocation);
+    expect(
+      locations
+        .map(({ sourceText, kind, state }) => [sourceText, kind, state])
+        .sort(),
+    ).toEqual([
+      ["Austin, TX", "city", "TX"],
+      ["LA", "city", "CA"],
+    ]);
+  });
+
   it("TC-010 is idempotent for an unchanged source", async () => {
     // With a channel, so a baseline job that started queueing would show up.
     const destinations = { internship: INTERN_CHANNEL };
@@ -390,7 +500,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       listing({
         sourceData: { row },
         sourceUrl: `https://github.com/simplify/internships#${row}`,
-        postedAt: new Date(Date.UTC(2026, 9, day)),
+        postedAt: new Date(Date.UTC(2026, 9, day, 15)),
       });
     await run(snapshot([sighting("old", 1)]));
     const stale = new Date(clock + 30_000);
@@ -399,7 +509,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect((await observations())[0]).toMatchObject({
       sourceData: { row: "new" },
       sourceUrl: "https://github.com/simplify/internships#new",
-      postedAt: new Date(Date.UTC(2026, 9, 3)),
+      postedAt: new Date(Date.UTC(2026, 9, 3, 15)),
     });
   });
 
@@ -445,7 +555,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
         listing({
           description: "Build compilers.",
           compensation: "$40/hr",
-          postedAt: new Date(Date.UTC(2026, 9, 1)),
+          postedAt: new Date(Date.UTC(2026, 9, 1, 15)),
         }),
       ]),
     );
@@ -453,7 +563,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect((await jobs())[0]).toMatchObject({
       description: "Build compilers.",
       compensation: "$40/hr",
-      postedAt: new Date(Date.UTC(2026, 9, 1)),
+      postedAt: new Date(Date.UTC(2026, 9, 1, 15)),
     });
   });
 

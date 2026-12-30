@@ -2,7 +2,17 @@ import { z } from "zod";
 
 import type { JOB_BOARD } from "@forge/consts";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
-import { and, eq, gt, inArray, isNull, lt, notExists, sql } from "@forge/db";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  notExists,
+  or,
+  sql,
+} from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   Job,
@@ -19,8 +29,22 @@ import {
 
 import type { TransactionDb } from "../db";
 import type { ListingRejection, PreparedListing } from "./listing";
+import type { ParsedLocation } from "./locations";
 import { prepareListing } from "./listing";
-import { companyKey, identityHash, preferredApplyUrl } from "./normalize";
+import { parseLocation, usLocationTexts } from "./locations";
+import {
+  atsKeys,
+  cleanCompanyLabel,
+  companyKey,
+  identityHash,
+  preferredApplyUrl,
+} from "./normalize";
+
+/** A board Cron no longer polls. */
+export type RetiredJobSourceEntry = CareerJobSourceSnapshot["source"] & {
+  /** The board key, from the same provider, that lists these jobs now. */
+  replacedBy?: string;
+};
 
 /** Discord channel per track, read by cron from the Career config keys (#648). */
 export type JobDestinations = Partial<
@@ -124,7 +148,42 @@ async function loadCompanyIds() {
   return ids;
 }
 
-/** The existing job for a listing: by its observation first, then by identity. */
+/**
+ * Jobs whose saved link carries the listing's requisition ID. A job keeps the
+ * identity key it was created with, so one saved before Forge could read its
+ * link's ID doesn't match by key. Feeds label one employer differently
+ * ("Amazon", "Amazon Web Services"), so the company isn't compared.
+ */
+async function findRequisitionJobs(
+  tx: TransactionDb,
+  listing: PreparedListing,
+) {
+  const keys = new Set(atsKeys(new URL(listing.applyUrl)));
+  if (keys.size === 0) return [];
+  // A key ends in the ID as the link spells it. The text search only narrows
+  // the jobs down: "42" is also inside "1423", so `atsKeys` decides.
+  const ids = [...keys].map((key) => key.slice(key.lastIndexOf(":") + 1));
+  const saved = await tx
+    .select({ id: Job.id, applyUrl: Job.applyUrl })
+    .from(Job)
+    .where(
+      or(
+        ...ids.map(
+          (id) => sql`strpos(lower(${Job.applyUrl}), ${id.toLowerCase()}) > 0`,
+        ),
+      ),
+    );
+  return saved
+    .filter((job) =>
+      atsKeys(new URL(job.applyUrl)).some((key) => keys.has(key)),
+    )
+    .map((job) => job.id);
+}
+
+/**
+ * The existing job for a listing: by its observation first, then by identity,
+ * then by the requisition ID in its link.
+ */
 async function findJob(
   tx: TransactionDb,
   sourceId: string,
@@ -165,6 +224,17 @@ async function findJob(
     throw new IdentityMismatchError(
       "Job identity key does not match its hash.",
     );
+  }
+  if (jobs.length === 0) {
+    const ids = await findRequisitionJobs(tx, listing);
+    if (ids.length === 0) return undefined;
+    const [job] = await tx
+      .select()
+      .from(Job)
+      .where(inArray(Job.id, ids))
+      .orderBy(Job.id)
+      .for("update");
+    return job;
   }
   // Prefer the job matched by the strongest key.
   return (
@@ -281,6 +351,8 @@ async function ingestListing(
         .update(Job)
         .set({
           ...(fresh && {
+            // The first label stays, minus any emoji an older import kept.
+            companyLabel: cleanCompanyLabel(job.companyLabel),
             title: listing.title,
             category: listing.category,
             applyUrl: preferredApplyUrl(job.applyUrl, listing.applyUrl),
@@ -299,15 +371,31 @@ async function ingestListing(
         .where(eq(Job.id, job.id));
     }
 
-    const known = new Set(
-      (
+    const known = new Set<string>();
+    const repaired: ParsedLocation[] = [];
+    const stored = await tx
+      .select()
+      .from(JobLocation)
+      .where(eq(JobLocation.jobId, job.id));
+    for (const row of stored) {
+      // Reread rows saved under older location rules, so a fix reaches jobs
+      // Forge already has.
+      const texts = usLocationTexts([row.sourceText]);
+      if (texts.length !== 1 || texts[0] !== row.sourceText) {
+        await tx.delete(JobLocation).where(eq(JobLocation.id, row.id));
+        repaired.push(...texts.map(parseLocation));
+        continue;
+      }
+      known.add(row.sourceText);
+      const { kind, cityKey, state } = parseLocation(row.sourceText);
+      if (kind !== row.kind || cityKey !== row.cityKey || state !== row.state) {
         await tx
-          .select({ sourceText: JobLocation.sourceText })
-          .from(JobLocation)
-          .where(eq(JobLocation.jobId, job.id))
-      ).map((row) => row.sourceText),
-    );
-    const additions = listing.locations.filter((location) => {
+          .update(JobLocation)
+          .set({ kind, cityKey, state })
+          .where(eq(JobLocation.id, row.id));
+      }
+    }
+    const additions = [...listing.locations, ...repaired].filter((location) => {
       if (known.has(location.sourceText)) return false;
       known.add(location.sourceText);
       return true;
@@ -394,10 +482,16 @@ async function closeMissing(
   return deactivated.length;
 }
 
-/** Disable polling and withdraw only this board's observations in one transaction. */
-export async function retireJobSource(
-  source: CareerJobSourceSnapshot["source"],
-) {
+/**
+ * Disable polling and withdraw only this board's observations in one
+ * transaction. A board that another key replaces keeps its observations until
+ * the replacement's first complete import, or its jobs would close in between
+ * and their queued posts would be dropped.
+ */
+export async function retireJobSource({
+  replacedBy,
+  ...source
+}: RetiredJobSourceEntry) {
   await db.transaction(async (tx) => {
     // Reserve the disabled identity even if an older build has yet to register it.
     await tx
@@ -430,6 +524,18 @@ export async function retireJobSource(
           leaseExpiresAt: null,
         })
         .where(eq(JobSource.id, row.id));
+    }
+    if (replacedBy) {
+      const [replacement] = await tx
+        .select({ baselineCompletedAt: JobSource.baselineCompletedAt })
+        .from(JobSource)
+        .where(
+          and(
+            eq(JobSource.provider, source.provider),
+            eq(JobSource.boardKeyHash, identityHash(replacedBy)),
+          ),
+        );
+      if (!replacement?.baselineCompletedAt) return;
     }
     await closeMissing(tx, row.id, new Date(), null);
   });

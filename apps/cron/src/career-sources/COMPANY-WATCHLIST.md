@@ -24,6 +24,17 @@ another source remain active. Keep the retirement entry for deployments that
 skip releases. Restoring the board requires removing the retirement entry,
 restoring the adapter, and explicitly re-enabling the persisted source.
 
+Oracle and Amazon boards list hundreds or thousands of jobs, so Cron searches
+them for student roles instead of reading their newest page. Each search reads
+up to three pages. These boards use a `student-search:` board key. The keys from
+before the searches are retired automatically, which keeps the wider first
+import silent. Each names its replacement in `replacedBy`, so its jobs stay open,
+and their queued posts still go out, until the new key's first import. When changing a search so that it returns older jobs, change the
+key prefix and retire the previous one, or Cron announces the whole backlog.
+The automatic list covers only boards still in the catalog. When removing an
+Oracle or Amazon board, retire both its `student-search:` key and its old key.
+Workday and SmartRecruiters boards still read only the first page.
+
 Polling in #653 logs the nonzero `skippedRows` reasons once per source
 run. `closed` and `editorial_note` are informational. The remaining reasons
 can hide observations, so ingestion saves readable jobs while deferring closures

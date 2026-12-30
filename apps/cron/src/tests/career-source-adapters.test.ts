@@ -542,6 +542,149 @@ describe("Career direct ATS sources", () => {
     }
   });
 
+  it("reads a relative age in the evening as the club's day", async () => {
+    vi.useFakeTimers();
+    // 9 PM on March 1 in Orlando is already March 2 in UTC.
+    vi.setSystemTime(new Date("2026-03-02T02:00:00Z"));
+    try {
+      const snapshot = await createDirectAtsSource({
+        provider: "workday",
+        token: JSON.stringify({
+          host: "acme.wd5.myworkdayjobs.com",
+          tenant: "acme",
+          site: "Campus",
+        }),
+        companyLabel: "Acme",
+        careersUrl: "https://acme.wd5.myworkdayjobs.com/Campus",
+      }).fetch(
+        mockHttp({
+          postJson: vi.fn(
+            resolved({
+              jobPostings: [listingRecord({ postedOn: "Posted Today" })],
+            }),
+          ),
+        }),
+      );
+      expect(snapshot.listings[0]?.postedAt).toEqual(new Date("2026-03-01"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("searches Oracle boards for student roles past the first page", async () => {
+    const token = JSON.stringify({
+      host: "acme.fa.oraclecloud.com",
+      site: "Campus",
+    });
+    const requests: { keyword: string; offset: number }[] = [];
+    const getJson = vi.fn((url: string) => {
+      const keyword = /keyword=([^,]+)/.exec(url)?.[1] ?? "";
+      const offset = Number(/offset=(\d+)/.exec(url)?.[1]);
+      requests.push({ keyword, offset });
+      expect(url).toContain("limit=200");
+      return Promise.resolve({
+        items: [
+          keyword === "intern"
+            ? {
+                TotalJobsCount: 201,
+                // Oracle can return a short page before the last one.
+                requisitionList: [
+                  { Id: "1", Title: "Software Intern" },
+                  ...(offset > 0 ? [{ Id: "2", Title: "Data Intern" }] : []),
+                ],
+              }
+            : { TotalJobsCount: 0, requisitionList: [] },
+        ],
+      });
+    });
+    const source = createDirectAtsSource({
+      provider: "oracle",
+      token,
+      companyLabel: "Acme",
+      careersUrl: "https://acme.fa.oraclecloud.com",
+    });
+    const snapshot = await source.fetch(mockHttp({ getJson }));
+
+    expect(snapshot.listings.map(({ title }) => title)).toEqual([
+      "Software Intern",
+      "Data Intern",
+    ]);
+    expect(requests.filter(({ keyword }) => keyword === "intern")).toEqual([
+      { keyword: "intern", offset: 0 },
+      { keyword: "intern", offset: 200 },
+    ]);
+    expect(new Set(requests.map(({ keyword }) => keyword))).toEqual(
+      new Set([
+        "intern",
+        "internship",
+        "co-op",
+        "graduate",
+        "entry%20level",
+        "early%20career",
+      ]),
+    );
+    // A new key makes the wider first import silent.
+    expect(source.source.boardKey).toBe(`student-search:${token}`);
+  });
+
+  it("stops a vague search on a huge board", async () => {
+    const getJson = vi.fn((url: string) =>
+      Promise.resolve({
+        hits: 10_000,
+        jobs: [
+          listingRecord({ id: url, job_path: `/en/jobs/${url.length}/intern` }),
+        ],
+      }),
+    );
+    await createDirectAtsSource({
+      provider: "amazon",
+      token: "amazon",
+      companyLabel: "Amazon",
+      careersUrl: "https://www.amazon.jobs/",
+    }).fetch(mockHttp({ getJson }));
+    // Four searches, three pages each.
+    expect(getJson).toHaveBeenCalledTimes(12);
+    expect(getJson.mock.calls[0]?.[0]).toContain(
+      "normalized_country_code%5B%5D=USA",
+    );
+  });
+
+  it("reads the place names inside Amazon's encoded locations", async () => {
+    const snapshot = await createDirectAtsSource({
+      provider: "amazon",
+      token: "amazon",
+      companyLabel: "Amazon",
+      careersUrl: "https://www.amazon.jobs/",
+    }).fetch(
+      mockHttp({
+        getJson: vi.fn(
+          resolved({
+            jobs: [
+              listingRecord({
+                id: "many",
+                job_path: "/en/jobs/1/intern",
+                locations: [
+                  '{"normalizedLocation":"Seattle, Washington, USA"}',
+                  '{"location":"US, CA, San Francisco"}',
+                  "not json",
+                ],
+              }),
+              listingRecord({
+                id: "one",
+                job_path: "/en/jobs/2/intern",
+                location: "US, WA, Seattle",
+              }),
+            ],
+          }),
+        ),
+      }),
+    );
+    expect(snapshot.listings.map((row) => row.locationTexts)).toEqual([
+      ["Seattle, Washington, USA", "US, CA, San Francisco"],
+      ["US, WA, Seattle"],
+    ]);
+  });
+
   it("keeps Amazon listings with an invalid calendar date or no posting date", async () => {
     const source = createDirectAtsSource({
       provider: "amazon",

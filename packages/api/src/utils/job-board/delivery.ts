@@ -13,12 +13,16 @@ import {
   and,
   asc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
+  lt,
   lte,
   ne,
+  notExists,
   or,
   sql,
 } from "@forge/db";
@@ -41,7 +45,7 @@ import {
 
 import { nodeEnv } from "../../env";
 import { findAlertRecipientsForJob } from "./alert-matching";
-import { classifySeasons } from "./classify";
+import { classifySeasons, seasonsDiffer } from "./classify";
 import { reconcileDigestRole } from "./digest-subscriptions";
 
 // Delivery contract: .forge/features/career-discord-delivery/srd.md. Discord
@@ -669,7 +673,26 @@ export function jobParts(
 const normalizedTitle = (title: unknown) =>
   sql`btrim(regexp_replace(lower(${title}), '[^a-z0-9]+', ' ', 'g'))`;
 
-async function suppressionReason(job: DeliveryJob, now: Date) {
+/** What each source sent for these jobs, first source first. */
+async function loadSourceData(jobIds: string[]) {
+  const sourceData = new Map<string, (Record<string, unknown> | null)[]>();
+  if (jobIds.length === 0) return sourceData;
+  const observations = await db
+    .select({ jobId: JobObservation.jobId, data: JobObservation.sourceData })
+    .from(JobObservation)
+    .where(inArray(JobObservation.jobId, jobIds))
+    .orderBy(asc(JobObservation.firstSeenAt));
+  for (const { jobId, data } of observations) {
+    sourceData.set(jobId, [...(sourceData.get(jobId) ?? []), data]);
+  }
+  return sourceData;
+}
+
+async function suppressionReason(
+  job: DeliveryJob,
+  seasons: string[],
+  now: Date,
+) {
   // Read now, not from the claim: ingestion can close the job while the
   // post is being built.
   const [current] = await db
@@ -680,10 +703,48 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
   if (now.getTime() - job.firstSeenAt.getTime() > STALE_MS) {
     return "More than 48 hours old when delivery reached it.";
   }
+  // A job Forge already lists, announced or from a silent first import, isn't
+  // new because another feed links to it differently. Two
+  // openings can share a title, so jobs in different states stay apart.
+  const windowStart = new Date(now.getTime() - DUPLICATE_WINDOW_MS);
+  const states = db
+    .select({ state: JobLocation.state })
+    .from(JobLocation)
+    .where(and(eq(JobLocation.jobId, job.id), isNotNull(JobLocation.state)));
+  const knownStates = db
+    .select({ state: JobLocation.state })
+    .from(JobLocation)
+    .where(and(eq(JobLocation.jobId, Job.id), isNotNull(JobLocation.state)));
+  const known = and(
+    inArray(Job.deliveryState, ["sent", "suppressed"]),
+    lt(Job.firstSeenAt, job.firstSeenAt),
+    // Rolling feeds never close a job, so one no feed lists anymore is stale.
+    gte(Job.lastSeenAt, windowStart),
+    or(
+      notExists(states),
+      notExists(knownStates),
+      exists(
+        db
+          .select({ id: JobLocation.id })
+          .from(JobLocation)
+          .where(
+            and(
+              eq(JobLocation.jobId, Job.id),
+              inArray(JobLocation.state, states),
+            ),
+          ),
+      ),
+    ),
+  );
   // ponytail: exact normalized title only; "Intern" vs "Internship" still
   // posts twice. Widen the normalization if the lead wants a looser match.
-  const [duplicate] = await db
-    .select({ id: Job.id })
+  const matches = await db
+    .select({
+      id: Job.id,
+      title: Job.title,
+      description: Job.description,
+      deliveredAt: Job.deliveredAt,
+    })
     .from(Job)
     .where(
       and(
@@ -691,15 +752,29 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
         eq(Job.companyKey, job.companyKey),
         eq(Job.track, job.track),
         eq(Job.active, true),
-        eq(Job.deliveryState, "sent"),
-        gte(Job.deliveredAt, new Date(now.getTime() - DUPLICATE_WINDOW_MS)),
+        or(
+          and(eq(Job.deliveryState, "sent"), gte(Job.deliveredAt, windowStart)),
+          known,
+        ),
         sql`${normalizedTitle(Job.title)} = ${normalizedTitle(job.title)}`,
       ),
-    )
-    .limit(1);
-  return duplicate
+    );
+  // Next summer's internship is a new opening while this summer's is still
+  // listed, so every match counts, not just the first.
+  const sourceData = await loadSourceData(
+    seasons.length > 0 ? matches.map((match) => match.id) : [],
+  );
+  const duplicate = matches.find(
+    ({ id, title, description }) =>
+      !seasonsDiffer(
+        seasons,
+        classifySeasons(title, description, sourceData.get(id)),
+      ),
+  );
+  if (!duplicate) return null;
+  return duplicate.deliveredAt && duplicate.deliveredAt >= windowStart
     ? `Same company, track and title as job ${duplicate.id}, posted in the last 30 days.`
-    : null;
+    : `Same company, track and title as job ${duplicate.id}, which Forge already listed.`;
 }
 
 async function claimJob(now: Date, channels: string[] | null) {
@@ -851,6 +926,7 @@ async function deliverJob(
   };
 
   let recipients: string[];
+  let seasons: string[];
   let build: (
     people: string[],
     separate: boolean,
@@ -876,17 +952,15 @@ async function deliverJob(
       .innerJoin(JobSource, eq(JobSource.id, JobObservation.sourceId))
       .where(eq(JobObservation.jobId, job.id))
       .orderBy(asc(JobObservation.firstSeenAt));
-    const details = {
-      source: observations[0]?.label ?? null,
-      seasons:
-        job.track === "internship"
-          ? classifySeasons(
-              job.title,
-              job.description,
-              observations.map((observation) => observation.data),
-            )
-          : [],
-    };
+    seasons =
+      job.track === "internship"
+        ? classifySeasons(
+            job.title,
+            job.description,
+            observations.map((observation) => observation.data),
+          )
+        : [];
+    const details = { source: observations[0]?.label ?? null, seasons };
     build = (people, separate, firstPing) =>
       jobParts(
         job,
@@ -945,7 +1019,7 @@ async function deliverJob(
   // before posting. Either way the closed, stale and repeat checks apply.
   if (!post) {
     try {
-      const reason = await suppressionReason(job, clock());
+      const reason = await suppressionReason(job, seasons, clock());
       if (reason) {
         return finish("suppressed", {
           deliveryState: "suppressed",
@@ -1491,25 +1565,9 @@ async function deliverDigest(
         locations.set(jobId, [...(locations.get(jobId) ?? []), text]);
       }
     }
-    const sourceData = new Map<string, (Record<string, unknown> | null)[]>();
-    if (digest.track === "internship" && rows.length > 0) {
-      const observations = await db
-        .select({
-          jobId: JobObservation.jobId,
-          data: JobObservation.sourceData,
-        })
-        .from(JobObservation)
-        .where(
-          inArray(
-            JobObservation.jobId,
-            rows.map((row) => row.id),
-          ),
-        )
-        .orderBy(asc(JobObservation.firstSeenAt));
-      for (const { jobId, data } of observations) {
-        sourceData.set(jobId, [...(sourceData.get(jobId) ?? []), data]);
-      }
-    }
+    const sourceData = await loadSourceData(
+      digest.track === "internship" ? rows.map((row) => row.id) : [],
+    );
     jobs = rows.map(({ id, description, ...row }) => ({
       ...row,
       locations: locations.get(id) ?? [],
