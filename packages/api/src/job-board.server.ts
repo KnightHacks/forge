@@ -1,3 +1,4 @@
+export { closeExpiredJobs } from "./utils/job-board/closing";
 export {
   digestSchedule,
   runJobDeliveryCycle,

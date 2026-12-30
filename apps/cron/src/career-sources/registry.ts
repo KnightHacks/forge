@@ -14,6 +14,82 @@ import { jobrightSource } from "./jobright";
 
 // Keep retired identities here so every deployment can reconcile existing observations.
 export const RETIRED_JOB_SOURCES: readonly RetiredJobSourceEntry[] = [
+  // Abandoned, but never taken down (#705).
+  {
+    provider: "github",
+    boardKey: "sndsh_internships",
+    label: "Summer 2027 list",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "360ITProfessionals1",
+    label: "360 IT Professionals careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "AGTechnologies1",
+    label: "AG Technologies careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "barkbackLlc",
+    label: "Barkback careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "Blinqlabs",
+    label: "BlinqLABS careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "Codeage",
+    label: "Codeage careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "Collabera2",
+    label: "Collabera careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "InfojiniInc1",
+    label: "Infojini careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "InsilicoLogix",
+    label: "Insilico Logix careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "Jobsbridge1",
+    label: "Jobsbridge careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "KrgTechnologyInc",
+    label: "KRG Technologies careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "Laxir1",
+    label: "LAXIR careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "NorthStarStaffingSolutions1",
+    label: "North Star Staffing Solutions careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "NorthwesternMutual",
+    label: "Northwestern Mutual careers",
+  },
+  {
+    provider: "smartrecruiters",
+    boardKey: "SQexpetsLLC",
+    label: "Software Quality Experts careers",
+  },
   ...unsearchedBoardSources(buildDirectAtsBoards(loadCompanyWatchlist())),
 ];
 

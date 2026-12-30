@@ -22,6 +22,7 @@ import {
   provisionDisposableDatabase,
 } from "@forge/db/testing";
 
+import type { closeExpiredJobs as CloseExpiredJobs } from "../../utils/job-board/closing";
 import type { ingestJobSnapshot as IngestJobSnapshot } from "../../utils/job-board/ingest";
 
 const INTERN_CHANNEL = "123456789012345678";
@@ -67,6 +68,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
   let Company: typeof KnightHacksSchema.Company;
   let database: DisposableDatabase;
   let ingest: typeof IngestJobSnapshot;
+  let closeExpired: typeof CloseExpiredJobs;
 
   /** Runs a snapshot at a later instant than the previous one. */
   let clock = Date.UTC(2026, 10, 1);
@@ -100,6 +102,8 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     ({ db: client } = await import("@forge/db/client"));
     schema = await import("@forge/db/schemas/job-board");
     ({ Company } = await import("@forge/db/schemas/knight-hacks"));
+    ({ closeExpiredJobs: closeExpired } =
+      await import("../../utils/job-board/closing"));
     ({ ingestJobSnapshot: ingest } =
       await import("../../utils/job-board/ingest"));
   }, 120_000);
@@ -588,6 +592,145 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       rejected: { not_student_role: 1 },
     });
     expect((await jobs())[0]?.active).toBe(false);
+  });
+
+  describe("CAREER-002-S9 the 365-day limit", () => {
+    const daysAgo = (days: number) => new Date(clock - days * 86_400_000);
+    const sweep = () => closeExpired(new Date((clock += 60_000)));
+
+    it("skips a new listing past the limit and keeps one without a date", async () => {
+      const result = await run(
+        snapshot([
+          listing({ postedAt: daysAgo(366) }),
+          listing({
+            externalId: "row-2",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/456",
+          }),
+        ]),
+      );
+      expect(result).toMatchObject({ created: 1, rejected: { too_old: 1 } });
+      expect(await jobs()).toMatchObject([{ active: true, postedAt: null }]);
+    });
+
+    it("picks one date before importing when a list repeats a job", async () => {
+      const old = listing({ postedAt: daysAgo(400) });
+      const postedAt = daysAgo(10);
+      // An old date beats none, so Discord never gets the job.
+      for (const rows of [
+        [old, listing()],
+        [listing(), old],
+      ]) {
+        expect(await run(snapshot(rows))).toMatchObject({
+          created: 0,
+          rejected: { too_old: 2 },
+        });
+      }
+      for (const rows of [
+        [old, listing({ postedAt })],
+        [listing({ postedAt }), old],
+      ]) {
+        await run(snapshot(rows));
+        expect(await jobs()).toMatchObject([{ active: true, postedAt }]);
+      }
+    });
+
+    it.each([
+      ["another date", 200],
+      ["no date", null],
+    ])(
+      "drops a withdrawn copy's date when the one left has %s",
+      async (_, age) => {
+        const postedAt = age ? daysAgo(age) : undefined;
+        await run(snapshot([listing({ postedAt })], { source: other }));
+        await run(board([listing({ postedAt: daysAgo(10) })]));
+        await run(board([]));
+        expect(await jobs()).toMatchObject([
+          { active: true, postedAt: postedAt ?? null },
+        ]);
+      },
+    );
+
+    it("closes a saved job when a full source dates it past the limit", async () => {
+      await run(board([listing()]));
+      const result = await run(board([listing({ postedAt: daysAgo(366) })]));
+      expect(result.deactivated).toBe(1);
+      expect(await jobs()).toMatchObject([{ active: false }]);
+    });
+
+    it("closes a saved rolling job until the source gives it a newer date", async () => {
+      await run(snapshot([listing()]));
+      const stale = new Date(clock + 30_000);
+      // Closed in the same run, so Discord can't post it first. The foreign
+      // location alone would reject it, but not close it.
+      const result = await run(
+        snapshot([
+          listing({ postedAt: daysAgo(366), locationTexts: ["London, UK"] }),
+        ]),
+      );
+      expect(result.deactivated).toBe(1);
+      expect(await jobs()).toMatchObject([{ active: false }]);
+
+      // Neither an older fetch nor losing the date again makes it current.
+      await ingest(
+        {
+          ...snapshot([listing({ postedAt: daysAgo(5) })]),
+          fetchedAt: stale,
+        },
+        {},
+      );
+      await run(snapshot([listing()]));
+      expect(await jobs()).toMatchObject([{ active: false }]);
+
+      const postedAt = daysAgo(1);
+      await run(snapshot([listing({ postedAt })]));
+      expect(await sweep()).toBe(0);
+      expect(await jobs()).toMatchObject([{ active: true, postedAt }]);
+    });
+
+    it("closes saved copies that age past the limit without another sighting", async () => {
+      await run(snapshot([listing({ postedAt: daysAgo(364) })]));
+      expect(await sweep()).toBe(0);
+      clock += 2 * 86_400_000;
+      expect(await sweep()).toBe(1);
+      expect(await jobs()).toMatchObject([{ active: false }]);
+    });
+
+    it("CAREER-002-S10 keeps the job, title and date of a copy that still counts", async () => {
+      const current = daysAgo(200);
+      const from = (source: typeof greenhouse, value: CareerJobListing) =>
+        run(snapshot([value], { source }));
+      await from(other, listing({ postedAt: current }));
+      await from(greenhouse, listing({ postedAt: daysAgo(10) }));
+      await from(greenhouse, listing({ postedAt: daysAgo(400) }));
+      // The expired copy comes back without a date and with another title.
+      await from(greenhouse, listing({ title: "Expired Data Intern" }));
+
+      expect(await jobs()).toMatchObject([
+        { active: true, postedAt: current, title: listing().title },
+      ]);
+      const open = (await observations()).filter((row) => !row.inactiveAt);
+      expect(open).toMatchObject([{ postedAt: current }]);
+    });
+
+    it("reopens a job for a current copy fetched just before the other expired", async () => {
+      const from = (value: CareerJobListing) =>
+        run(snapshot([value], { source: greenhouse }));
+      await from(listing({ title: "Old Intern", postedAt: daysAgo(10) }));
+      const fetchedAt = new Date(clock + 30_000);
+      await from(listing({ postedAt: daysAgo(400) }));
+      // Later sightings of the closed copy don't count for the job.
+      await from(listing({ locationTexts: ["Miami, FL"] }));
+      expect(await jobs()).toMatchObject([{ active: false }]);
+
+      await ingest(
+        { ...snapshot([listing()], { source: other }), fetchedAt },
+        {},
+      );
+      expect(await jobs()).toMatchObject([
+        { active: true, postedAt: null, title: listing().title },
+      ]);
+      expect(await client.select().from(schema.JobLocation)).toHaveLength(1);
+    });
   });
 
   it("TC-015 never closes jobs missing from a rolling feed", async () => {

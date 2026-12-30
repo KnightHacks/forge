@@ -68,15 +68,6 @@ export const GITHUB_JOB_FEEDS = [
     format: "markdown",
   },
   {
-    boardKey: "sndsh_internships",
-    label: "Summer 2027 list",
-    repository: "sndsh404/summer-2027-internships",
-    branch: "main",
-    path: "README.md",
-    track: "internship",
-    format: "markdown",
-  },
-  {
     boardKey: "intern_engine",
     label: "Internship Engine JSON",
     repository:
