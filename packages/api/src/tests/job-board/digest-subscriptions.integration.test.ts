@@ -284,9 +284,11 @@ describe.runIf(runLocally)(
       });
 
       expect(await reconcileDigestRole(db, "internship", gateway)).toEqual({
+        roleId: internshipRoleId,
         granted: 1,
         revoked: 1,
         failed: 1,
+        revokeFailed: 0,
       });
       expect(gateway.grantRole).toHaveBeenCalledTimes(2);
       const failedGrant = gateway.grantRole.mock.calls[0]?.[0];
@@ -302,15 +304,39 @@ describe.runIf(runLocally)(
 
       gateway.grantRole.mockClear();
       expect(await reconcileDigestRole(db, "internship", gateway)).toEqual({
+        roleId: internshipRoleId,
         granted: 1,
         revoked: 0,
         failed: 0,
+        revokeFailed: 0,
       });
       expect(gateway.grantRole).toHaveBeenCalledExactlyOnceWith(
         failedGrant,
         internshipRoleId,
       );
       expect([...current].sort()).toEqual([shouldKeep, userId, secondGrant]);
+    });
+
+    it("does not grant the role to a member who opted out during the repair (D3)", async () => {
+      const gateway = createGateway();
+      const stray = "666666666666666666";
+      await db
+        .update(Member)
+        .set({ jobInternshipDigestEnabled: true })
+        .where(eq(Member.id, memberId));
+      gateway.listRoleMemberIds.mockResolvedValue([stray]);
+      // Revocations run first; Blade saves the opt-out meanwhile.
+      gateway.revokeRole.mockImplementation(async () => {
+        await db
+          .update(Member)
+          .set({ jobInternshipDigestEnabled: false })
+          .where(eq(Member.id, memberId));
+      });
+
+      expect(
+        await services.reconcileDigestRole(db, "internship", gateway),
+      ).toMatchObject({ granted: 0, revoked: 1, failed: 0 });
+      expect(gateway.grantRole).not.toHaveBeenCalled();
     });
 
     it("makes no role changes if a later page of the Discord member list fails (D4)", async () => {
@@ -365,9 +391,11 @@ describe.runIf(runLocally)(
       const remove = vi.spyOn(api, "delete").mockResolvedValue(undefined);
 
       expect(await services.reconcileDigestRole(db, "new_grad")).toEqual({
+        roleId: newGradRoleId,
         granted: 1,
         revoked: 1,
         failed: 0,
+        revokeFailed: 0,
       });
       expect(get).toHaveBeenCalledTimes(2);
       expect(put).toHaveBeenCalledExactlyOnceWith(

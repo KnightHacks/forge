@@ -201,13 +201,16 @@ export async function reconcileDigestRole(
     }
   }
 
-  const counts = { granted: 0, revoked: 0, failed: 0 };
+  // A failed revocation leaves an opted-out member in the role, so the digest
+  // must not ping it; a failed grant only means someone misses one ping.
+  const counts = { granted: 0, revoked: 0, failed: 0, revokeFailed: 0 };
   async function repairMembership(discordUserId: string, enabled: boolean) {
     try {
       await setRoleMembership(gateway, discordUserId, roleId, enabled);
       counts[enabled ? "granted" : "revoked"]++;
     } catch (error) {
       counts.failed++;
+      if (!enabled) counts.revokeFailed++;
       logRoleFailure(track, discordUserId, error);
     }
   }
@@ -217,9 +220,16 @@ export async function reconcileDigestRole(
       await repairMembership(discordUserId, false);
   }
   for (const discordUserId of desired) {
-    if (!current.has(discordUserId))
-      await repairMembership(discordUserId, true);
+    if (current.has(discordUserId)) continue;
+    // Blade may have saved and mirrored an opt-out since the read above;
+    // granting from that read would put the member back in the role.
+    const [stillSubscribed] = await selectDigestSubscribers(
+      db,
+      track,
+      discordUserId,
+    ).limit(1);
+    if (stillSubscribed) await repairMembership(discordUserId, true);
   }
 
-  return counts;
+  return { roleId, ...counts };
 }
