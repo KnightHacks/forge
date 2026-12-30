@@ -731,6 +731,21 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       expect(open).toMatchObject([{ postedAt: current }]);
     });
 
+    it("ignores an undated copy that aged out before the sweep closed it", async () => {
+      const from = (source: typeof greenhouse, value: CareerJobListing) =>
+        run(snapshot([value], { source }));
+      await from(greenhouse, listing({ postedAt: daysAgo(364) }));
+      const current = daysAgo(200);
+      await from(other, listing({ postedAt: current }));
+      clock += 2 * 86_400_000;
+      await from(greenhouse, listing({ title: "Expired Data Intern" }));
+
+      const kept = { active: true, postedAt: current, title: listing().title };
+      expect(await jobs()).toMatchObject([kept]);
+      expect(await sweep()).toBe(0);
+      expect(await jobs()).toMatchObject([kept]);
+    });
+
     it("reopens a job for a current copy fetched just before the other expired", async () => {
       const from = (value: CareerJobListing) =>
         run(snapshot([value], { source: greenhouse }));

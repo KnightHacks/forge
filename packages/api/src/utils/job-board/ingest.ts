@@ -334,8 +334,14 @@ async function ingestListing(
         inactiveAt: JobObservation.inactiveAt,
         postedAt: JobObservation.postedAt,
       });
-    // A closed copy says nothing about the job.
-    if (observation?.inactiveAt !== null) return created;
+    // A closed copy says nothing about the job, and neither does one past the
+    // age limit that the next sweep will close.
+    if (
+      observation?.inactiveAt !== null ||
+      (observation.postedAt && observation.postedAt < oldestPostedAt(seenAt))
+    ) {
+      return created;
+    }
 
     if (!created) {
       // Track and first-seen never change; a reactivated job is not reposted.
