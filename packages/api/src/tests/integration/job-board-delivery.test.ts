@@ -105,6 +105,9 @@ function fakeDiscord(start = NOW) {
       content: body.content ?? "",
       author: { id: BOT },
       embeds: (body.embeds ?? []).map((embed) => ({
+        url: embed.url,
+        title: embed.title,
+        description: embed.description,
         ...(embed.footer ? { footer: { text: embed.footer.text } } : {}),
       })),
     });
@@ -275,9 +278,8 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(delivery.markersIn(`${code}-1`)).toEqual([`${code}-1`]);
       expect(delivery.markersIn(`${code}-10`)).toEqual([`${code}-10`]);
       expect(delivery.markersIn(`x · ${code}`)).toEqual([code]);
-      expect(body?.embeds?.[0]?.footer?.text).toContain(
-        delivery.deliveryMarker(key),
-      );
+      // No pings follow it, so the footer needs no ref code.
+      expect(body?.embeds?.[0]?.footer?.text).toBe("Knight Hacks Careers");
       const row = await reload(job.id);
       expect(row).toMatchObject({
         deliveryState: "sent",
@@ -318,10 +320,25 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         expect(users.length).toBeLessThanOrEqual(80);
         expect(message.content.length).toBeLessThanOrEqual(2000);
       }
+      // The ref code ties the post to the ping messages under it.
+      expect(messages[0]?.body.embeds?.[0]?.footer?.text).toContain(
+        delivery.deliveryMarker(`job:${job.id}:0`),
+      );
       expect(messages[3]?.content).toContain(
         delivery.deliveryMarker(`job:${job.id}:3`),
       );
       expect((await reload(job.id))?.discordMessageId).toBe(messages[0]?.id);
+    });
+
+    it("clips a long title so the embed stays short", async () => {
+      await insertJob({ title: "Silicon Bring-Up ".repeat(20) });
+      const { gateway, messages } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      const title = messages[0]?.body.embeds?.[0]?.title ?? "";
+      expect(title).toHaveLength(100);
+      expect(title.endsWith("…")).toBe(true);
     });
 
     it.each([
@@ -420,7 +437,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
         { name: "Highlights", value: "💻 SWE" },
       ]);
       expect(embed?.footer?.text).toBe(
-        `Knight Hacks Careers · SimplifyJobs Summer 2027 · ${delivery.deliveryMarker(`job:${job.id}:0`)}`,
+        "Knight Hacks Careers · SimplifyJobs Summer 2027",
       );
     });
 
@@ -1505,7 +1522,6 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
             title: `Role ${id}`,
             discordMessageId: `50000000000000000${id}`,
           })),
-          key: `digest:${track}:2026-11-20`,
           scheduledAt: SCHEDULED,
           track,
         });
@@ -1547,7 +1563,6 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
           job("2", ["Summer 2027"]),
           job("3", ["Fall 2026", "Winter 2027"]),
         ],
-        key: "digest:internship:2026-11-20",
         scheduledAt: SCHEDULED,
         track: "internship",
       });
@@ -1589,7 +1604,6 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
           job("3", "swe"),
           job("4", "it_security"),
         ],
-        key: "digest:new_grad:2026-11-20",
         scheduledAt: SCHEDULED,
         track: "new_grad",
       });
@@ -1619,7 +1633,6 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
           channelId: CHANNEL,
           guildId: GUILD,
           jobs,
-          key: "digest:internship:2026-11-20",
           scheduledAt: SCHEDULED,
           track: "internship",
         }).description ?? "";
@@ -1662,7 +1675,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(description).toMatch(/QA Intern\]\([^)]+\)\n-# Orlando, FL$/m);
     });
 
-    it("says role for a single job and escapes Markdown in titles", () => {
+    it("says role for a single job and keeps link labels plain", () => {
       const description =
         delivery.digestEmbed({
           channelId: CHANNEL,
@@ -1674,7 +1687,6 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
               discordMessageId: "500000000000000001",
             },
           ],
-          key: "digest:internship:2026-11-20",
           scheduledAt: SCHEDULED,
           track: "internship",
         }).description ?? "";
@@ -1682,13 +1694,13 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(description).toContain(
         "**1** fresh Internship role since the last brief!",
       );
-      expect(description).toContain("a\\_b\\*");
-      // The title can't close the link early and point it elsewhere.
-      expect(description).toContain("Foo\\]\\(https://evil.example\\)");
-      expect(description).not.toContain("](https://evil.example)");
+      // Discord shows escapes inside a link literally, so markup is replaced
+      // and the title can't close the link early and point it elsewhere.
+      expect(description).toContain("[a b — Foo)(https://evil.example)](");
+      expect(description).not.toContain("\\");
     });
 
-    it("keeps a brief of heavily escaped titles under Discord's limit", () => {
+    it("keeps a brief of markup-heavy titles under Discord's limit", () => {
       const jobs = Array.from({ length: 12 }, (_, index) => ({
         companyLabel: "a_".repeat(30),
         title: "b*".repeat(55),
@@ -1700,7 +1712,6 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
           channelId: CHANNEL,
           guildId: GUILD,
           jobs,
-          key: "digest:internship:2026-11-20",
           scheduledAt: SCHEDULED,
           track: "internship",
         }).description ?? "";

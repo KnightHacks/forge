@@ -71,6 +71,8 @@ const DIGEST_HOUR = 16;
 const DIGEST_GRACE_MS = 2 * 60_000;
 const DIGEST_VISIBLE_JOBS = 12;
 const DESCRIPTION_LIMIT = 4096;
+// Long enough for any real title in about two lines; Discord allows 256.
+const TITLE_LIMIT = 100;
 /** Uploaded with each brief; embed thumbnails need an image file, not an emoji. */
 const DIGEST_IMAGE = "digest-thumbnail.png";
 
@@ -101,7 +103,12 @@ export interface ChannelMessage {
   id: string;
   content: string;
   author: { id: string };
-  embeds: { footer?: { text: string } }[];
+  embeds: {
+    url?: string;
+    title?: string;
+    description?: string;
+    footer?: { text: string };
+  }[];
 }
 
 /** Everything that reaches Discord or the Discord config. Tests swap it. */
@@ -245,10 +252,10 @@ const shortHash = (text: string) =>
 type Found = Map<string, { id: string; users: string[] }>;
 
 /**
- * A short code recovery searches channel history for. Every message for one
- * job shares the job's code, so they visibly belong together: the post is
- * `ref <code>` and its ping messages are `ref <code>-1`, `-2`, and so on. A
- * brief's code comes from its key, `digest:<track>:<date>`.
+ * A short code that ties a post to the ping messages under it: the post is
+ * `ref <code>` and its ping messages are `ref <code>-1`, `-2`, and so on.
+ * Only posts with ping messages show it. Recovery still reads it on older
+ * messages, and a brief's comes from its key, `digest:<track>:<date>`.
  */
 export function deliveryMarker(key: string) {
   const job = /^(job:.+):(\d+)$/.exec(key);
@@ -266,6 +273,48 @@ export const markersIn = (text: string) =>
   [...text.matchAll(/ref [0-9a-f]{12}(?:-\d+)?(?![\w-])/g)].map(
     ([marker]) => marker,
   );
+
+/**
+ * How recovery knows a job post with no ref code in its footer: the bot posts
+ * one embed per job, titled and linked to it.
+ */
+const postIdentity = (url: string, title: string) => `post ${url} ${title}`;
+
+/** How recovery knows a brief: its first two lines name the track and day. */
+const briefIdentity = (description: string) =>
+  `brief ${description.split("\n").slice(0, 2).join("\n")}`;
+
+/** Everything recovery can recognize a message by. */
+function identities(message: ChannelMessage) {
+  const text = [
+    message.content,
+    ...message.embeds.map((embed) => embed.footer?.text ?? ""),
+  ].join("\n");
+  return [
+    ...markersIn(text),
+    ...message.embeds.flatMap((embed) => [
+      ...(embed.url && embed.title
+        ? [postIdentity(embed.url, embed.title)]
+        : []),
+      ...(embed.description ? [briefIdentity(embed.description)] : []),
+    ]),
+  ];
+}
+
+/**
+ * The message found under `marker` or any alias. A hit is also stored under
+ * `marker`, so later lookups by marker see it.
+ */
+function locate(found: Found, marker: string, ...aliases: string[]) {
+  for (const id of [marker, ...aliases]) {
+    const hit = found.get(id);
+    if (hit) {
+      found.set(marker, hit);
+      return hit;
+    }
+  }
+  return undefined;
+}
 
 function snowflakeAt(date: Date) {
   return ((BigInt(date.getTime()) - DISCORD_EPOCH) << 22n).toString();
@@ -303,6 +352,20 @@ function clip(value: string, limit: number) {
   return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;
 }
 
+/**
+ * Plain text for a masked link's label. Discord shows backslash escapes there
+ * literally, so markup is replaced instead: brackets would end the label
+ * early, and the other characters would format it.
+ */
+function linkLabel(value: string) {
+  return value
+    .replace(/\[/g, "(")
+    .replace(/\]/g, ")")
+    .replace(/[*_~|`\\]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function escapeMarkdown(value: string) {
   return value.replace(/([\\`*_[\]()~|>])/g, "\\$1");
 }
@@ -329,11 +392,7 @@ async function findMarkers(
     const messages = await gateway.listMessagesAfter(channelId, after);
     for (const message of messages) {
       if (message.author.id !== botId) continue;
-      const text = [
-        message.content,
-        ...message.embeds.map((embed) => embed.footer?.text ?? ""),
-      ].join("\n");
-      for (const marker of markersIn(text)) {
+      for (const marker of identities(message)) {
         if (found.has(marker)) continue;
         found.set(marker, {
           id: message.id,
@@ -486,13 +545,12 @@ const easternDate = (date: Date) =>
     timeZone: EVENTS.CALENDAR_TIME_ZONE,
   }).format(date);
 
-function footer(key: string, source?: string | null) {
-  // The marker must stay in the footer: recovery searches history for it.
-  return [
-    "Knight Hacks Careers",
-    source ? clip(source, 60) : null,
-    deliveryMarker(key),
-  ]
+/**
+ * The ref code shows only on a post whose pings follow in separate messages,
+ * where it ties them together. Recovery knows other posts by their content.
+ */
+function footer(source: string | null, marker: string | null) {
+  return ["Knight Hacks Careers", source ? clip(source, 60) : null, marker]
     .filter(Boolean)
     .join(" · ");
 }
@@ -500,7 +558,7 @@ function footer(key: string, source?: string | null) {
 function jobEmbed(
   job: DeliveryJob,
   locations: string[],
-  key: string,
+  marker: string | null,
   { source, seasons }: PostDetails,
 ) {
   const fields: NonNullable<APIEmbed["fields"]> = [
@@ -541,14 +599,14 @@ function jobEmbed(
   }
   const apply = `[Apply here](${job.applyUrl})`;
   return {
-    title: clip(job.title, 256),
+    title: clip(job.title, TITLE_LIMIT),
     url: job.applyUrl,
     // A very long URL would push this past Discord's limit and get the post
     // refused on every retry; the title still links to it.
     ...(apply.length <= DESCRIPTION_LIMIT ? { description: apply } : {}),
     color: EMBED_COLOR,
     fields,
-    footer: { text: footer(key, source) },
+    footer: { text: footer(source, marker) },
   } satisfies APIEmbed;
 }
 
@@ -574,7 +632,10 @@ export function jobParts(
   firstPing = 1,
 ): Part[] {
   const key = (part: number) => `job:${job.id}:${part}`;
-  const embeds = [jobEmbed(job, locations, key(0), details)];
+  const marked = recipients.length > INLINE_PINGS;
+  const embeds = [
+    jobEmbed(job, locations, marked ? deliveryMarker(key(0)) : null, details),
+  ];
   if (!separate && recipients.length > 0 && recipients.length <= INLINE_PINGS) {
     return [
       {
@@ -729,18 +790,21 @@ async function deliverJob(
     });
   }
   const postKey = `job:${job.id}:0`;
+  const postMarker = deliveryMarker(postKey);
+  const postId = postIdentity(job.applyUrl, clip(job.title, TITLE_LIMIT));
   if (job.deliveryAttempts > MAX_ATTEMPTS) {
     const stopped = `Stopped after ${MAX_ATTEMPTS} attempts. ${job.deliveryError ?? ""}`;
     // The last attempt may have posted and then lost Discord's reply.
-    const postMarker = deliveryMarker(postKey);
     const history = await sentParts(
       gateway,
       channelId,
       job.firstSeenAt,
       recovering,
-      (found) => found.has(postMarker),
+      (found) => Boolean(locate(found, postMarker, postId)),
     );
-    const post = isHistory(history) ? history.found.get(postMarker) : undefined;
+    const post = isHistory(history)
+      ? locate(history.found, postMarker, postId)
+      : undefined;
     return post
       ? markSent([post.id], stopped)
       : finish("uncertain", {
@@ -843,8 +907,7 @@ async function deliverJob(
     recovering,
   );
   if (!isHistory(history)) return settleJob(history);
-  const postMarker = deliveryMarker(postKey);
-  const post = history.found.get(postMarker);
+  const post = locate(history.found, postMarker, postId);
   if (!post && !history.complete) return settleJob({ status: "unconfirmed" });
   let parts: Part[];
   if (post && !history.complete) {
@@ -1245,21 +1308,8 @@ const DIGEST_TRACKS: Record<Track, { emoji: string; label: string }> = {
   new_grad: { emoji: "🎓", label: "New Grad" },
 };
 
-export function digestEmbed({
-  channelId,
-  guildId,
-  jobs,
-  key,
-  scheduledAt,
-  track,
-}: {
-  channelId: string;
-  guildId: string;
-  jobs: DigestJob[];
-  key: string;
-  scheduledAt: Date;
-  track: Track;
-}): APIEmbed {
+/** A brief's first two lines; recovery also knows the brief by them. */
+function briefHeading(track: Track, scheduledAt: Date) {
   const { emoji, label } = DIGEST_TRACKS[track];
   const day = new Intl.DateTimeFormat("en-US", {
     timeZone: EVENTS.CALENDAR_TIME_ZONE,
@@ -1267,11 +1317,28 @@ export function digestEmbed({
     month: "short",
     day: "numeric",
   }).format(scheduledAt);
+  return `# Daily Brief - ${emoji} ${label}\n📅 ${day}`;
+}
+
+export function digestEmbed({
+  channelId,
+  guildId,
+  jobs,
+  scheduledAt,
+  track,
+}: {
+  channelId: string;
+  guildId: string;
+  jobs: DigestJob[];
+  scheduledAt: Date;
+  track: Track;
+}): APIEmbed {
+  const { label } = DIGEST_TRACKS[track];
   const roles = `**${jobs.length}** fresh ${label} role${jobs.length === 1 ? "" : "s"}`;
-  const header = `# Daily Brief - ${emoji} ${label}\n📅 ${day}\n\n${roles} since the last brief!`;
+  const header = `${briefHeading(track, scheduledAt)}\n\n${roles} since the last brief!`;
   const more = (count: number) => `*+ ${count} more in this channel.*`;
-  // Escaping can double a title's length, so rows are added only while the
-  // description, plus room for the "+N more" line, fits Discord's limit.
+  // Escaping can double a location's length, so rows are added only while
+  // the description, plus room for the "+N more" line, fits Discord's limit.
   const budget = DESCRIPTION_LIMIT - more(jobs.length).length - 1;
   const sections: DigestSection[] =
     track === "internship" ? seasonSections(jobs) : categorySections(jobs);
@@ -1296,7 +1363,7 @@ export function digestEmbed({
         full = true;
         break;
       }
-      const text = escapeMarkdown(
+      const text = linkLabel(
         `${clip(job.companyLabel, 60)} — ${clip(job.title, 110)}`,
       );
       const where = escapeMarkdown(
@@ -1324,7 +1391,7 @@ export function digestEmbed({
     description: `${header}\n${lines.join("\n")}`,
     color: EMBED_COLOR,
     thumbnail: { url: `attachment://${DIGEST_IMAGE}` },
-    footer: { text: footer(key) },
+    footer: { text: footer(null, null) },
   };
 }
 
@@ -1348,7 +1415,9 @@ async function deliverDigest(
       : "lost";
 
   const key = `digest:${digest.track}:${digestSchedule(digest.scheduledAt).dateKey}`;
+  // Briefs sent before the ref left the footer still carry it.
   const marker = deliveryMarker(key);
+  const briefId = briefIdentity(briefHeading(digest.track, digest.scheduledAt));
   if (digest.attempts > MAX_ATTEMPTS) {
     const stopped = `Stopped after ${MAX_ATTEMPTS} attempts. ${digest.lastError ?? ""}`;
     // The last attempt may have posted and then lost Discord's reply.
@@ -1357,9 +1426,11 @@ async function deliverDigest(
       digest.discordChannelId,
       digest.scheduledAt,
       recovering,
-      (found) => found.has(marker),
+      (found) => Boolean(locate(found, marker, briefId)),
     );
-    const posted = isHistory(history) ? history.found.get(marker) : undefined;
+    const posted = isHistory(history)
+      ? locate(history.found, marker, briefId)
+      : undefined;
     return posted
       ? finish("sent", {
           deliveryState: "sent",
@@ -1484,10 +1555,10 @@ async function deliverDigest(
     digest.discordChannelId,
     digest.scheduledAt,
     recovering,
-    (found) => found.has(marker),
+    (found) => Boolean(locate(found, marker, briefId)),
   );
   if (!isHistory(history)) return settleDigest(history);
-  const posted = history.found.get(marker);
+  const posted = locate(history.found, marker, briefId);
   if (!posted && !history.complete) {
     return settleDigest({ status: "unconfirmed" });
   }
@@ -1540,7 +1611,6 @@ async function deliverDigest(
           channelId: digest.discordChannelId,
           guildId,
           jobs,
-          key,
           scheduledAt: digest.scheduledAt,
           track: digest.track,
         }),
