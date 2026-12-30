@@ -346,6 +346,7 @@ describe("track and category", () => {
       "Recruiting Intern - AI & Automation",
       "Campus Recruiting Coordinator Intern",
       "University Recruiter Intern (Summer 2027)",
+      "University Recruiter Intern — Summer 2027",
       "Intern, Campus Recruiter",
       "Product Management Leadership Program Intern",
     ]) {
@@ -486,6 +487,9 @@ describe("locations", () => {
       "Dublin, OH",
       // A town the city table lacks.
       "Berlin, CT",
+      "New England",
+      "Remote - New England",
+      "Dublin, Georgia",
       "Amsterdam, NY",
       "Paris, TX",
       "Panama City, FL",
@@ -508,7 +512,12 @@ describe("locations", () => {
     ]) {
       expect(isForeignLocation(text)).toBe(false);
     }
-    for (const text of ["Toronto, ON", "London, UK", "Remote - Canada"]) {
+    for (const text of [
+      "Toronto, ON",
+      "London, UK",
+      "London, England",
+      "Remote - Canada",
+    ]) {
       expect(isForeignLocation(text)).toBe(true);
     }
   });

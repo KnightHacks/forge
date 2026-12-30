@@ -100,7 +100,7 @@ const STUDENT_PROGRAM_STAFF = new RegExp(
 // A student who works on that team: "University Recruiter Intern", "Intern,
 // Campus Recruiter". Not "University Recruiter, Intern Programs".
 const RECRUITING_INTERN =
-  /^(?:.*\s)?(?:intern|internship|co-?op)\s*[,:(\u2013-]|(?:recruiter|manager|lead|coordinator|specialist|partner|director)\b.*\b(?:intern|internship|co-?op)\s*(?:$|[,:()\u2013-])/i;
+  /^(?:.*\s)?(?:intern|internship|co-?op)\s*[,:(\u2013\u2014-]|(?:recruiter|manager|lead|coordinator|specialist|partner|director)\b.*\b(?:intern|internship|co-?op)\s*(?:$|[,:()\u2013\u2014-])/i;
 
 /**
  * The track for a listing, or null when it isn't a student role. A source
@@ -212,4 +212,20 @@ export function classifySeasons(
     season.includes(" "),
   );
   return fromDescription.length === 1 ? fromDescription : [];
+}
+
+/**
+ * Whether both openings name a season and none is shared, so they are separate
+ * openings. "Summer" with no year may be any summer.
+ */
+export function seasonsDiffer(a: readonly string[], b: readonly string[]) {
+  if (a.length === 0 || b.length === 0) return false;
+  return !a.some((one) =>
+    b.some(
+      (other) =>
+        one === other ||
+        one.startsWith(`${other} `) ||
+        other.startsWith(`${one} `),
+    ),
+  );
 }

@@ -465,8 +465,8 @@ async function closeMissing(
 /**
  * Disable polling and withdraw only this board's observations in one
  * transaction. A board that another key replaces keeps its observations until
- * the replacement's first import, or its jobs would close in between and their
- * queued posts would be dropped.
+ * the replacement's first complete import, or its jobs would close in between
+ * and their queued posts would be dropped.
  */
 export async function retireJobSource({
   replacedBy,
@@ -507,7 +507,7 @@ export async function retireJobSource({
     }
     if (replacedBy) {
       const [replacement] = await tx
-        .select({ lastSuccessAt: JobSource.lastSuccessAt })
+        .select({ baselineCompletedAt: JobSource.baselineCompletedAt })
         .from(JobSource)
         .where(
           and(
@@ -515,7 +515,7 @@ export async function retireJobSource({
             eq(JobSource.boardKeyHash, identityHash(replacedBy)),
           ),
         );
-      if (!replacement?.lastSuccessAt) return;
+      if (!replacement?.baselineCompletedAt) return;
     }
     await closeMissing(tx, row.id, new Date(), null);
   });

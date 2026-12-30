@@ -78,12 +78,15 @@ const FOREIGN_CITIES_BY_CODE: Record<string, RegExp> = {
   NH: /^Amsterdam$/i,
   TN: /^Chennai$/i,
 };
+// Places in the country Georgia. Any other foreign name before a spelled-out
+// "Georgia" is a U.S. town ("Dublin, Georgia").
+const COUNTRY_GEORGIA = /\b(?:Tbilisi|Batumi|Kutaisi|Republic of Georgia)\b/i;
 const FOREIGN = new RegExp(
   // "1350 Amsterdam Ave" is a U.S. street, not the city.
   String.raw`\b(?:${FOREIGN_CITIES})\b(?!\s+(?:Ave|Avenue|St|Street|Rd|Road|Blvd)\b)|` +
     String.raw`\b(?:Canada|Canadian|` +
     String.raw`Europe|EMEA|APAC|LATAM|Latin America|Asia|` +
-    String.raw`United Kingdom|UK|England|Scotland|India|Germany|France|Ireland|Poland|Singapore|Australia|` +
+    String.raw`United Kingdom|UK|(?<!New\s)England|Scotland|India|Germany|France|Ireland|Poland|Singapore|Australia|` +
     String.raw`Netherlands|Spain|Sweden|(?<!New\s)Mexico|Brazil|China|Japan|Taiwan|Israel|Italy|` +
     String.raw`Vietnam|Philippines|Pakistan|Bangladesh|Indonesia|Malaysia|Thailand|South Korea|` +
     String.raw`New Zealand|Portugal|Romania|Ukraine|Russia|Austria|Belgium|Denmark|Finland|Norway|` +
@@ -145,7 +148,9 @@ function verifiedPlace(city: string, stateText: string, state: string) {
       .toLowerCase()
       .replace(/\s+state$/, "") === "georgia";
   // Together, so "Republic of" + "Georgia" is caught as well as "Tbilisi".
-  if (spelledGeorgia && FOREIGN.test(`${city} ${stateText}`)) return null;
+  if (spelledGeorgia && COUNTRY_GEORGIA.test(`${city} ${stateText}`)) {
+    return null;
+  }
   return { city, state };
 }
 

@@ -31,6 +31,7 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 - THEN Forge keeps one listing if both links carry the same employer requisition ID
 - AND otherwise Cron posts nothing when the company, track, title and state match an open job that a source listed in the last 30 days
 - AND a job with no known state matches any state
+- AND two internships that name different seasons never match
 
 #### Scenario: CAREER-001-S4 Cron starts reading more of a board
 
@@ -136,7 +137,7 @@ Members SHALL be able to subscribe to company or location alerts independently o
 
 ### Requirement: CAREER-005 Post each new opening once, even after a failure
 
-Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days or already listed.
+Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days or already listed, unless both internships name different seasons.
 
 #### Scenario: CAREER-005-S1 Discord accepts a post but the reply is lost
 

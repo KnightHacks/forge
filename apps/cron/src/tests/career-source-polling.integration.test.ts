@@ -195,6 +195,10 @@ describe.runIf(canRunDatabaseTests())(
       const fetchNew = vi
         .fn<JobSourceAdapter["fetch"]>()
         .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({
+          ...snapshot(replacement, "101"),
+          skippedRows: { invalid_listing: 1 },
+        })
         .mockResolvedValue(snapshot(replacement, "101"));
       const handoff = {
         ...options,
@@ -205,6 +209,12 @@ describe.runIf(canRunDatabaseTests())(
         client.select().from(Job).where(eq(Job.active, true));
 
       expect(await poll(handoff)).toMatchObject({ claimed: 1, failed: 1 });
+      expect(await activeJobs()).toHaveLength(2);
+
+      await client.update(JobSource).set({ nextPollAt: new Date(0) });
+      expect(await poll(handoff)).toMatchObject({ claimed: 1, succeeded: 1 });
+      // A partial import may have missed the other job, so it doesn't count.
+      await poll(handoff);
       expect(await activeJobs()).toHaveLength(2);
 
       await client.update(JobSource).set({ nextPollAt: new Date(0) });

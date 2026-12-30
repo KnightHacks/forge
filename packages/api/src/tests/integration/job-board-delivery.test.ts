@@ -566,6 +566,71 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
 
       expect(result.sent).toBe(1);
     });
+
+    describe("in another season", () => {
+      /** Saves the season the way a source sends it, outside the title. */
+      const observe = async (jobId: string, Terms: string) => {
+        const [source] = await client
+          .insert(schema.JobSource)
+          .values({ provider: "github", boardKey: jobId, label: "Terms" })
+          .returning();
+        await client.insert(schema.JobObservation).values({
+          sourceId: source?.id ?? "",
+          jobId,
+          externalId: jobId,
+          sourceData: { Terms },
+        });
+      };
+
+      it.each([
+        ["listed", {}],
+        [
+          "posted this month",
+          {
+            deliveryState: "sent" as const,
+            deliveredAt: new Date(NOW.getTime() - DAY),
+            discordMessageId: "555555555555555555",
+          },
+        ],
+      ])("posts next summer's while this summer's is %s", async (_n, saved) => {
+        await observe((await known("FL", saved)).id, "Summer 2026");
+        const opening = await insertJob({ title: TITLE });
+        await place(opening.id, "FL");
+        await observe(opening.id, "Summer 2027");
+        const { gateway } = fakeDiscord();
+
+        const result = await delivery.runJobDeliveryCycle({
+          now: NOW,
+          gateway,
+        });
+
+        expect(result.sent).toBe(1);
+      });
+
+      it.each([
+        ["the same season", "Summer 2027"],
+        ["a shared season", "Spring 2027, Summer 2027"],
+        ["no year", "Summer"],
+        ["no season", null],
+      ])("checks every match and finds one with %s", async (_name, terms) => {
+        await observe((await known("FL")).id, "Summer 2026");
+        const original = await known("FL");
+        if (terms) await observe(original.id, terms);
+        await observe((await known("FL")).id, "Fall 2026");
+        const copy = await insertJob({ title: TITLE });
+        await place(copy.id, "FL");
+        await observe(copy.id, "Summer 2027");
+        const { gateway } = fakeDiscord();
+
+        const result = await delivery.runJobDeliveryCycle({
+          now: NOW,
+          gateway,
+        });
+
+        expect(result.suppressed).toBe(1);
+        expect((await reload(copy.id))?.deliveryError).toContain(original.id);
+      });
+    });
   });
 
   describe("retries and recovery", () => {
