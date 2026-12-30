@@ -30,6 +30,8 @@ up to three pages. These boards use a `student-search:` board key. The keys from
 before the searches are retired automatically, which keeps the wider first
 import silent. When changing a search so that it returns older jobs, change the
 key prefix and retire the previous one, or Cron announces the whole backlog.
+The automatic list covers only boards still in the catalog. When removing an
+Oracle or Amazon board, retire both its `student-search:` key and its old key.
 Workday and SmartRecruiters boards still read only the first page.
 
 Polling in #653 logs the nonzero `skippedRows` reasons once per source

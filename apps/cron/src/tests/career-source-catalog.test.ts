@@ -41,9 +41,16 @@ describe("Career source catalog", () => {
     expect(new Set(searched.map(({ source }) => source.provider))).toEqual(
       new Set(["amazon", "oracle"]),
     );
+    // Other boards retire for their own reasons, so this list can hold more.
     expect(
-      RETIRED_JOB_SOURCES.map((source) => `student-search:${source.boardKey}`),
-    ).toEqual(searched.map(({ source }) => source.boardKey));
+      RETIRED_JOB_SOURCES.map(
+        ({ boardKey, provider }) => `${provider} student-search:${boardKey}`,
+      ),
+    ).toEqual(
+      expect.arrayContaining(
+        searched.map(({ source }) => `${source.provider} ${source.boardKey}`),
+      ),
+    );
   });
 
   it("loads 595 unique supported boards into the default registry", () => {
