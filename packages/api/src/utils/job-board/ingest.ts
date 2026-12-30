@@ -2,7 +2,17 @@ import { z } from "zod";
 
 import type { JOB_BOARD } from "@forge/consts";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
-import { and, eq, gt, inArray, isNull, lt, notExists, sql } from "@forge/db";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  notExists,
+  or,
+  sql,
+} from "@forge/db";
 import { db } from "@forge/db/client";
 import {
   Job,
@@ -139,9 +149,10 @@ async function loadCompanyIds() {
 }
 
 /**
- * Jobs of this company whose saved link carries the listing's requisition ID.
- * A job keeps the identity key it was created with, so one saved before Forge
- * could read its link's ID doesn't match by key.
+ * Jobs whose saved link carries the listing's requisition ID. A job keeps the
+ * identity key it was created with, so one saved before Forge could read its
+ * link's ID doesn't match by key. Feeds label one employer differently
+ * ("Amazon", "Amazon Web Services"), so the company isn't compared.
  */
 async function findRequisitionJobs(
   tx: TransactionDb,
@@ -149,10 +160,19 @@ async function findRequisitionJobs(
 ) {
   const keys = new Set(atsKeys(new URL(listing.applyUrl)));
   if (keys.size === 0) return [];
+  // A key ends in the ID as the link spells it. The text search only narrows
+  // the jobs down: "42" is also inside "1423", so `atsKeys` decides.
+  const ids = [...keys].map((key) => key.slice(key.lastIndexOf(":") + 1));
   const saved = await tx
     .select({ id: Job.id, applyUrl: Job.applyUrl })
     .from(Job)
-    .where(eq(Job.companyKey, listing.companyKey));
+    .where(
+      or(
+        ...ids.map(
+          (id) => sql`strpos(lower(${Job.applyUrl}), ${id.toLowerCase()}) > 0`,
+        ),
+      ),
+    );
   return saved
     .filter((job) =>
       atsKeys(new URL(job.applyUrl)).some((key) => keys.has(key)),
