@@ -76,7 +76,10 @@ describe.skipIf(!canRunDatabaseTests())(
     });
 
     it("leases only enabled due sources and fences completion by claim token", async () => {
-      const now = new Date(Date.now() + 60_000);
+      const tick = Date.now() + 60_000;
+      const dueBefore = new Date(tick);
+      const claimedAt = new Date(tick + 20_000);
+      const completedAt = new Date(tick + 40_000);
       await register([
         { provider: "test", boardKey: "one", label: "One" },
         { provider: "test", boardKey: "disabled", label: "Disabled" },
@@ -86,15 +89,15 @@ describe.skipIf(!canRunDatabaseTests())(
         .set({ enabled: false })
         .where(eq(schema.JobSource.boardKey, "disabled"));
 
-      const claimed = await claim({ now });
+      const claimed = await claim({ dueBefore, now: claimedAt });
       expect(claimed).toHaveLength(1);
       expect(claimed[0]).toMatchObject({
         boardKey: "one",
         enabled: true,
-        lastAttemptAt: now,
+        lastAttemptAt: claimedAt,
       });
       expect(claimed[0]?.claimToken).toBeTruthy();
-      expect(await claim({ now })).toHaveLength(0);
+      expect(await claim({ dueBefore, now: claimedAt })).toHaveLength(0);
 
       const source = claimed[0];
       if (!source?.claimToken)
@@ -104,7 +107,8 @@ describe.skipIf(!canRunDatabaseTests())(
           id: source.id,
           claimToken: "00000000-0000-4000-8000-000000000001",
           pollIntervalSeconds: source.pollIntervalSeconds,
-          now,
+          dueBefore,
+          now: completedAt,
         }),
       ).toBe(false);
       expect(
@@ -112,42 +116,65 @@ describe.skipIf(!canRunDatabaseTests())(
           id: source.id,
           claimToken: source.claimToken,
           pollIntervalSeconds: source.pollIntervalSeconds,
-          now,
+          dueBefore,
+          now: completedAt,
         }),
       ).toBe(true);
       const [completed] = await client
         .select()
         .from(schema.JobSource)
         .where(eq(schema.JobSource.id, source.id));
-      expect(completed?.lastSuccessAt).toEqual(now);
-      expect(completed?.nextPollAt).toEqual(new Date(now.getTime() + 900_000));
+      expect(completed?.lastSuccessAt).toEqual(completedAt);
+      expect(completed?.nextPollAt).toEqual(new Date(tick + 895_000));
       expect(completed?.claimToken).toBeNull();
+      const nextTick = new Date(tick + 898_000);
+      expect(await claim({ dueBefore: nextTick, now: nextTick })).toHaveLength(
+        1,
+      );
     });
 
-    it("records a source failure and schedules a retry", async () => {
-      const now = new Date(Date.now() + 60_000);
-      await register([{ provider: "test", boardKey: "one", label: "One" }]);
-      const [source] = await claim({ now });
-      if (!source?.claimToken)
-        throw new Error("Expected a claimed source token.");
+    it.each([
+      [0, 895_000],
+      [60, 895_000],
+      [900, 920_000],
+      [172_800, 172_820_000],
+    ])(
+      "records a source failure with a minimum retry delay of %s seconds",
+      async (retryDelaySeconds, expectedOffset) => {
+        const tick = Date.now() + 60_000;
+        const dueBefore = new Date(tick);
+        const failedAt = new Date(tick + 20_000);
+        await register([{ provider: "test", boardKey: "one", label: "One" }]);
+        const [source] = await claim({ dueBefore, now: dueBefore });
+        if (!source?.claimToken)
+          throw new Error("Expected a claimed source token.");
 
-      expect(
-        await fail({
-          id: source.id,
-          claimToken: source.claimToken,
-          pollIntervalSeconds: source.pollIntervalSeconds,
-          error: "Error: upstream unavailable",
-          now,
-        }),
-      ).toBe(true);
-      const [failed] = await client
-        .select()
-        .from(schema.JobSource)
-        .where(eq(schema.JobSource.id, source.id));
-      expect(failed?.lastError).toBe("Error: upstream unavailable");
-      expect(failed?.nextPollAt).toEqual(new Date(now.getTime() + 900_000));
-      expect(failed?.claimToken).toBeNull();
-    });
+        expect(
+          await fail({
+            id: source.id,
+            claimToken: source.claimToken,
+            pollIntervalSeconds: source.pollIntervalSeconds,
+            retryDelaySeconds,
+            error: "Error: upstream unavailable",
+            dueBefore,
+            now: failedAt,
+          }),
+        ).toBe(true);
+        const [failed] = await client
+          .select()
+          .from(schema.JobSource)
+          .where(eq(schema.JobSource.id, source.id));
+        expect(failed?.lastError).toBe("Error: upstream unavailable");
+        const retryAt = new Date(tick + expectedOffset);
+        expect(failed?.nextPollAt).toEqual(retryAt);
+        expect(failed?.claimToken).toBeNull();
+        const early = new Date(retryAt.getTime() - 1);
+        expect(await claim({ dueBefore: early, now: early })).toHaveLength(0);
+        expect(await claim({ dueBefore: retryAt, now: retryAt })).toHaveLength(
+          1,
+        );
+      },
+    );
 
     it("claims Workday separately without leasing the rest of its backlog", async () => {
       await register([

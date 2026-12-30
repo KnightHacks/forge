@@ -44,7 +44,8 @@ covers date backfill, retained observations, and deferred baselines.
 The [Cron polling tests](../../apps/cron/src/tests/career-source-polling.test.ts)
 cover row diagnostics, Workday pacing, provider cooldown, and failures to record a poll result. The
 [polling repository tests](../../packages/api/src/tests/integration/job-board-polling.test.ts)
-verify that each Workday claim leaves the rest of its backlog available.
+verify that each Workday claim leaves the rest of its backlog available, that
+regular polls stay on the tick cadence, and that claims honor provider retry deadlines.
 The [Postgres poll cycle tests](../../apps/cron/src/tests/career-source-polling.integration.test.ts)
 cover the silent baseline, durable Workday retry timing, an expired lease takeover, and retirement of a board with shared listings.
 The [Discord consumer test](../../packages/utils/src/tests/discord-config-consumers.test.ts)

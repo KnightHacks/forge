@@ -60,6 +60,13 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - THEN Forge disables polling for the retired board and closes its observations
 - AND jobs with another open observation stay active while closed jobs remain available on existing applications
 
+#### Scenario: CAREER-002-S6 A source finishes after the scheduled tick begins
+
+- GIVEN Cron claims a source with the default 15-minute interval
+- WHEN the poll succeeds or fails
+- THEN the next 15-minute tick can claim the source even if it starts a few seconds early, unless a provider retry delay is still in effect
+- AND Cron measures any provider retry delay from the failure time
+
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
 Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn. Moving an application back to applied SHALL undo an earlier interview stage.

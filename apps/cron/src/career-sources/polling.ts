@@ -35,11 +35,15 @@ interface PollingStore {
     id: string;
     claimToken: string;
     pollIntervalSeconds: number;
+    dueBefore: Date;
+    now: Date;
   }): Promise<boolean>;
   fail(input: {
     id: string;
     claimToken: string;
     pollIntervalSeconds: number;
+    dueBefore: Date;
+    now: Date;
     retryDelaySeconds: number;
     error: string;
   }): Promise<boolean>;
@@ -170,6 +174,8 @@ export async function pollCareerSources({
         id: source.id,
         claimToken: source.claimToken,
         pollIntervalSeconds: source.pollIntervalSeconds,
+        dueBefore,
+        now: new Date(now()),
       });
       if (completed) succeeded += 1;
       else skipped += 1;
@@ -193,12 +199,15 @@ export async function pollCareerSources({
             retryAfterMs ?? WORKDAY_DEFAULT_COOLDOWN_MS,
           )
         : (retryAfterMs ?? 0);
-      if (workdayThrottled) workdayState.resumeAt = now() + delayMs;
+      const failedAt = now();
+      if (workdayThrottled) workdayState.resumeAt = failedAt + delayMs;
       try {
         await store.fail({
           id: source.id,
           claimToken: source.claimToken,
           pollIntervalSeconds: source.pollIntervalSeconds,
+          dueBefore,
+          now: new Date(failedAt),
           retryDelaySeconds: Math.ceil(delayMs / 1_000),
           error: message,
         });

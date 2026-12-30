@@ -14,6 +14,7 @@ export interface JobSourceCatalogEntry {
 
 const SOURCE_LEASE_MS = 15 * 60_000;
 const MAX_POLL_INTERVAL_SECONDS = 60 * 60 * 24;
+const POLL_TICK_TOLERANCE_MS = 5_000;
 
 /** Add code-owned catalog entries without resetting officer-managed settings. */
 export async function registerJobSourceCatalog(
@@ -112,17 +113,12 @@ export async function claimDueJobSources({
   });
 }
 
-function nextPollAt(
-  now: Date,
-  pollIntervalSeconds: number,
-  retryDelaySeconds = 0,
-) {
-  const interval = Math.min(
-    Math.max(1, pollIntervalSeconds),
-    MAX_POLL_INTERVAL_SECONDS,
-  );
-  return new Date(
-    now.getTime() + Math.max(interval, retryDelaySeconds) * 1_000,
+function intervalDueAt(dueBefore: Date, pollIntervalSeconds: number) {
+  const intervalMs =
+    Math.min(pollIntervalSeconds, MAX_POLL_INTERVAL_SECONDS) * 1_000;
+  // Leave room for jitter between ticks without advancing provider retry deadlines.
+  return (
+    dueBefore.getTime() + Math.max(1_000, intervalMs - POLL_TICK_TOLERANCE_MS)
   );
 }
 
@@ -131,6 +127,7 @@ export async function completeJobSourcePoll(input: {
   id: string;
   claimToken: string;
   pollIntervalSeconds: number;
+  dueBefore: Date;
   now?: Date;
 }) {
   const now = input.now ?? new Date();
@@ -139,7 +136,9 @@ export async function completeJobSourcePoll(input: {
     .set({
       lastSuccessAt: now,
       lastError: null,
-      nextPollAt: nextPollAt(now, input.pollIntervalSeconds),
+      nextPollAt: new Date(
+        intervalDueAt(input.dueBefore, input.pollIntervalSeconds),
+      ),
       claimToken: null,
       leaseExpiresAt: null,
     })
@@ -158,20 +157,23 @@ export async function failJobSourcePoll(input: {
   id: string;
   claimToken: string;
   pollIntervalSeconds: number;
+  dueBefore: Date;
   retryDelaySeconds?: number;
   error: string;
   now?: Date;
 }) {
   const now = input.now ?? new Date();
+  const intervalAt = intervalDueAt(input.dueBefore, input.pollIntervalSeconds);
+  const retryDelay = input.retryDelaySeconds ?? 0;
+  const nextPollAt =
+    retryDelay > 0
+      ? Math.max(intervalAt, now.getTime() + retryDelay * 1_000)
+      : intervalAt;
   const [source] = await db
     .update(JobSource)
     .set({
       lastError: input.error.slice(0, 4_000),
-      nextPollAt: nextPollAt(
-        now,
-        input.pollIntervalSeconds,
-        input.retryDelaySeconds,
-      ),
+      nextPollAt: new Date(nextPollAt),
       claimToken: null,
       leaseExpiresAt: null,
     })

@@ -52,6 +52,11 @@ function storeFor(
 
 describe("career source polling", () => {
   it("registers the catalog and ingests a claimed source snapshot", async () => {
+    const dueBefore = new Date("2026-12-19T00:00:00Z");
+    const completedAt = new Date("2026-12-19T00:00:20Z");
+    const now = vi
+      .fn(() => completedAt.getTime())
+      .mockReturnValueOnce(dueBefore.getTime());
     const source = {
       id: "source-1",
       provider: "test",
@@ -75,6 +80,7 @@ describe("career source polling", () => {
       destinations: {},
       http: { getText: vi.fn(), getJson: vi.fn(), postJson: vi.fn() },
       store,
+      now,
     });
 
     expect(order).toEqual(["register", "claim"]);
@@ -84,10 +90,16 @@ describe("career source polling", () => {
     );
     expect(fetch).toHaveBeenCalledOnce();
     expect(store.ingest).toHaveBeenCalledOnce();
+    expect(store.claimDue).toHaveBeenCalledWith({
+      workday: "exclude",
+      dueBefore,
+    });
     expect(store.complete).toHaveBeenCalledWith({
       id: "source-1",
       claimToken: "claim-1",
       pollIntervalSeconds: 900,
+      dueBefore,
+      now: completedAt,
     });
     expect(result).toEqual({
       claimed: 1,
@@ -102,6 +114,11 @@ describe("career source polling", () => {
   it.each([false, true])(
     "continues after an adapter fails (failure write rejects: %s)",
     async (rejectWrite) => {
+      const dueBefore = new Date("2026-12-19T00:00:00Z");
+      const failedAt = new Date("2026-12-19T00:00:20Z");
+      const now = vi
+        .fn(() => failedAt.getTime())
+        .mockReturnValueOnce(dueBefore.getTime());
       const { store } = storeFor([
         {
           id: "source-1",
@@ -140,6 +157,7 @@ describe("career source polling", () => {
         destinations: {},
         http: { getText: vi.fn(), getJson: vi.fn(), postJson: vi.fn() },
         store,
+        now,
         concurrency: 1,
       });
 
@@ -147,6 +165,8 @@ describe("career source polling", () => {
         id: "source-1",
         claimToken: "claim-1",
         pollIntervalSeconds: 900,
+        dueBefore,
+        now: failedAt,
         retryDelaySeconds: 0,
         error: "Error: upstream unavailable",
       });
