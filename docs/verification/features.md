@@ -39,11 +39,8 @@ Find the entry point and the outcome to check. The first column opens the requir
 
 The [GitHub adapter tests](../../apps/cron/src/tests/career-github-feeds.test.ts)
 and [source adapter tests](../../apps/cron/src/tests/career-source-adapters.test.ts)
-cover dates, partial results and student searches on Oracle and Amazon boards.
-The [ingestion rule tests](../../packages/api/src/tests/job-board/ingestion-rules.test.ts)
-cover links to one requisition, U.S. locations, student titles and company names.
-The Career ingestion integration test above covers date backfill, retained
-observations, deferred baselines and repair of rows saved under older rules.
+cover dates and partial results. The Career ingestion integration test above
+covers date backfill, retained observations, and deferred baselines.
 The [Cron polling tests](../../apps/cron/src/tests/career-source-polling.test.ts)
 cover row diagnostics, Workday pacing, provider cooldown, and failures to record a poll result. The
 [polling repository tests](../../packages/api/src/tests/integration/job-board-polling.test.ts)
@@ -51,5 +48,9 @@ verify that each Workday claim leaves the rest of its backlog available, that
 regular polls stay on the tick cadence, and that claims honor provider retry deadlines.
 The [Postgres poll cycle tests](../../apps/cron/src/tests/career-source-polling.integration.test.ts)
 cover the silent baseline, durable Workday retry timing, an expired lease takeover, and retirement of a board with shared listings.
+The source adapter tests also cover student searches on Oracle and Amazon boards.
+The [ingestion rule tests](../../packages/api/src/tests/job-board/ingestion-rules.test.ts)
+cover links to one requisition, U.S. locations, student titles and company names.
+The Career ingestion integration test also covers repair of rows saved under older rules.
 The [Discord consumer test](../../packages/utils/src/tests/discord-config-consumers.test.ts)
 checks that the Career channel settings appear in Blade as inputs to pending delivery routing.
