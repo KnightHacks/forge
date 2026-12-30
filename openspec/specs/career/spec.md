@@ -24,6 +24,20 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 - WHEN a second worker claims the source before the first worker writes its snapshot
 - THEN the first worker cannot change listings, observations, or the source baseline
 
+#### Scenario: CAREER-001-S3 Two feeds link the same requisition differently
+
+- GIVEN Forge imported a job silently from one feed
+- WHEN a second feed lists it under another link
+- THEN Forge keeps one listing if both links carry the same employer requisition ID
+- AND otherwise Cron posts nothing when the company, track, title and state match an open job that a source listed in the last 30 days
+- AND a job with no known state matches any state
+
+#### Scenario: CAREER-001-S4 Cron starts reading more of a board
+
+- GIVEN Cron already imported the newest page of a large board
+- WHEN a release makes it search the whole board for student roles
+- THEN Cron imports the older openings silently and announces only the ones that appear later
+
 ### Requirement: CAREER-002 Preserve application history when a listing closes
 
 Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications.
@@ -67,6 +81,18 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - THEN the next 15-minute tick can claim the source even if it starts a few seconds early, unless a provider retry delay is still in effect
 - AND Cron measures any provider retry delay from the failure time
 
+#### Scenario: CAREER-002-S7 A source gives a date without a time
+
+- GIVEN a source dates an opening December 30 with no time
+- WHEN Discord and Blade show its posted date
+- THEN both show December 30 in Eastern time
+
+#### Scenario: CAREER-002-S8 A source lists jobs outside the U.S.
+
+- GIVEN a source lists one opening in Tokyo and another in Tokyo and Austin
+- WHEN Cron imports them
+- THEN Forge skips the first and lists the second in Austin only
+
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
 Blade SHALL let Members update their stage, interview round and notes. A saved bookmark SHALL stay hidden from peers. Other stages default to visibility among signed-in Members. Blade SHALL exclude private applications and personal notes from community views. A company’s count of Members who interviewed SHALL include each Member once, starting from a recruiter screen, and SHALL keep Members later rejected or withdrawn. Moving an application back to applied SHALL undo an earlier interview stage.
@@ -109,7 +135,7 @@ Members SHALL be able to subscribe to company or location alerts independently o
 
 ### Requirement: CAREER-005 Post each new opening once, even after a failure
 
-Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days.
+Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days or already listed.
 
 #### Scenario: CAREER-005-S1 Discord accepts a post but the reply is lost
 

@@ -4,12 +4,18 @@ import type { CareerJobListing } from "@forge/validators";
 import type { ParsedLocation } from "./locations";
 import { classifyCategory, classifyTrack } from "./classify";
 import {
-  isForeignLocation,
   parseLocation,
   splitLocationTexts,
+  usLocationTexts,
   workArrangement,
 } from "./locations";
-import { cleanApplyUrl, companyKey, identityKeys } from "./normalize";
+import {
+  cleanApplyUrl,
+  cleanCompanyLabel,
+  companyKey,
+  identityKeys,
+  stripInvisible,
+} from "./normalize";
 
 export type ListingRejection =
   | "invalid_listing"
@@ -35,6 +41,19 @@ export interface PreparedListing {
   sourceData: Record<string, unknown>;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A source's bare date arrives as UTC midnight, which is the evening before in
+ * club time. Noon UTC falls on the same calendar day across the U.S.
+ */
+function postedInstant(postedAt: Date | undefined) {
+  if (!postedAt) return null;
+  return postedAt.getTime() % DAY_MS === 0
+    ? new Date(postedAt.getTime() + DAY_MS / 2)
+    : postedAt;
+}
+
 /** Applies every job rule that needs no database. */
 export function prepareListing(
   listing: CareerJobListing,
@@ -45,16 +64,20 @@ export function prepareListing(
   const applyUrl = cleanApplyUrl(listing.applyUrl);
   if (!applyUrl) return { ok: false, reason: "invalid_apply_url" };
   // A label with no ASCII letters or digits leaves no key to group or filter by.
-  const key = companyKey(listing.companyLabel);
-  if (!key) return { ok: false, reason: "invalid_listing" };
+  const companyLabel = cleanCompanyLabel(listing.companyLabel);
+  const key = companyKey(companyLabel);
+  const title = stripInvisible(listing.title).trim();
+  if (!key || !title) return { ok: false, reason: "invalid_listing" };
 
-  const track = classifyTrack(listing.title, listing.track);
+  const track = classifyTrack(title, listing.track);
   if (!track) return { ok: false, reason: "not_student_role" };
 
-  const locationTexts = splitLocationTexts(listing.locationTexts);
   // Mixed lists keep their U.S. entries; only an all-foreign listing is dropped.
-  const usTexts = locationTexts.filter((text) => !isForeignLocation(text));
-  if (locationTexts.length > 0 && usTexts.length === 0) {
+  const usTexts = usLocationTexts(listing.locationTexts);
+  if (
+    usTexts.length === 0 &&
+    splitLocationTexts(listing.locationTexts).length > 0
+  ) {
     return { ok: false, reason: "non_us" };
   }
 
@@ -70,14 +93,14 @@ export function prepareListing(
         externalId: listing.externalId,
       }),
       track,
-      category: classifyCategory(listing.title, description),
-      companyLabel: listing.companyLabel,
+      category: classifyCategory(title, description),
+      companyLabel,
       companyKey: key,
-      title: listing.title,
+      title,
       applyUrl,
       description: description || null,
       compensation: compensation || null,
-      postedAt: listing.postedAt ?? null,
+      postedAt: postedInstant(listing.postedAt),
       workArrangement: workArrangement(usTexts),
       locations: usTexts.map(parseLocation),
       sourceUrl: listing.sourceUrl,

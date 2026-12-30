@@ -68,6 +68,15 @@ describe.skipIf(!canRunDatabaseTests())(
         .set({ enabled: false })
         .where(eq(schema.JobSource.boardKey, "two"));
 
+      const [first, second] = catalog;
+      if (!first || !second) throw new Error("Missing catalog fixtures.");
+      // A label comes from the catalog, so a renamed one follows it.
+      expect(await register([{ ...first, label: "Renamed" }, second])).toBe(0);
+      const renamed = await client.select().from(schema.JobSource);
+      expect(renamed.map((row) => row.label).sort()).toEqual([
+        "Renamed",
+        "Two",
+      ]);
       expect(await register(catalog)).toBe(0);
       const rows = await client.select().from(schema.JobSource);
       expect(rows).toHaveLength(2);

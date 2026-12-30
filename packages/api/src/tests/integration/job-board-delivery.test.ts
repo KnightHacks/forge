@@ -488,6 +488,68 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
     });
   });
 
+  describe("a job Forge listed without announcing", () => {
+    const TITLE = "Software Engineer Intern";
+    const DAY = 24 * 3_600_000;
+
+    async function known(
+      state: string | null,
+      overrides: Partial<typeof JobBoardSchema.Job.$inferInsert> = {},
+    ) {
+      const job = await insertJob({
+        title: TITLE,
+        deliveryState: "suppressed",
+        firstSeenAt: new Date(NOW.getTime() - 40 * DAY),
+        ...overrides,
+      });
+      if (state) await place(job.id, state);
+      return job;
+    }
+
+    const place = (jobId: string, state: string) =>
+      client.insert(schema.JobLocation).values({
+        jobId,
+        sourceText: state,
+        kind: "state",
+        state,
+      });
+
+    it.each([
+      ["the same state", "FL", "FL"],
+      ["no state to compare", null, "FL"],
+    ])("isn't new under another link with %s", async (_name, before, after) => {
+      const original = await known(before);
+      const copy = await insertJob({ title: "Software Engineer - Intern" });
+      await place(copy.id, after);
+      const { gateway } = fakeDiscord();
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(result.suppressed).toBe(1);
+      expect(gateway.post).not.toHaveBeenCalled();
+      expect((await reload(copy.id))?.deliveryError).toContain(original.id);
+    });
+
+    it.each([
+      ["in another state", "CA", {}],
+      [
+        "no feed has listed for 30 days",
+        "FL",
+        { lastSeenAt: new Date(NOW.getTime() - 31 * DAY) },
+      ],
+      ["that closed", "FL", { active: false, inactiveAt: NOW }],
+    ])("doesn't hold back an opening %s", async (_name, state, overrides) => {
+      await known(state, overrides);
+      const opening = await insertJob({ title: TITLE });
+      await place(opening.id, "FL");
+      const { gateway } = fakeDiscord();
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(result.sent).toBe(1);
+    });
+  });
+
   describe("retries and recovery", () => {
     it("gives later jobs a lease from the real clock in a slow cycle", async () => {
       await insertJob();

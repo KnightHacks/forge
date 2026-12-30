@@ -20,7 +20,13 @@ import {
 import type { TransactionDb } from "../db";
 import type { ListingRejection, PreparedListing } from "./listing";
 import { prepareListing } from "./listing";
-import { companyKey, identityHash, preferredApplyUrl } from "./normalize";
+import { parseLocation, usLocationTexts } from "./locations";
+import {
+  cleanCompanyLabel,
+  companyKey,
+  identityHash,
+  preferredApplyUrl,
+} from "./normalize";
 
 /** Discord channel per track, read by cron from the Career config keys (#648). */
 export type JobDestinations = Partial<
@@ -281,6 +287,8 @@ async function ingestListing(
         .update(Job)
         .set({
           ...(fresh && {
+            // The first label stays, minus any emoji an older import kept.
+            companyLabel: cleanCompanyLabel(job.companyLabel),
             title: listing.title,
             category: listing.category,
             applyUrl: preferredApplyUrl(job.applyUrl, listing.applyUrl),
@@ -299,14 +307,28 @@ async function ingestListing(
         .where(eq(Job.id, job.id));
     }
 
-    const known = new Set(
-      (
+    const known = new Set<string>();
+    const stored = await tx
+      .select()
+      .from(JobLocation)
+      .where(eq(JobLocation.jobId, job.id));
+    for (const row of stored) {
+      // Reread rows saved under older location rules, so a fix reaches jobs
+      // Forge already has.
+      const [text, ...rest] = usLocationTexts([row.sourceText]);
+      if (text !== row.sourceText || rest.length > 0) {
+        await tx.delete(JobLocation).where(eq(JobLocation.id, row.id));
+        continue;
+      }
+      known.add(row.sourceText);
+      const { kind, cityKey, state } = parseLocation(row.sourceText);
+      if (kind !== row.kind || cityKey !== row.cityKey || state !== row.state) {
         await tx
-          .select({ sourceText: JobLocation.sourceText })
-          .from(JobLocation)
-          .where(eq(JobLocation.jobId, job.id))
-      ).map((row) => row.sourceText),
-    );
+          .update(JobLocation)
+          .set({ kind, cityKey, state })
+          .where(eq(JobLocation.id, row.id));
+      }
+    }
     const additions = listing.locations.filter((location) => {
       if (known.has(location.sourceText)) return false;
       known.add(location.sourceText);

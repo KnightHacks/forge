@@ -259,6 +259,64 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect(await client.select().from(schema.JobObservation)).toHaveLength(2);
   });
 
+  it("merges two feeds that link one requisition differently", async () => {
+    await run(
+      snapshot([
+        listing({
+          applyUrl: "https://www.amazon.jobs/en/jobs/42/software-intern",
+        }),
+      ]),
+    );
+    await run(snapshot([], { source: other }));
+    await run(
+      snapshot(
+        [
+          listing({
+            externalId: "b",
+            applyUrl: "https://www.amazon.jobs/jobs/42",
+          }),
+        ],
+        { source: other },
+      ),
+      { internship: INTERN_CHANNEL },
+    );
+    expect(await jobs()).toHaveLength(1);
+    expect((await jobs())[0]?.deliveryState).toBe("suppressed");
+  });
+
+  it("repairs a company name and locations saved under older rules", async () => {
+    await run(snapshot([listing({ locationTexts: ["LA", "Austin, TX"] })]));
+    const [job] = await jobs();
+    if (!job) throw new Error("Missing job.");
+    await client.update(schema.Job).set({ companyLabel: "🔥 Acme" });
+    await client
+      .update(schema.JobLocation)
+      .set({ kind: "state", cityKey: null, state: "LA" })
+      .where(sql`${schema.JobLocation.sourceText} = 'LA'`);
+    await client.insert(schema.JobLocation).values([
+      {
+        jobId: job.id,
+        sourceText: "4 locationsAustin, TX",
+        kind: "state",
+        state: "TX",
+      },
+      { jobId: job.id, sourceText: "Tokyo", kind: "unknown" },
+    ]);
+
+    await run(snapshot([listing({ locationTexts: ["LA", "Austin, TX"] })]));
+
+    expect((await jobs())[0]?.companyLabel).toBe("Acme");
+    const locations = await client.select().from(schema.JobLocation);
+    expect(
+      locations
+        .map(({ sourceText, kind, state }) => [sourceText, kind, state])
+        .sort(),
+    ).toEqual([
+      ["Austin, TX", "city", "TX"],
+      ["LA", "city", "CA"],
+    ]);
+  });
+
   it("TC-010 is idempotent for an unchanged source", async () => {
     // With a channel, so a baseline job that started queueing would show up.
     const destinations = { internship: INTERN_CHANNEL };
@@ -390,7 +448,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       listing({
         sourceData: { row },
         sourceUrl: `https://github.com/simplify/internships#${row}`,
-        postedAt: new Date(Date.UTC(2026, 9, day)),
+        postedAt: new Date(Date.UTC(2026, 9, day, 15)),
       });
     await run(snapshot([sighting("old", 1)]));
     const stale = new Date(clock + 30_000);
@@ -399,7 +457,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect((await observations())[0]).toMatchObject({
       sourceData: { row: "new" },
       sourceUrl: "https://github.com/simplify/internships#new",
-      postedAt: new Date(Date.UTC(2026, 9, 3)),
+      postedAt: new Date(Date.UTC(2026, 9, 3, 15)),
     });
   });
 
@@ -445,7 +503,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
         listing({
           description: "Build compilers.",
           compensation: "$40/hr",
-          postedAt: new Date(Date.UTC(2026, 9, 1)),
+          postedAt: new Date(Date.UTC(2026, 9, 1, 15)),
         }),
       ]),
     );
@@ -453,7 +511,7 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect((await jobs())[0]).toMatchObject({
       description: "Build compilers.",
       compensation: "$40/hr",
-      postedAt: new Date(Date.UTC(2026, 9, 1)),
+      postedAt: new Date(Date.UTC(2026, 9, 1, 15)),
     });
   });
 

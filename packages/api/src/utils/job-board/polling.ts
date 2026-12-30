@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, asc, eq, isNull, lt, lte, ne, or } from "@forge/db";
+import { and, asc, eq, isNull, lt, lte, ne, or, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import { JobSource } from "@forge/db/schemas/job-board";
 
@@ -16,7 +16,10 @@ const SOURCE_LEASE_MS = 15 * 60_000;
 const MAX_POLL_INTERVAL_SECONDS = 60 * 60 * 24;
 const POLL_TICK_TOLERANCE_MS = 5_000;
 
-/** Add code-owned catalog entries without resetting officer-managed settings. */
+/**
+ * Add code-owned catalog entries without resetting officer-managed settings.
+ * Returns how many are new. A label comes from the catalog, so it follows it.
+ */
 export async function registerJobSourceCatalog(
   sources: readonly JobSourceCatalogEntry[],
   retiredSources: readonly JobSourceCatalogEntry[] = [],
@@ -33,7 +36,7 @@ export async function registerJobSourceCatalog(
   }
   for (const source of retiredSources) await retireJobSource(source);
   if (sources.length === 0) return 0;
-  const inserted = await db
+  const rows = await db
     .insert(JobSource)
     .values(
       sources.map((source) => ({
@@ -42,11 +45,14 @@ export async function registerJobSourceCatalog(
         nextPollAt: new Date(),
       })),
     )
-    .onConflictDoNothing({
+    .onConflictDoUpdate({
       target: [JobSource.provider, JobSource.boardKeyHash],
+      set: { label: sql`excluded.label` },
+      setWhere: sql`${JobSource.label} <> excluded.label`,
     })
-    .returning({ id: JobSource.id });
-  return inserted.length;
+    // A row this statement inserted has no deleting transaction.
+    .returning({ inserted: sql<boolean>`xmax = 0` });
+  return rows.filter((row) => row.inserted).length;
 }
 
 /** Atomically claim due sources; concurrent cron instances skip locked rows. */

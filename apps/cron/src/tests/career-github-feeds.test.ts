@@ -55,7 +55,7 @@ describe("Career GitHub job feeds", () => {
     });
   });
 
-  it("uses the snapshot's UTC day for ages and prefers explicit dates", () => {
+  it("counts ages back from the club's day and prefers explicit dates", () => {
     const fetchedAt = new Date("2026-03-02T05:00:00Z");
     const result = parseGitHubSnapshot(
       speedyFeed,
@@ -121,10 +121,26 @@ describe("Career GitHub job feeds", () => {
       );
       expect(standalone).toEqual(registered);
       expect(registered.skippedRows).toEqual({ closed: 1 });
-      expect(registered.listings[0]?.postedAt).toEqual(new Date("2026-02-27Z"));
+      expect(registered.listings[0]?.postedAt).toEqual(new Date("2026-02-26Z"));
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("leaves a collapsed location list's count out of its places", () => {
+    const [listing] = parseGitHubJobFeed(
+      markdownFeed,
+      "<table><tr><th>Company</th><th>Role</th><th>Location</th><th>Application</th></tr>" +
+        "<tr><td>Acme</td><td>Intern</td>" +
+        "<td><details><summary><strong>4 locations</strong></summary>Manchester, NH<br>Nashua, NH<br>LA<br>NYC</details></td>" +
+        '<td><a href="https://jobs.example/1">Apply</a></td></tr></table>',
+    );
+    expect(listing?.locationTexts).toEqual([
+      "Manchester, NH",
+      "Nashua, NH",
+      "LA",
+      "NYC",
+    ]);
   });
 
   it("serializes each HTML table link in document order", () => {

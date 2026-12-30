@@ -24,6 +24,22 @@ const AGGREGATOR_HOSTS = new Set([
   "www.speedyapply.com",
 ]);
 
+/** Drops the zero-width characters some feeds insert inside long words. */
+export function stripInvisible(text: string) {
+  return text.replace(/[\u200B\u2060\uFEFF]/g, "");
+}
+
+/**
+ * A company name without the emoji a source adds to flag it ("🔥 Palantir").
+ * Symbols that belong to a name, such as ®, stay.
+ */
+export function cleanCompanyLabel(label: string) {
+  return stripInvisible(label)
+    .replace(/\p{Emoji_Presentation}\uFE0F?/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * Canonical apply URL: https/http only, lowercase host, no tracking params, no
  * duplicate or trailing slashes, no trailing `/apply`. A fragment is dropped
@@ -100,6 +116,61 @@ function onDomain(host: string, domain: string) {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
+/**
+ * Sites that serve one requisition under several links: with or without a title
+ * slug, a locale, or a campaign parameter. `posting` captures the ID from the
+ * path. `perHost` marks IDs that repeat across employers.
+ */
+const POSTING_LINKS: {
+  name: string;
+  domain: string;
+  posting: RegExp;
+  perHost?: boolean;
+}[] = [
+  { name: "amazon", domain: "amazon.jobs", posting: /\/jobs\/(\d+)(?:\/|$)/ },
+  {
+    name: "icims",
+    domain: "icims.com",
+    posting: /\/jobs\/(\d+)(?:\/|$)/,
+    perHost: true,
+  },
+  {
+    name: "oracle",
+    domain: "oraclecloud.com",
+    posting: /\/sites\/[^/]+\/job\/(\d+)(?:\/|$)/,
+    perHost: true,
+  },
+  {
+    name: "smartrecruiters",
+    domain: "smartrecruiters.com",
+    posting: /^\/[^/]+\/(\d{9,})(?:-|\/|$)/,
+  },
+  {
+    name: "breezy",
+    domain: "breezy.hr",
+    posting: /^\/p\/([\da-f]{12})(?:-|$)/,
+  },
+  {
+    name: "jazzhr",
+    domain: "applytojob.com",
+    posting: /^\/apply\/([a-z\d]{10})(?:\/|$)/i,
+    perHost: true,
+  },
+  {
+    name: "jobvite",
+    domain: "jobs.jobvite.com",
+    posting: /\/job\/(o[a-z\d]{7})(?:\/|$)/i,
+  },
+  {
+    name: "recruitee",
+    domain: "recruitee.com",
+    posting: /^\/o\/([^/]+)$/,
+    perHost: true,
+  },
+];
+
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
 /** Employer requisition keys an apply URL proves, strongest first. */
 function atsKeys(url: URL): string[] {
   const host = url.hostname;
@@ -150,8 +221,21 @@ function atsKeys(url: URL): string[] {
       .exec(parts.at(-1) ?? "")?.[1]
       ?.toLowerCase();
     if (tenant && requisition) {
+      // Workday adds "-1" when it posts one requisition again (`R120836-1`).
+      const original = requisition.replace(/(\d{5})-\d{1,2}$/, "$1");
+      keys.push(`ats:workday:${tenant}:${original}`);
       keys.push(`ats:workday:${tenant}:${requisition}`);
     }
+  }
+  for (const { name, domain, posting, perHost } of POSTING_LINKS) {
+    const id = onDomain(host, domain) && posting.exec(url.pathname)?.[1];
+    if (id) keys.push(["ats", name, ...(perHost ? [host] : []), id].join(":"));
+  }
+  // A UUID is unique wherever the employer hosts the page: Pinpoint serves one
+  // posting from both its own domain and the employer's.
+  const [route, last] = parts.slice(-2);
+  if (route && last && POSTING_ROUTE.test(route) && UUID.test(last)) {
+    keys.push(`ats:uuid:${last.toLowerCase()}`);
   }
   return [...new Set(keys)];
 }

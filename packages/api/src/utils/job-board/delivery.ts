@@ -13,12 +13,16 @@ import {
   and,
   asc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
+  lt,
   lte,
   ne,
+  notExists,
   or,
   sql,
 } from "@forge/db";
@@ -680,10 +684,42 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
   if (now.getTime() - job.firstSeenAt.getTime() > STALE_MS) {
     return "More than 48 hours old when delivery reached it.";
   }
+  // A job Forge already knew but never announced, such as one from a silent
+  // first import, isn't new because another feed links to it differently. Two
+  // openings can share a title, so jobs in different states stay apart.
+  const states = db
+    .select({ state: JobLocation.state })
+    .from(JobLocation)
+    .where(and(eq(JobLocation.jobId, job.id), isNotNull(JobLocation.state)));
+  const knownStates = db
+    .select({ state: JobLocation.state })
+    .from(JobLocation)
+    .where(and(eq(JobLocation.jobId, Job.id), isNotNull(JobLocation.state)));
+  const known = and(
+    eq(Job.deliveryState, "suppressed"),
+    lt(Job.firstSeenAt, job.firstSeenAt),
+    // Rolling feeds never close a job, so one no feed lists anymore is stale.
+    gte(Job.lastSeenAt, new Date(now.getTime() - DUPLICATE_WINDOW_MS)),
+    or(
+      notExists(states),
+      notExists(knownStates),
+      exists(
+        db
+          .select({ id: JobLocation.id })
+          .from(JobLocation)
+          .where(
+            and(
+              eq(JobLocation.jobId, Job.id),
+              inArray(JobLocation.state, states),
+            ),
+          ),
+      ),
+    ),
+  );
   // ponytail: exact normalized title only; "Intern" vs "Internship" still
   // posts twice. Widen the normalization if the lead wants a looser match.
   const [duplicate] = await db
-    .select({ id: Job.id })
+    .select({ id: Job.id, state: Job.deliveryState })
     .from(Job)
     .where(
       and(
@@ -691,15 +727,21 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
         eq(Job.companyKey, job.companyKey),
         eq(Job.track, job.track),
         eq(Job.active, true),
-        eq(Job.deliveryState, "sent"),
-        gte(Job.deliveredAt, new Date(now.getTime() - DUPLICATE_WINDOW_MS)),
+        or(
+          and(
+            eq(Job.deliveryState, "sent"),
+            gte(Job.deliveredAt, new Date(now.getTime() - DUPLICATE_WINDOW_MS)),
+          ),
+          known,
+        ),
         sql`${normalizedTitle(Job.title)} = ${normalizedTitle(job.title)}`,
       ),
     )
     .limit(1);
-  return duplicate
+  if (!duplicate) return null;
+  return duplicate.state === "sent"
     ? `Same company, track and title as job ${duplicate.id}, posted in the last 30 days.`
-    : null;
+    : `Same company, track and title as job ${duplicate.id}, which Forge already listed.`;
 }
 
 async function claimJob(now: Date, channels: string[] | null) {

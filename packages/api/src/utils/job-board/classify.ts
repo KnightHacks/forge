@@ -87,7 +87,16 @@ const NEW_GRAD_SIGNAL =
   /\b(?:new grad|new graduate|entry level|early career|graduate|(?:software (?:engineer|developer)) (?:i|1))\b/;
 // "manager" and "lead" are left out: "Product Manager Intern" is a student role.
 const SENIORITY_SIGNAL =
-  /\b(?:senior|sr|staff|principal|director|vp|architect)\b/;
+  /\b(?:senior|sr|staff|principal|director|vp|architect|head of)\b/;
+// Staff who hire students or run their program: "Intern Program Manager",
+// "Early Career Recruiting Lead". Read from the raw title, because punctuation
+// tells them from a student role such as "Intern, Program Manager".
+const STUDENT_PROGRAM_STAFF = new RegExp(
+  String.raw`\b(?:intern(?:ship)?s?|co-?ops?)\s+(?:program(?:me)?s?\s+)?(?:manager|coordinator|director)\b|` +
+    String.raw`\b(?:intern(?:ship)?s?|co-?ops?|early careers?|new grads?|graduates?|university|campus)\s+` +
+    String.raw`(?:recruiter|(?:recruiting|recruitment|talent acquisition)\s+(?:manager|lead|coordinator|specialist|partner|director))\b`,
+  "i",
+);
 
 /**
  * The track for a listing, or null when it isn't a student role. A source
@@ -98,6 +107,7 @@ export function classifyTrack(
   hint?: JOB_BOARD.JobTrack,
 ): JOB_BOARD.JobTrack | null {
   if (hint) return hint;
+  if (STUDENT_PROGRAM_STAFF.test(title)) return null;
   const text = normalizeText(title);
   if (INTERNSHIP_SIGNAL.test(text)) return "internship";
   if (SENIORITY_SIGNAL.test(text)) return null;

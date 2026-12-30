@@ -72,6 +72,63 @@ describe("job identity", () => {
     ).toBe("ats:workday:nvidia:jr1234");
   });
 
+  it.each([
+    [
+      "ats:amazon:10622146",
+      "https://www.amazon.jobs/en/jobs/10622146/software-engineering-intern",
+      "https://www.amazon.jobs/jobs/10622146",
+    ],
+    [
+      "ats:icims:careers-acme.icims.com:1234",
+      "https://careers-acme.icims.com/jobs/1234/software-intern/job?hub=9",
+      "https://careers-acme.icims.com/jobs/1234/job",
+    ],
+    [
+      "ats:oracle:acme.fa.us2.oraclecloud.com:77",
+      "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/77",
+      "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en-US/sites/CX/job/77/?keyword=intern",
+    ],
+    [
+      "ats:smartrecruiters:744000168532854",
+      "https://jobs.smartrecruiters.com/BoschGroup/744000168532854",
+      "https://jobs.smartrecruiters.com/BoschGroup/744000168532854-software-intern?oga=true",
+    ],
+    [
+      "ats:breezy:23a015fea536",
+      "https://acme.breezy.hr/p/23a015fea536",
+      "https://acme.breezy.hr/p/23a015fea536-software-engineer-intern",
+    ],
+    [
+      "ats:jazzhr:acme.applytojob.com:HHSphZTCc2",
+      "https://acme.applytojob.com/apply/HHSphZTCc2",
+      "https://acme.applytojob.com/apply/HHSphZTCc2/Junior-Developer",
+    ],
+    [
+      "ats:jobvite:oB4MAfwL",
+      "https://jobs.jobvite.com/acme/job/oB4MAfwL",
+      "https://jobs.jobvite.com/acme/job/oB4MAfwL?fr=false&nl=1",
+    ],
+    [
+      "ats:uuid:2b2e514b-4709-4897-960d-77909fe33ab8",
+      "https://careers.acme.com/en/postings/2b2e514b-4709-4897-960d-77909fe33ab8",
+      "https://acme.pinpointhq.com/en/postings/2b2e514b-4709-4897-960d-77909fe33ab8?ats=pinpointhq",
+    ],
+    [
+      "ats:workday:acme:r120836",
+      "https://acme.wd3.myworkdayjobs.com/jobs/job/Austin-TX/Intern_R120836",
+      "https://acme.wd3.myworkdayjobs.com/en-US/other/job/Austin-TX/Intern_R120836-1",
+    ],
+  ])("links two addresses of one requisition as %s", (key, first, second) => {
+    expect(keysFor(first)[0]).toBe(key);
+    expect(keysFor(second)[0]).toBe(key);
+  });
+
+  it("keeps the same iCIMS number apart across employers", () => {
+    expect(keysFor("https://careers-acme.icims.com/jobs/1234/job")[0]).not.toBe(
+      keysFor("https://careers-beta.icims.com/jobs/1234/job")[0],
+    );
+  });
+
   it("never uses an aggregator URL as an identity", () => {
     expect(keysFor("https://jobright.ai/jobs/info/abc")).toEqual([SOURCE_KEY]);
   });
@@ -132,8 +189,6 @@ describe("job identity", () => {
       "https://apply.workable.com/acme/j/AB12CD34EF",
       "https://acme.bamboohr.com/careers/123",
       "https://acme.com/careers/software-engineer-intern-123",
-      "https://careers-acme.icims.com/jobs/1234/software-intern/job",
-      "https://www.amazon.jobs/en/jobs/2712345/sde-intern",
       "https://acme.taleo.net/careersection/2/jobdetail.ftl?job=12345",
       "https://acme.com/careers#/jobs/42",
       // The real path still counts when a hash route follows it.
@@ -272,6 +327,31 @@ describe("track and category", () => {
     );
   });
 
+  it("rejects staff who hire students or run their program", () => {
+    for (const title of [
+      "Head of Early Career Recruiting",
+      "Intern Program Manager (12 month contract)",
+      "Internship Coordinator",
+      "Early Career Recruiting Lead",
+      "University Recruiter, New Grad Hiring",
+    ]) {
+      expect(classifyTrack(title)).toBeNull();
+    }
+    for (const title of [
+      "2027 Program Manager Intern",
+      "Intern, Program Manager",
+      "AI Intern - Office of CEO & Head of Product",
+      "Recruiting Intern - AI & Automation",
+      "Product Management Leadership Program Intern",
+    ]) {
+      expect(classifyTrack(title)).toBe("internship");
+    }
+    expect(classifyTrack("Technical Recruiter - New Grad")).toBe("new_grad");
+    expect(classifyTrack("2027 Early Career Technical Program Manager")).toBe(
+      "new_grad",
+    );
+  });
+
   it("TC-006 classifies role categories like CS Job Poster", () => {
     expect(classifyCategory("Software Engineer Intern")).toBe("swe");
     expect(classifyCategory("Machine Learning Intern")).toBe("data_ai");
@@ -364,6 +444,49 @@ describe("locations", () => {
     });
   });
 
+  it("reads a bare LA as Los Angeles", () => {
+    const losAngeles = findUsCity("Los Angeles", "CA");
+    expect(losAngeles).not.toBeNull();
+    expect(parseLocation("LA")).toMatchObject({
+      kind: "city",
+      cityKey: losAngeles?.key,
+      state: "CA",
+    });
+    expect(parseLocation("Louisiana")).toMatchObject({ state: "LA" });
+    expect(parseLocation("Baton Rouge, LA")).toMatchObject({ state: "LA" });
+  });
+
+  it("rejects foreign places with no country or a misleading code", () => {
+    for (const text of [
+      "Tokyo",
+      "Hybrid Paris",
+      "Hong Kong, Hong Kong",
+      "PL-Warsaw-Lixa C",
+      "FI Tampere",
+      "Zürich",
+      "São Paulo",
+      "Alajuela, Costa Rica",
+      "Remote/Europe",
+      // North Holland, Germany and Catalonia, not U.S. states.
+      "Amsterdam, NH",
+      "Berlin, DE",
+      "Barcelona, CT, International (ES)",
+    ]) {
+      expect(isForeignLocation(text)).toBe(true);
+    }
+    for (const text of [
+      "Dublin, OH",
+      "Amsterdam, NY",
+      "Paris, TX",
+      "Panama City, FL",
+      "1350 Amsterdam Ave",
+      "Cambridge",
+      "Washington",
+    ]) {
+      expect(isForeignLocation(text)).toBe(false);
+    }
+  });
+
   it("keeps U.S. places that look foreign", () => {
     for (const text of [
       "ON-SITE - Austin, TX",
@@ -448,6 +571,46 @@ describe("TC-040 state codes and names need a place slot", () => {
 });
 
 describe("prepared listing", () => {
+  it("keeps a bare posted date on its day in club time", () => {
+    const posted = (postedAt: Date) => {
+      const prepared = prepareListing(listing({ postedAt }), source);
+      return prepared.ok ? prepared.listing.postedAt : null;
+    };
+    for (const day of ["2026-01-15", "2026-07-15"]) {
+      const date = posted(new Date(day));
+      expect(
+        date?.toLocaleDateString("en-CA", { timeZone: "America/New_York" }),
+      ).toBe(day);
+    }
+    const exact = new Date("2026-01-15T03:04:05Z");
+    expect(posted(exact)).toEqual(exact);
+  });
+
+  it("cleans emoji, hidden characters and list counts", () => {
+    const prepared = prepareListing(
+      listing({
+        companyLabel: "🔥 Palan\u200Btir",
+        locationTexts: ["4 locationsManchester, NH", "Bos\u200Bton, MA"],
+      }),
+      source,
+    );
+    expect(prepared.ok && prepared.listing).toMatchObject({
+      companyLabel: "Palantir",
+      companyKey: "palantir",
+      locations: [
+        { sourceText: "Manchester, NH", state: "NH" },
+        { sourceText: "Boston, MA", state: "MA" },
+      ],
+    });
+    const registered = prepareListing(
+      listing({ companyLabel: "Geoprobe Systems®" }),
+      source,
+    );
+    expect(registered.ok && registered.listing.companyLabel).toBe(
+      "Geoprobe Systems®",
+    );
+  });
+
   it("rejects listings that are not student roles", () => {
     expect(
       prepareListing(listing({ title: "Staff Engineer" }), source),

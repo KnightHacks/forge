@@ -1,6 +1,7 @@
 import { JOB_BOARD } from "@forge/consts";
 
 import { findUsCity } from "../career/us-cities";
+import { stripInvisible } from "./normalize";
 
 // U.S. scope rules ported from CS Job Poster `utils/feed_normalization.py`
 // (`is_us_location`) and `utils/normalization.py` (`normalize_location`).
@@ -20,6 +21,8 @@ const STATE_NAMES = Object.keys(STATE_CODES_BY_NAME).sort(
 const CITY_ALIASES: Record<string, { city: string; state: string }> = {
   nyc: { city: "New York", state: "NY" },
   sf: { city: "San Francisco", state: "CA" },
+  // Job feeds write a bare "LA" for the city and spell out "Louisiana".
+  la: { city: "Los Angeles", state: "CA" },
 };
 
 // State names and codes are not here: they count only in a place slot (see
@@ -40,18 +43,50 @@ const REMOTE_IN_STATE = /^remote\s*(?:\(\s*([^()]+?)\s*\)|[-\u2013]\s*(.+))$/i;
 // apostrophes, hyphens only inside words ("Winston-Salem NC"). A separator
 // such as " - " or "(" means the text is more than a place.
 const PLACE_NAME = /^[a-z][a-z.' ]*(?:-[a-z][a-z.' ]*)*$/i;
+// Cities feeds send with no country. A name that is just as likely a U.S. place
+// on its own (Cambridge, Vienna, Athens, Melbourne) is left out.
+const FOREIGN_CITIES = [
+  "Toronto|Vancouver|Montreal|Calgary|Ottawa|Edmonton|Kitchener|Winnipeg",
+  "London|Edinburgh|Dublin|Belfast|Paris|Berlin|Munich|Frankfurt|Hamburg",
+  "Stuttgart|Cologne|Dusseldorf|Amsterdam|Rotterdam|Eindhoven|Utrecht|Brussels",
+  "Antwerp|Zurich|Lausanne|Madrid|Barcelona|Lisbon|Milan|Turin",
+  "Stockholm|Gothenburg|Copenhagen|Oslo|Helsinki|Tampere|Espoo|Warsaw|Krakow",
+  "Wroclaw|Gdansk|Prague|Brno|Budapest|Bucharest|Cluj-Napoca|Sofia|Belgrade",
+  "Zagreb|Ljubljana|Bratislava|Vilnius|Riga|Tallinn|Kyiv|Istanbul|Ankara",
+  "Tbilisi|Batumi|Kutaisi|Yerevan|Tel Aviv|Herzliya|Haifa|Dubai|Abu Dhabi|Doha",
+  "Riyadh|Nairobi|Lagos|Cape Town|Johannesburg|Casablanca",
+  "Tokyo|Osaka|Kyoto|Yokohama|Seoul|Beijing|Shanghai|Shenzhen|Guangzhou",
+  "Hangzhou|Hong Kong|Macau|Taipei|Hsinchu|Kuala Lumpur|Jakarta|Bangkok|Hanoi",
+  "Ho Chi Minh City|Manila|Makati|Bangalore|Bengaluru|Hyderabad|Mumbai|Pune",
+  "Chennai|Gurgaon|Gurugram|Noida|New Delhi|Kolkata|Karachi|Lahore|Dhaka",
+  "Sydney|Brisbane|Auckland",
+  "Mexico City|Guadalajara|Monterrey|Bogota|Medellin|Buenos Aires|Sao Paulo",
+  "Rio de Janeiro|Montevideo",
+].join("|");
+const FOREIGN_CITY = new RegExp(`^(?:${FOREIGN_CITIES})$`, "i");
 const FOREIGN = new RegExp(
-  String.raw`\b(?:Canada|Canadian|Toronto|Vancouver|Montreal|Calgary|Ottawa|Edmonton|Kitchener|` +
-    String.raw`United Kingdom|UK|London|India|Germany|France|Ireland|Poland|Singapore|Australia|` +
+  // "1350 Amsterdam Ave" is a U.S. street, not the city.
+  String.raw`\b(?:${FOREIGN_CITIES})\b(?!\s+(?:Ave|Avenue|St|Street|Rd|Road|Blvd)\b)|` +
+    String.raw`\b(?:Canada|Canadian|` +
+    String.raw`Europe|EMEA|APAC|LATAM|Latin America|Asia|` +
+    String.raw`United Kingdom|UK|England|Scotland|India|Germany|France|Ireland|Poland|Singapore|Australia|` +
     String.raw`Netherlands|Spain|Sweden|(?<!New\s)Mexico|Brazil|China|Japan|Taiwan|Israel|Italy|` +
     String.raw`Vietnam|Philippines|Pakistan|Bangladesh|Indonesia|Malaysia|Thailand|South Korea|` +
     String.raw`New Zealand|Portugal|Romania|Ukraine|Russia|Austria|Belgium|Denmark|Finland|Norway|` +
     String.raw`Switzerland|Czechia|Czech Republic|Hungary|Greece|Turkey|United Arab Emirates|UAE|` +
-    String.raw`South Africa|Argentina|Chile|Colombia|Peru|Tbilisi|Batumi|Kutaisi|Republic of Georgia)\b`,
+    String.raw`South Africa|Argentina|Chile|Colombia|Peru|Republic of Georgia|` +
+    String.raw`Armenia|Azerbaijan|Kazakhstan|Lithuania|Latvia|Estonia|Bulgaria|Serbia|Croatia|` +
+    String.raw`Slovenia|Slovakia|Luxembourg|Iceland|Cyprus|Moldova|Belarus|Qatar|Bahrain|` +
+    String.raw`Kuwait|Oman|Saudi Arabia|Egypt|Morocco|Tunisia|Nigeria|Kenya|Ghana|Ethiopia|Uganda|` +
+    String.raw`Costa Rica|Guatemala|Honduras|El Salvador|Nicaragua|Panama(?!\s+City)|Ecuador|` +
+    String.raw`Uruguay|Paraguay|Bolivia|Venezuela|Dominican Republic|` +
+    String.raw`Mauritius|Sri Lanka|Nepal|Cambodia|Mongolia|Macao)\b`,
   "i",
 );
 // Only after a comma: a bare `ON` is usually "ON-SITE", not Ontario.
 const CANADIAN_PROVINCE = /,\s*(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b/;
+// The country as an ISO code, as in "Barcelona, CT, International (ES)".
+const INTERNATIONAL = /\bInternational\s*\((?!US\))[A-Z]{2}\)/;
 const COUNTRY_SUFFIX = /,?\s*\b(?:united states(?: of america)?|usa|us)\.?$/i;
 const COUNTRY_PREFIX = /^(?:united states|usa|us)\s*[,-]\s*/i;
 
@@ -172,10 +207,31 @@ function hasUsEvidence(text: string) {
 }
 
 /**
+ * A foreign city whose region code looks like a state: "Amsterdam, NH" is North
+ * Holland and "Berlin, DE" is Germany. A U.S. city by that name in that state
+ * ("Dublin, OH") or text that names the U.S. is not one.
+ */
+function hasForeignRegionCode(text: string) {
+  const [, city, code] = /^([^,]+),\s*([A-Z]{2})\b/.exec(text) ?? [];
+  return Boolean(
+    city &&
+    code &&
+    STATE_CODES.has(code) &&
+    FOREIGN_CITY.test(city.trim()) &&
+    !findUsCity(city, code) &&
+    !EXPLICIT_US.test(text) &&
+    !US_ABBREVIATION.test(text),
+  );
+}
+
+/**
  * Whether a location's text is explicitly outside the U.S. Any U.S. evidence
  * wins, so "London, KY" and "Austin, TX or Toronto, ON" stay in scope.
  */
-export function isForeignLocation(text: string) {
+export function isForeignLocation(sourceText: string) {
+  // "Zürich" and "São Paulo" match their plain spellings.
+  const text = sourceText.normalize("NFKD").replace(/\p{M}/gu, "").trim();
+  if (INTERNATIONAL.test(text) || hasForeignRegionCode(text)) return true;
   return (
     (FOREIGN.test(text) || CANADIAN_PROVINCE.test(text)) && !hasUsEvidence(text)
   );
@@ -229,6 +285,10 @@ export function parseLocation(sourceText: string): ParsedLocation {
  */
 export function splitLocationTexts(texts: string[]) {
   return texts
+    .map((text) =>
+      // Older imports kept a collapsed list's label: "4 locationsAustin, TX".
+      stripInvisible(text).replace(/^\s*\d+ locations(?=[A-Z])/, ""),
+    )
     .flatMap((text) => text.split(/\s*(?:;|\||\s\/\s|<br\s*\/?>)\s*/i))
     .flatMap((text) => {
       const sides = text.split(/\s+or\s+/);
@@ -238,6 +298,11 @@ export function splitLocationTexts(texts: string[]) {
     })
     .map((text) => text.trim())
     .filter(Boolean);
+}
+
+/** The separate places in these texts, without the ones outside the U.S. */
+export function usLocationTexts(texts: string[]) {
+  return splitLocationTexts(texts).filter((text) => !isForeignLocation(text));
 }
 
 /** Work arrangement implied by the location texts, when they say. */

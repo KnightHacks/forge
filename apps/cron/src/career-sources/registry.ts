@@ -4,12 +4,18 @@ import type { DirectAtsSeedRow } from "./direct-ats";
 import type { JobSourceAdapter } from "./types";
 import { loadCompanyWatchlist } from "./catalog";
 import { COMPANY_JOB_SOURCES } from "./companies";
-import { createDirectAtsSources } from "./direct-ats";
+import {
+  buildDirectAtsBoards,
+  createDirectAtsSources,
+  unsearchedBoardSources,
+} from "./direct-ats";
 import { GITHUB_JOB_FEEDS, parseGitHubSnapshot } from "./github-feeds";
 import { jobrightSource } from "./jobright";
 
 // Keep retired identities here so every deployment can reconcile existing observations.
-export const RETIRED_JOB_SOURCES: readonly JobSourceCatalogEntry[] = [];
+export const RETIRED_JOB_SOURCES: readonly JobSourceCatalogEntry[] = [
+  ...unsearchedBoardSources(buildDirectAtsBoards(loadCompanyWatchlist())),
+];
 
 function githubSources(): JobSourceAdapter[] {
   return GITHUB_JOB_FEEDS.map((feed) => ({

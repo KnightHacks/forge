@@ -5,7 +5,10 @@ import {
   parseCompanyWatchlistCsv,
 } from "../career-sources/catalog";
 import { buildDirectAtsBoards } from "../career-sources/direct-ats";
-import { createJobSources } from "../career-sources/registry";
+import {
+  createJobSources,
+  RETIRED_JOB_SOURCES,
+} from "../career-sources/registry";
 
 describe("Career source catalog", () => {
   it("parses quoted CSV fields and escaped quotes", () => {
@@ -21,6 +24,26 @@ describe("Career source catalog", () => {
         active: "true",
       },
     ]);
+  });
+
+  it("drops the watchlist's priority emoji from company names", () => {
+    const labels = buildDirectAtsBoards(loadCompanyWatchlist()).map(
+      (board) => board.companyLabel,
+    );
+    expect(labels).toEqual(expect.arrayContaining(["Palantir", "Notion"]));
+    expect(labels.filter((label) => label.includes("🔥"))).toEqual([]);
+  });
+
+  it("retires the first-page key of every searched board", () => {
+    const searched = createJobSources().filter(({ source }) =>
+      source.boardKey.startsWith("student-search:"),
+    );
+    expect(new Set(searched.map(({ source }) => source.provider))).toEqual(
+      new Set(["amazon", "oracle"]),
+    );
+    expect(
+      RETIRED_JOB_SOURCES.map((source) => `student-search:${source.boardKey}`),
+    ).toEqual(searched.map(({ source }) => source.boardKey));
   });
 
   it("loads 595 unique supported boards into the default registry", () => {

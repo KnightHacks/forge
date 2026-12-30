@@ -1,3 +1,4 @@
+import { EVENTS } from "@forge/consts";
 import { careerJobListingSchema } from "@forge/validators";
 
 export function validPostedDate(candidate: Date): Date | undefined {
@@ -82,9 +83,12 @@ export function parseRelativePostedDate(
     // A displayed month is approximate. Use a fixed 30-day interval.
     days = Number(age[1]) * (age[2] === "mo" ? 30 : 1);
   }
-  // Relative labels have day precision. UTC midnight avoids inventing a time.
-  const day = new Date(fetchedAt);
-  day.setUTCHours(0, 0, 0, 0);
+  // Relative labels have day precision. Count back from today in club time, so
+  // "today" read in the evening isn't tomorrow, and keep it as a bare date.
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: EVENTS.CALENDAR_TIME_ZONE,
+  }).format(fetchedAt);
+  const day = new Date(today);
   day.setUTCDate(day.getUTCDate() - days);
   return validPostedDate(day);
 }

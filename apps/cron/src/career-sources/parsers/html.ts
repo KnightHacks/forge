@@ -42,6 +42,14 @@ function cellValue(cell: HtmlNode) {
     if ("name" in node && node.name === "br") {
       return "\n";
     }
+    // A long location list is collapsed under its count. The places follow it.
+    if (
+      "name" in node &&
+      node.name === "summary" &&
+      /^\d+ locations?$/i.test(DomUtils.getText(node).trim())
+    ) {
+      return "";
+    }
     if ("children" in node && Array.isArray(node.children)) {
       return node.children.map((child) => serialize(child)).join("");
     }
