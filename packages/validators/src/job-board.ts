@@ -430,6 +430,7 @@ const lossyRowSkipReasons = [
   "invalid_listing",
   "non_object",
   "detail_failed",
+  "page_failed",
 ] as const;
 
 const careerRowSkipReasonSchema = z.enum([

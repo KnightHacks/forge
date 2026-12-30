@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { logger } from "@forge/utils";
 
 import type {
   DirectAtsBoard,
@@ -40,7 +42,64 @@ function listingRecord(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function jobrightPage(start: number, count: number) {
+  return {
+    success: true,
+    result: {
+      jobList: Array.from({ length: count }, (_, index) => ({
+        jobResult: listingRecord({ jobId: `jr-${start + index}` }),
+        companyResult: { companyName: "Acme" },
+      })),
+    },
+  };
+}
+
 describe("Career Jobright source", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("reads three pages of 20 and imports a repeated job once", async () => {
+    // The second page starts one job early, as when a job is posted mid-poll.
+    const postJson = vi
+      .fn()
+      .mockResolvedValueOnce(jobrightPage(0, 20))
+      .mockResolvedValueOnce(jobrightPage(19, 20))
+      .mockResolvedValueOnce(jobrightPage(39, 20));
+
+    const snapshot = await jobrightSource.fetch(mockHttp({ postJson }));
+
+    const requests = postJson.mock.calls.map(([url]) => {
+      const { searchParams } = new URL(url as string);
+      return [searchParams.get("count"), searchParams.get("position")];
+    });
+    expect(requests).toEqual([
+      ["20", "0"],
+      ["20", "20"],
+      ["20", "40"],
+    ]);
+    expect(snapshot.listings).toHaveLength(59);
+    expect(snapshot.skippedRows).toBeUndefined();
+  });
+
+  it("keeps earlier pages and warns when a later page fails", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const postJson = vi
+      .fn()
+      .mockResolvedValueOnce(jobrightPage(0, 20))
+      .mockRejectedValueOnce(new Error("HTTP 400"));
+    const getText = vi.fn(resolved(""));
+
+    const snapshot = await jobrightSource.fetch(
+      mockHttp({ postJson, getText }),
+    );
+
+    expect(snapshot.listings).toHaveLength(20);
+    expect(snapshot.skippedRows).toEqual({ page_failed: 1 });
+    expect(getText).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/position 20 failed.*HTTP 400/),
+    );
+  });
+
   it("maps a visitor window as a rolling inventory", async () => {
     const postJson = vi.fn(
       resolved({
@@ -85,7 +144,8 @@ describe("Career Jobright source", () => {
     expect(postJson).toHaveBeenCalledOnce();
   });
 
-  it("uses the server-rendered fallback and marks its observations degraded", async () => {
+  it("warns, uses the server-rendered fallback and marks its observations degraded", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
     const card = {
       jobResult: listingRecord({
         jobId: "jr-fallback",
@@ -107,6 +167,7 @@ describe("Career Jobright source", () => {
 
     expect(snapshot.inventory).toBe("rolling");
     expect(snapshot.listings[0]?.externalId).toBe("jr-fallback");
+    expect(snapshot.skippedRows).toEqual({ page_failed: 1 });
     expect(snapshot.listings[0]?.postedAt).toEqual(
       new Date("2026-12-19T05:06:44Z"),
     );
@@ -116,6 +177,9 @@ describe("Career Jobright source", () => {
     });
     expect(snapshot.listings[0]?.sourceData).not.toHaveProperty("postedAt");
     expect(getText).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/backup page.*visitor window unavailable/),
+    );
   });
 
   it("skips malformed Jobright cards while retaining valid cards", async () => {
