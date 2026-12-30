@@ -129,20 +129,32 @@ export async function closeExpiredListings(
     tx,
     saved.map((row) => row.jobId),
   );
-  const expired: string[] = [];
-  for (const { id, externalId } of saved) {
+  const dated = saved.flatMap(({ id, externalId }) => {
     const postedAt = postedAtById.get(externalId);
-    if (!postedAt) continue;
-    const [recorded] = await tx
-      .update(JobObservation)
-      .set({ postedAt, lastSeenAt: seenAt })
-      .where(
-        and(eq(JobObservation.id, id), lte(JobObservation.lastSeenAt, seenAt)),
-      )
-      .returning({ id: JobObservation.id });
-    if (recorded) expired.push(id);
-  }
-  return closeObservations(tx, isAnyOf(JobObservation.id, expired));
+    return postedAt ? [{ id, postedAt: postedAt.toISOString() }] : [];
+  });
+  const ids = sql.param(dated.map((row) => row.id));
+  const dates = sql.param(dated.map((row) => row.postedAt));
+  const expired = await tx
+    .update(JobObservation)
+    .set({ postedAt: sql`dated.posted_at`, lastSeenAt: seenAt })
+    .from(
+      sql`unnest(${ids}::uuid[], ${dates}::timestamptz[]) as dated(id, posted_at)`,
+    )
+    .where(
+      and(
+        eq(JobObservation.id, sql`dated.id`),
+        lte(JobObservation.lastSeenAt, seenAt),
+      ),
+    )
+    .returning({ id: JobObservation.id });
+  return closeObservations(
+    tx,
+    isAnyOf(
+      JobObservation.id,
+      expired.map((row) => row.id),
+    ),
+  );
 }
 
 /**

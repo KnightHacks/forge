@@ -16,7 +16,7 @@ import type {
   CareerJobListing,
   CareerJobSourceSnapshot,
 } from "@forge/validators";
-import { sql } from "@forge/db";
+import { desc, sql } from "@forge/db";
 import {
   canRunDatabaseTests,
   provisionDisposableDatabase,
@@ -650,11 +650,30 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
       },
     );
 
-    it("closes a saved job when a full source dates it past the limit", async () => {
-      await run(board([listing()]));
-      const result = await run(board([listing({ postedAt: daysAgo(366) })]));
-      expect(result.deactivated).toBe(1);
-      expect(await jobs()).toMatchObject([{ active: false }]);
+    it("closes saved jobs when a full source dates them past the limit", async () => {
+      const second = {
+        externalId: "row-2",
+        applyUrl: "https://boards.greenhouse.io/acme/jobs/456",
+      };
+      const [first, older] = [daysAgo(366), daysAgo(900)];
+      await run(board([listing(), listing(second)]));
+      const result = await run(
+        board([
+          listing({ postedAt: first }),
+          listing({ ...second, postedAt: older }),
+        ]),
+      );
+      expect(result.deactivated).toBe(2);
+      expect((await jobs()).map((job) => job.active)).toEqual([false, false]);
+      // Each copy keeps its own date.
+      const copies = await client
+        .select()
+        .from(schema.JobObservation)
+        .orderBy(desc(schema.JobObservation.postedAt));
+      expect(copies).toMatchObject([
+        { postedAt: first },
+        { externalId: "row-2", postedAt: older },
+      ]);
     });
 
     it("closes a saved rolling job until the source gives it a newer date", async () => {
