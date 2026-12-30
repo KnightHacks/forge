@@ -22,6 +22,7 @@ import type { ListingRejection, PreparedListing } from "./listing";
 import { prepareListing } from "./listing";
 import { parseLocation, usLocationTexts } from "./locations";
 import {
+  atsKeys,
   cleanCompanyLabel,
   companyKey,
   identityHash,
@@ -130,7 +131,32 @@ async function loadCompanyIds() {
   return ids;
 }
 
-/** The existing job for a listing: by its observation first, then by identity. */
+/**
+ * Jobs of this company whose saved link carries the listing's requisition ID.
+ * A job keeps the identity key it was created with, so one saved before Forge
+ * could read its link's ID doesn't match by key.
+ */
+async function findRequisitionJobs(
+  tx: TransactionDb,
+  listing: PreparedListing,
+) {
+  const keys = new Set(atsKeys(new URL(listing.applyUrl)));
+  if (keys.size === 0) return [];
+  const saved = await tx
+    .select({ id: Job.id, applyUrl: Job.applyUrl })
+    .from(Job)
+    .where(eq(Job.companyKey, listing.companyKey));
+  return saved
+    .filter((job) =>
+      atsKeys(new URL(job.applyUrl)).some((key) => keys.has(key)),
+    )
+    .map((job) => job.id);
+}
+
+/**
+ * The existing job for a listing: by its observation first, then by identity,
+ * then by the requisition ID in its link.
+ */
 async function findJob(
   tx: TransactionDb,
   sourceId: string,
@@ -171,6 +197,17 @@ async function findJob(
     throw new IdentityMismatchError(
       "Job identity key does not match its hash.",
     );
+  }
+  if (jobs.length === 0) {
+    const ids = await findRequisitionJobs(tx, listing);
+    if (ids.length === 0) return undefined;
+    const [job] = await tx
+      .select()
+      .from(Job)
+      .where(inArray(Job.id, ids))
+      .orderBy(Job.id)
+      .for("update");
+    return job;
   }
   // Prefer the job matched by the strongest key.
   return (

@@ -172,7 +172,7 @@ const POSTING_LINKS: {
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /** Employer requisition keys an apply URL proves, strongest first. */
-function atsKeys(url: URL): string[] {
+export function atsKeys(url: URL): string[] {
   const host = url.hostname;
   const parts = url.pathname
     .split("/")

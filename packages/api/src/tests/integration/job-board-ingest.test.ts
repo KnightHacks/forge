@@ -284,6 +284,32 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect((await jobs())[0]?.deliveryState).toBe("suppressed");
   });
 
+  it("recognizes a closed job saved before its link's ID was read", async () => {
+    const applyUrl = "https://www.amazon.jobs/en/jobs/42/software-intern";
+    await run(snapshot([listing({ applyUrl })]));
+    await run(snapshot([], { source: other }));
+    // As when a release retires the board that listed it.
+    await client.update(schema.Job).set({
+      identityKey: `url:${applyUrl}`,
+      active: false,
+      inactiveAt: new Date(0),
+    });
+
+    const relisted = (id: string) =>
+      listing({
+        externalId: id,
+        applyUrl: `https://www.amazon.jobs/jobs/${id}`,
+      });
+    await run(snapshot([relisted("42"), relisted("43")], { source: other }), {
+      internship: INTERN_CHANNEL,
+    });
+
+    const stored = await jobs();
+    expect(stored).toHaveLength(2);
+    const known = stored.find((job) => job.identityKey === `url:${applyUrl}`);
+    expect(known).toMatchObject({ active: true, deliveryState: "suppressed" });
+  });
+
   it("repairs a company name and locations saved under older rules", async () => {
     await run(snapshot([listing({ locationTexts: ["LA", "Austin, TX"] })]));
     const [job] = await jobs();
