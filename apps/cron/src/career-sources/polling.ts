@@ -2,6 +2,7 @@ import type {
   JobDestinations,
   JobSourceCatalogEntry,
   JobSourceClaim,
+  RetiredJobSourceEntry,
 } from "@forge/api/job-board.server";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
 import {
@@ -20,7 +21,7 @@ import { JobSourceFetchError } from "./http";
 interface PollingStore {
   register(
     sources: readonly JobSourceCatalogEntry[],
-    retiredSources: readonly JobSourceCatalogEntry[],
+    retiredSources: readonly RetiredJobSourceEntry[],
   ): Promise<unknown>;
   claimDue(options: {
     workday: "only" | "exclude";
@@ -59,7 +60,7 @@ interface ClaimedSource {
 
 interface PollCareerSourcesOptions {
   adapters: readonly JobSourceAdapter[];
-  retiredSources?: readonly JobSourceCatalogEntry[];
+  retiredSources?: readonly RetiredJobSourceEntry[];
   destinations: JobDestinations;
   http: JobSourceHttp;
   store?: PollingStore;

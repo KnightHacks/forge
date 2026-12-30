@@ -37,6 +37,7 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 - GIVEN Cron already imported the newest page of a large board
 - WHEN a release makes it search the whole board for student roles
 - THEN Cron imports the older openings silently and announces only the ones that appear later
+- AND a post already queued for one of the board's jobs still goes out
 
 ### Requirement: CAREER-002 Preserve application history when a listing closes
 

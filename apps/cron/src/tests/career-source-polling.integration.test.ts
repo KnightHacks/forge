@@ -176,6 +176,46 @@ describe.runIf(canRunDatabaseTests())(
       );
     });
 
+    it("keeps a replaced board's jobs open until its replacement imports", async () => {
+      const old = source("old");
+      const replacement = source("new");
+      const options = { destinations, http: createJobSourceHttp() };
+      const oldSnapshot = snapshot(old, "101");
+      oldSnapshot.listings.push(...snapshot(old, "202").listings);
+      await poll({
+        ...options,
+        adapters: [adapter(old, () => Promise.resolve(oldSnapshot))],
+      });
+      await client.update(Job).set({
+        deliveryState: "pending",
+        deliveryTrack: "internship",
+        discordChannelId: destinations.internship,
+      });
+
+      const fetchNew = vi
+        .fn<JobSourceAdapter["fetch"]>()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(snapshot(replacement, "101"));
+      const handoff = {
+        ...options,
+        adapters: [adapter(replacement, fetchNew)],
+        retiredSources: [{ ...old, replacedBy: replacement.boardKey }],
+      };
+      const activeJobs = () =>
+        client.select().from(Job).where(eq(Job.active, true));
+
+      expect(await poll(handoff)).toMatchObject({ claimed: 1, failed: 1 });
+      expect(await activeJobs()).toHaveLength(2);
+
+      await client.update(JobSource).set({ nextPollAt: new Date(0) });
+      expect(await poll(handoff)).toMatchObject({ claimed: 1, succeeded: 1 });
+      expect(await activeJobs()).toHaveLength(2);
+
+      // The job only the old board listed closes once the new one has run.
+      await poll(handoff);
+      expect(await activeJobs()).toMatchObject([{ deliveryState: "pending" }]);
+    });
+
     it("retires a board while keeping jobs still seen on another board", async () => {
       const retired = source("retired");
       const remaining = source("remaining");

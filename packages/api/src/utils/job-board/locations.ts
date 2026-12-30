@@ -63,7 +63,21 @@ const FOREIGN_CITIES = [
   "Mexico City|Guadalajara|Monterrey|Bogota|Medellin|Buenos Aires|Sao Paulo",
   "Rio de Janeiro|Montevideo",
 ].join("|");
-const FOREIGN_CITY = new RegExp(`^(?:${FOREIGN_CITIES})$`, "i");
+// Country and region codes that feeds write after these cities and that are
+// also state codes: "Berlin, DE" is Germany, "Amsterdam, NH" North Holland.
+const FOREIGN_CITIES_BY_CODE: Record<string, RegExp> = {
+  AR: /^Buenos Aires$/i,
+  CA: /^(?:Toronto|Vancouver|Montreal|Calgary|Ottawa|Edmonton|Kitchener|Winnipeg)$/i,
+  CO: /^(?:Bogota|Medellin)$/i,
+  CT: /^Barcelona$/i,
+  DE: /^(?:Berlin|Munich|Frankfurt|Hamburg|Stuttgart|Cologne|Dusseldorf)$/i,
+  ID: /^Jakarta$/i,
+  IL: /^(?:Tel Aviv|Herzliya|Haifa)$/i,
+  IN: /^(?:Bangalore|Bengaluru|Hyderabad|Mumbai|Pune|Chennai|Gurgaon|Gurugram|Noida|New Delhi|Kolkata)$/i,
+  MA: /^Casablanca$/i,
+  NH: /^Amsterdam$/i,
+  TN: /^Chennai$/i,
+};
 const FOREIGN = new RegExp(
   // "1350 Amsterdam Ave" is a U.S. street, not the city.
   String.raw`\b(?:${FOREIGN_CITIES})\b(?!\s+(?:Ave|Avenue|St|Street|Rd|Road|Blvd)\b)|` +
@@ -207,17 +221,16 @@ function hasUsEvidence(text: string) {
 }
 
 /**
- * A foreign city whose region code looks like a state: "Amsterdam, NH" is North
- * Holland and "Berlin, DE" is Germany. A U.S. city by that name in that state
- * ("Dublin, OH") or text that names the U.S. is not one.
+ * A foreign city whose country or region code looks like a state. Text that
+ * names the U.S. is not one, and neither is a town in another state, which the
+ * city table may lack ("Berlin, CT").
  */
 function hasForeignRegionCode(text: string) {
   const [, city, code] = /^([^,]+),\s*([A-Z]{2})\b/.exec(text) ?? [];
   return Boolean(
     city &&
     code &&
-    STATE_CODES.has(code) &&
-    FOREIGN_CITY.test(city.trim()) &&
+    ownValue(FOREIGN_CITIES_BY_CODE, code)?.test(city.trim()) &&
     !findUsCity(city, code) &&
     !EXPLICIT_US.test(text) &&
     !US_ABBREVIATION.test(text),

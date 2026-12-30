@@ -19,6 +19,7 @@ import {
 
 import type { TransactionDb } from "../db";
 import type { ListingRejection, PreparedListing } from "./listing";
+import type { ParsedLocation } from "./locations";
 import { prepareListing } from "./listing";
 import { parseLocation, usLocationTexts } from "./locations";
 import {
@@ -28,6 +29,12 @@ import {
   identityHash,
   preferredApplyUrl,
 } from "./normalize";
+
+/** A board Cron no longer polls. */
+export type RetiredJobSourceEntry = CareerJobSourceSnapshot["source"] & {
+  /** The board key, from the same provider, that lists these jobs now. */
+  replacedBy?: string;
+};
 
 /** Discord channel per track, read by cron from the Career config keys (#648). */
 export type JobDestinations = Partial<
@@ -345,6 +352,7 @@ async function ingestListing(
     }
 
     const known = new Set<string>();
+    const repaired: ParsedLocation[] = [];
     const stored = await tx
       .select()
       .from(JobLocation)
@@ -352,9 +360,10 @@ async function ingestListing(
     for (const row of stored) {
       // Reread rows saved under older location rules, so a fix reaches jobs
       // Forge already has.
-      const [text, ...rest] = usLocationTexts([row.sourceText]);
-      if (text !== row.sourceText || rest.length > 0) {
+      const texts = usLocationTexts([row.sourceText]);
+      if (texts.length !== 1 || texts[0] !== row.sourceText) {
         await tx.delete(JobLocation).where(eq(JobLocation.id, row.id));
+        repaired.push(...texts.map(parseLocation));
         continue;
       }
       known.add(row.sourceText);
@@ -366,7 +375,7 @@ async function ingestListing(
           .where(eq(JobLocation.id, row.id));
       }
     }
-    const additions = listing.locations.filter((location) => {
+    const additions = [...listing.locations, ...repaired].filter((location) => {
       if (known.has(location.sourceText)) return false;
       known.add(location.sourceText);
       return true;
@@ -453,10 +462,16 @@ async function closeMissing(
   return deactivated.length;
 }
 
-/** Disable polling and withdraw only this board's observations in one transaction. */
-export async function retireJobSource(
-  source: CareerJobSourceSnapshot["source"],
-) {
+/**
+ * Disable polling and withdraw only this board's observations in one
+ * transaction. A board that another key replaces keeps its observations until
+ * the replacement's first import, or its jobs would close in between and their
+ * queued posts would be dropped.
+ */
+export async function retireJobSource({
+  replacedBy,
+  ...source
+}: RetiredJobSourceEntry) {
   await db.transaction(async (tx) => {
     // Reserve the disabled identity even if an older build has yet to register it.
     await tx
@@ -489,6 +504,18 @@ export async function retireJobSource(
           leaseExpiresAt: null,
         })
         .where(eq(JobSource.id, row.id));
+    }
+    if (replacedBy) {
+      const [replacement] = await tx
+        .select({ lastSuccessAt: JobSource.lastSuccessAt })
+        .from(JobSource)
+        .where(
+          and(
+            eq(JobSource.provider, source.provider),
+            eq(JobSource.boardKeyHash, identityHash(replacedBy)),
+          ),
+        );
+      if (!replacement?.lastSuccessAt) return;
     }
     await closeMissing(tx, row.id, new Date(), null);
   });

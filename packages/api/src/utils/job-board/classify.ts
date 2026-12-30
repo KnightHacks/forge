@@ -97,6 +97,10 @@ const STUDENT_PROGRAM_STAFF = new RegExp(
     String.raw`(?:recruiter|(?:recruiting|recruitment|talent acquisition)\s+(?:manager|lead|coordinator|specialist|partner|director))\b`,
   "i",
 );
+// A student who works on that team: "University Recruiter Intern", "Intern,
+// Campus Recruiter". Not "University Recruiter, Intern Programs".
+const RECRUITING_INTERN =
+  /^(?:.*\s)?(?:intern|internship|co-?op)\s*[,:(\u2013-]|(?:recruiter|manager|lead|coordinator|specialist|partner|director)\b.*\b(?:intern|internship|co-?op)\s*(?:$|[,:()\u2013-])/i;
 
 /**
  * The track for a listing, or null when it isn't a student role. A source
@@ -107,7 +111,9 @@ export function classifyTrack(
   hint?: JOB_BOARD.JobTrack,
 ): JOB_BOARD.JobTrack | null {
   if (hint) return hint;
-  if (STUDENT_PROGRAM_STAFF.test(title)) return null;
+  if (STUDENT_PROGRAM_STAFF.test(title) && !RECRUITING_INTERN.test(title)) {
+    return null;
+  }
   const text = normalizeText(title);
   if (INTERNSHIP_SIGNAL.test(text)) return "internship";
   if (SENIORITY_SIGNAL.test(text)) return null;

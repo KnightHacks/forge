@@ -4,6 +4,7 @@ import { and, asc, eq, isNull, lt, lte, ne, or, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import { JobSource } from "@forge/db/schemas/job-board";
 
+import type { RetiredJobSourceEntry } from "./ingest";
 import { retireJobSource } from "./ingest";
 
 export interface JobSourceCatalogEntry {
@@ -22,7 +23,7 @@ const POLL_TICK_TOLERANCE_MS = 5_000;
  */
 export async function registerJobSourceCatalog(
   sources: readonly JobSourceCatalogEntry[],
-  retiredSources: readonly JobSourceCatalogEntry[] = [],
+  retiredSources: readonly RetiredJobSourceEntry[] = [],
 ) {
   const activeKeys = new Set(
     sources.map(({ provider, boardKey }) => `${provider}\0${boardKey}`),

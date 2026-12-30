@@ -328,6 +328,7 @@ export function unsearchedBoardSources(boards: readonly DirectAtsBoard[]) {
       provider: board.provider,
       boardKey: board.token,
       label: `${board.companyLabel} careers`,
+      replacedBy: boardKey(board),
     }));
 }
 

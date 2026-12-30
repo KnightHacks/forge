@@ -334,6 +334,8 @@ describe("track and category", () => {
       "Internship Coordinator",
       "Early Career Recruiting Lead",
       "University Recruiter, New Grad Hiring",
+      "University Recruiter, Intern Programs",
+      "Internship Program Manager - Early Careers",
     ]) {
       expect(classifyTrack(title)).toBeNull();
     }
@@ -342,6 +344,9 @@ describe("track and category", () => {
       "Intern, Program Manager",
       "AI Intern - Office of CEO & Head of Product",
       "Recruiting Intern - AI & Automation",
+      "Campus Recruiting Coordinator Intern",
+      "University Recruiter Intern (Summer 2027)",
+      "Intern, Campus Recruiter",
       "Product Management Leadership Program Intern",
     ]) {
       expect(classifyTrack(title)).toBe("internship");
@@ -470,12 +475,17 @@ describe("locations", () => {
       // North Holland, Germany and Catalonia, not U.S. states.
       "Amsterdam, NH",
       "Berlin, DE",
+      "Toronto, CA",
+      "Tel Aviv, IL",
+      "Bangalore, IN",
       "Barcelona, CT, International (ES)",
     ]) {
       expect(isForeignLocation(text)).toBe(true);
     }
     for (const text of [
       "Dublin, OH",
+      // A town the city table lacks.
+      "Berlin, CT",
       "Amsterdam, NY",
       "Paris, TX",
       "Panama City, FL",

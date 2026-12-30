@@ -684,9 +684,10 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
   if (now.getTime() - job.firstSeenAt.getTime() > STALE_MS) {
     return "More than 48 hours old when delivery reached it.";
   }
-  // A job Forge already knew but never announced, such as one from a silent
-  // first import, isn't new because another feed links to it differently. Two
+  // A job Forge already lists, announced or from a silent first import, isn't
+  // new because another feed links to it differently. Two
   // openings can share a title, so jobs in different states stay apart.
+  const windowStart = new Date(now.getTime() - DUPLICATE_WINDOW_MS);
   const states = db
     .select({ state: JobLocation.state })
     .from(JobLocation)
@@ -696,10 +697,10 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
     .from(JobLocation)
     .where(and(eq(JobLocation.jobId, Job.id), isNotNull(JobLocation.state)));
   const known = and(
-    eq(Job.deliveryState, "suppressed"),
+    inArray(Job.deliveryState, ["sent", "suppressed"]),
     lt(Job.firstSeenAt, job.firstSeenAt),
     // Rolling feeds never close a job, so one no feed lists anymore is stale.
-    gte(Job.lastSeenAt, new Date(now.getTime() - DUPLICATE_WINDOW_MS)),
+    gte(Job.lastSeenAt, windowStart),
     or(
       notExists(states),
       notExists(knownStates),
@@ -719,7 +720,7 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
   // ponytail: exact normalized title only; "Intern" vs "Internship" still
   // posts twice. Widen the normalization if the lead wants a looser match.
   const [duplicate] = await db
-    .select({ id: Job.id, state: Job.deliveryState })
+    .select({ id: Job.id, deliveredAt: Job.deliveredAt })
     .from(Job)
     .where(
       and(
@@ -728,10 +729,7 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
         eq(Job.track, job.track),
         eq(Job.active, true),
         or(
-          and(
-            eq(Job.deliveryState, "sent"),
-            gte(Job.deliveredAt, new Date(now.getTime() - DUPLICATE_WINDOW_MS)),
-          ),
+          and(eq(Job.deliveryState, "sent"), gte(Job.deliveredAt, windowStart)),
           known,
         ),
         sql`${normalizedTitle(Job.title)} = ${normalizedTitle(job.title)}`,
@@ -739,7 +737,7 @@ async function suppressionReason(job: DeliveryJob, now: Date) {
     )
     .limit(1);
   if (!duplicate) return null;
-  return duplicate.state === "sent"
+  return duplicate.deliveredAt && duplicate.deliveredAt >= windowStart
     ? `Same company, track and title as job ${duplicate.id}, posted in the last 30 days.`
     : `Same company, track and title as job ${duplicate.id}, which Forge already listed.`;
 }

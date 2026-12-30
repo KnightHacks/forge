@@ -488,7 +488,7 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
     });
   });
 
-  describe("a job Forge listed without announcing", () => {
+  describe("a job Forge already listed", () => {
     const TITLE = "Software Engineer Intern";
     const DAY = 24 * 3_600_000;
 
@@ -528,6 +528,24 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
       expect(result.suppressed).toBe(1);
       expect(gateway.post).not.toHaveBeenCalled();
       expect((await reload(copy.id))?.deliveryError).toContain(original.id);
+    });
+
+    it("isn't new again when it was posted long ago and is still listed", async () => {
+      const original = await known("FL", {
+        deliveryState: "sent",
+        deliveredAt: new Date(NOW.getTime() - 31 * DAY),
+        discordMessageId: "555555555555555555",
+      });
+      const copy = await insertJob({ title: TITLE });
+      await place(copy.id, "FL");
+      const { gateway } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(gateway.post).not.toHaveBeenCalled();
+      expect((await reload(copy.id))?.deliveryError).toBe(
+        `Same company, track and title as job ${original.id}, which Forge already listed.`,
+      );
     });
 
     it.each([

@@ -1,4 +1,4 @@
-import type { JobSourceCatalogEntry } from "@forge/api/job-board.server";
+import type { RetiredJobSourceEntry } from "@forge/api/job-board.server";
 
 import type { DirectAtsSeedRow } from "./direct-ats";
 import type { JobSourceAdapter } from "./types";
@@ -13,7 +13,7 @@ import { GITHUB_JOB_FEEDS, parseGitHubSnapshot } from "./github-feeds";
 import { jobrightSource } from "./jobright";
 
 // Keep retired identities here so every deployment can reconcile existing observations.
-export const RETIRED_JOB_SOURCES: readonly JobSourceCatalogEntry[] = [
+export const RETIRED_JOB_SOURCES: readonly RetiredJobSourceEntry[] = [
   ...unsearchedBoardSources(buildDirectAtsBoards(loadCompanyWatchlist())),
 ];
 

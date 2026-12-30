@@ -310,6 +310,21 @@ describe.skipIf(!canRunDatabaseTests())("job board ingestion", () => {
     expect(known).toMatchObject({ active: true, deliveryState: "suppressed" });
   });
 
+  it("keeps the place inside a repaired location the source no longer sends", async () => {
+    await run(snapshot([listing({ locationTexts: ["Austin, TX"] })]));
+    await client.update(schema.JobLocation).set({
+      sourceText: "4 locationsAustin, TX",
+      kind: "state",
+      cityKey: null,
+    });
+
+    await run(snapshot([listing({ locationTexts: [] })]));
+
+    expect(await client.select().from(schema.JobLocation)).toMatchObject([
+      { sourceText: "Austin, TX", state: "TX" },
+    ]);
+  });
+
   it("repairs a company name and locations saved under older rules", async () => {
     await run(snapshot([listing({ locationTexts: ["LA", "Austin, TX"] })]));
     const [job] = await jobs();
