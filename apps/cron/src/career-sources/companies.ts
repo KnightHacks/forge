@@ -125,8 +125,15 @@ const IBM_PAYLOAD = {
   ],
 };
 
+const ibmIdentity = {
+  provider: "company_api",
+  boardKey: "ibm",
+  label: "IBM Careers",
+};
+
 const ibmSource: JobSourceAdapter = {
   id: "company-api:ibm",
+  source: ibmIdentity,
   async fetch(http) {
     const payload = await http.postJson(IBM_URL, IBM_PAYLOAD, {
       headers: {
@@ -155,11 +162,7 @@ const ibmSource: JobSourceAdapter = {
       }
       return [listing];
     });
-    return makeSnapshot(
-      { provider: "company_api", boardKey: "ibm", label: "IBM Careers" },
-      listings,
-      "rolling",
-    );
+    return makeSnapshot(ibmIdentity, listings, "rolling");
   },
 };
 
@@ -177,8 +180,15 @@ function microsoftPage(payload: unknown) {
   return { positions, count: payload.data.count };
 }
 
+const microsoftIdentity = {
+  provider: "company_api",
+  boardKey: "microsoft",
+  label: "Microsoft Careers",
+};
+
 const microsoftSource: JobSourceAdapter = {
   id: "company-api:microsoft",
+  source: microsoftIdentity,
   async fetch(http) {
     const listings: RawCareerJobListing[] = [];
     for (const seniority of ["Intern", "Recent Graduate"]) {
@@ -220,15 +230,7 @@ const microsoftSource: JobSourceAdapter = {
           break;
       }
     }
-    return makeSnapshot(
-      {
-        provider: "company_api",
-        boardKey: "microsoft",
-        label: "Microsoft Careers",
-      },
-      listings,
-      "rolling",
-    );
+    return makeSnapshot(microsoftIdentity, listings, "rolling");
   },
 };
 
@@ -246,8 +248,15 @@ function nvidiaPage(payload: unknown) {
   return { positions, count: payload.data.count };
 }
 
+const nvidiaIdentity = {
+  provider: "company_api",
+  boardKey: "nvidia",
+  label: "NVIDIA Careers",
+};
+
 const nvidiaSource: JobSourceAdapter = {
   id: "company-api:nvidia",
+  source: nvidiaIdentity,
   async fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot> {
     const listings: RawCareerJobListing[] = [];
     const seen = new Set<string>();
@@ -320,11 +329,7 @@ const nvidiaSource: JobSourceAdapter = {
         break;
       }
     }
-    return makeSnapshot(
-      { provider: "company_api", boardKey: "nvidia", label: "NVIDIA Careers" },
-      listings,
-      "rolling",
-    );
+    return makeSnapshot(nvidiaIdentity, listings, "rolling");
   },
 };
 

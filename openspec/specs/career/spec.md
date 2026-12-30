@@ -18,6 +18,12 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 - WHEN another source reports the same opening
 - THEN Blade shows one listing and Cron sends no duplicate announcement
 
+#### Scenario: CAREER-001-S2 A worker loses its source lease during a poll
+
+- GIVEN a scheduled worker is fetching a source and its lease expires
+- WHEN a second worker claims the source before the first worker writes its snapshot
+- THEN the first worker cannot change listings, observations, or the source baseline
+
 ### Requirement: CAREER-002 Preserve application history when a listing closes
 
 Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications.
@@ -39,6 +45,27 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - GIVEN a source returns readable openings alongside rows that may hide valid openings
 - WHEN Cron imports the readable openings
 - THEN Forge retains unseen observations and defers an unfinished silent baseline until a usable run without lossy skips
+
+#### Scenario: CAREER-002-S4 Workday asks Cron to slow down
+
+- GIVEN several Workday boards are due for polling
+- WHEN Workday returns a rate limit response
+- THEN Cron pauses further Workday polls and continues processing other providers
+- AND the failed board cannot be claimed by another worker before its persisted retry time, which honors the provider's full Retry-After delay
+
+#### Scenario: CAREER-002-S5 A board is retired from the Career catalog
+
+- GIVEN a board has open observations and some of its jobs also appear on another board
+- WHEN the catalog marks that board retired and Cron runs
+- THEN Forge disables polling for the retired board and closes its observations
+- AND jobs with another open observation stay active while closed jobs remain available on existing applications
+
+#### Scenario: CAREER-002-S6 A source finishes after the scheduled tick begins
+
+- GIVEN Cron claims a source with the default 15-minute interval
+- WHEN the poll succeeds or fails
+- THEN the next 15-minute tick can claim the source even if it starts a few seconds early, unless a provider retry delay is still in effect
+- AND Cron measures any provider retry delay from the failure time
 
 ### Requirement: CAREER-003 Keep interview progress under Member control
 

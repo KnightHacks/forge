@@ -1,6 +1,7 @@
 import { alumniAssign } from "./crons/alumni-assign";
 import { capybara, cat, duck, goat } from "./crons/animals";
 import { backupFilteredDb } from "./crons/backup-filtered-db";
+import { careerSourcePolling } from "./crons/career-source-polling";
 import { discordArchive } from "./crons/discord-archive";
 import { emailDelivery } from "./crons/email-delivery";
 import { eventPublication } from "./crons/event-publication";
@@ -22,6 +23,7 @@ duck.schedule();
 goat.schedule();
 
 backupFilteredDb.schedule();
+careerSourcePolling.schedule();
 discordArchive.schedule();
 
 leetcode.schedule();

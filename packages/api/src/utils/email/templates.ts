@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 
 import type { VisualEmailDocument } from "@forge/email";
+import type { emailSaveTemplateSchema } from "@forge/validators";
 import { and, desc, eq, inArray, isNull, ne, sql } from "@forge/db";
 import { db } from "@forge/db/client";
 import {
@@ -15,7 +16,6 @@ import {
   compileVisualEmailTemplate,
 } from "@forge/email";
 import { formatHackathonDate } from "@forge/email/fields";
-import { emailSaveTemplateSchema } from "@forge/validators";
 
 import type { AuditActor } from "../audit/service";
 import type { WriteDb } from "../db";

@@ -85,8 +85,12 @@ export const CONFIG_KEY_CONSUMERS = {
   ],
   log_channel: ["Blade admin action log embeds"],
   recruiting_channel: ["Recruiting notifications posted by form callbacks"],
-  career_internship_channel: [],
-  career_new_grad_channel: [],
+  career_internship_channel: [
+    "Required by Career polling to save pending internship destinations",
+  ],
+  career_new_grad_channel: [
+    "Required by Career polling to save pending new-grad destinations",
+  ],
   career_source_health_channel: [],
   career_internship_digest_role: [
     "Internship digest subscriptions and role repair",

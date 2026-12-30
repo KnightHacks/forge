@@ -228,7 +228,7 @@ describe("discordConfig procedures (TC-002, TC-019)", () => {
     expect(result.rows[kinds.indexOf("role")]?.key).toBe("officer_role");
   });
 
-  it("shows the digest role consumers and keeps unread keys empty", async () => {
+  it("shows the Career consumers and keeps unread keys empty", async () => {
     mocks.permissionRows = [{ permissions: permissionBitstring("IS_OFFICER") }];
 
     const result = await createCaller().list();
@@ -237,8 +237,6 @@ describe("discordConfig procedures (TC-002, TC-019)", () => {
       .map((row) => row.key);
 
     expect(inert).toEqual([
-      "career_internship_channel",
-      "career_new_grad_channel",
       "career_source_health_channel",
       "officer_role",
       "admin_role",
@@ -252,7 +250,9 @@ describe("discordConfig procedures (TC-002, TC-019)", () => {
         .sort(),
     ).toEqual([
       "alumni_role",
+      "career_internship_channel",
       "career_internship_digest_role",
+      "career_new_grad_channel",
       "career_new_grad_digest_role",
       "design_director_role",
       "development_director_role",

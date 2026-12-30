@@ -2,6 +2,22 @@
 
 Start in the [feature map](features.md) for the implementation and tests. Follow the failure branch as well as the successful one. The linked specs cover exceptions.
 
+## Career source polling
+
+[CAREER-001 and CAREER-002](../../openspec/specs/career/spec.md)
+
+```mermaid
+flowchart TD
+  A[Scheduled tick] --> R[Reconcile explicit catalog retirements]
+  R --> B[Claim a due source before fetching]
+  B --> C[Fetch and parse]
+  C -->|Usable result and valid lease| D[Ingest readable listings and log row skips]
+  C -->|Lease lost before ingest| G[Skip the snapshot]
+  D -->|Lease lost during ingest| H[Stop ingesting and retain already committed listings]
+  C -->|Workday 429| E[Record the failure and pause Workday]
+  C -->|Other fetch failure| F[Record the source failure and continue]
+```
+
 ## Hacker applications
 
 [HACK-APP-003](../../openspec/specs/hacker-applications/spec.md) · [Check-in](../../openspec/specs/hackathon-attendance/spec.md) · [Last-place model](README.md#the-last-place)

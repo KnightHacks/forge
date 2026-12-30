@@ -600,6 +600,7 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
   };
   return {
     id: sourceId(board),
+    source,
     async fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot> {
       let payload: unknown;
       const skippedRows: CareerRowSkipCounts = {};

@@ -4,6 +4,8 @@ import { TRPCError } from "@trpc/server";
 import type { PersonalizationField } from "@forge/email";
 import type {
   EmailAudienceDefinition,
+  emailConfirmSendSchema,
+  emailPreviewSendSchema,
   EmailSendContent,
 } from "@forge/validators";
 import { and, eq, sql } from "@forge/db";
@@ -21,10 +23,6 @@ import {
 } from "@forge/db/schemas/knight-hacks";
 import { getDefaultEmailProviderGateway } from "@forge/email";
 import { formatHackathonDate } from "@forge/email/fields";
-import {
-  emailConfirmSendSchema,
-  emailPreviewSendSchema,
-} from "@forge/validators";
 
 import type { AuditActor } from "../audit/service";
 import type { EmailSendStatus } from "./delivery";
