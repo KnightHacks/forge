@@ -40,7 +40,6 @@ import {
 } from "@forge/utils/discord-config";
 
 import { nodeEnv } from "../../env";
-import { readCompanyImage } from "../career/company-image";
 import { findAlertRecipientsForJob } from "./alert-matching";
 import { classifySeasons } from "./classify";
 import { reconcileDigestRole } from "./digest-subscriptions";
@@ -186,7 +185,11 @@ const discordGateway: JobDeliveryGateway = {
       .select({ objectName: Company.logoObjectName })
       .from(Company)
       .where(eq(Company.id, companyId));
-    const image = await readCompanyImage(companyId, company?.objectName);
+    if (!company?.objectName) return null;
+
+    // Polling shares this entry point and does not need the MinIO client.
+    const { readCompanyImage } = await import("../career/company-image");
+    const image = await readCompanyImage(companyId, company.objectName);
     return image
       ? { name: `company-logo.${image.extension}`, data: image.data }
       : null;
