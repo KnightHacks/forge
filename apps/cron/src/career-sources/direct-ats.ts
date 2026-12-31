@@ -49,6 +49,59 @@ export interface DirectAtsSeedRow {
 
 const SMARTRECRUITERS_DETAIL_BATCH_SIZE = 5;
 
+/**
+ * Oracle and Amazon boards list thousands of jobs, so their newest page rarely
+ * holds a student role. Search for student roles instead. Matches rank by
+ * relevance and include unrelated jobs ("internal"), which ingestion rejects.
+ */
+interface StudentSearch {
+  pageSize: number;
+  queries: readonly string[];
+  url: (token: string, query: string, limit: number, offset: number) => string;
+  /** How many jobs match, when the payload says. */
+  total: (payload: unknown) => unknown;
+}
+const STUDENT_SEARCHES: Partial<Record<DirectAtsProvider, StudentSearch>> = {
+  oracle: {
+    url(token, query, limit, offset) {
+      const { host, site } = JSON.parse(token) as {
+        host: string;
+        site: string;
+      };
+      return `https://${host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList&finder=findReqs;siteNumber=${encodeURIComponent(site)},${query},limit=${limit},offset=${offset}`;
+    },
+    total(payload) {
+      const items = isRecord(payload) ? payload.items : undefined;
+      return Array.isArray(items) && isRecord(items[0])
+        ? items[0].TotalJobsCount
+        : undefined;
+    },
+    pageSize: 200,
+    queries: [
+      "intern",
+      "internship",
+      "co-op",
+      "graduate",
+      "entry level",
+      "early career",
+    ].map((keyword) => `keyword=${encodeURIComponent(keyword)}`),
+  },
+  amazon: {
+    url: (_token, query, limit, offset) =>
+      `https://www.amazon.jobs/en/search.json?${query}&offset=${offset}&result_limit=${limit}`,
+    total: (payload) => (isRecord(payload) ? payload.hits : undefined),
+    pageSize: 100,
+    queries: [
+      "is_intern%5B%5D=1",
+      "base_query=intern",
+      "base_query=graduate",
+      "base_query=early%20career",
+    ].map((query) => `${query}&normalized_country_code%5B%5D=USA&sort=recent`),
+  },
+};
+/** A guard for a vague search on a huge board; later matches are noise. */
+const MAX_SEARCH_PAGES = 3;
+
 const CURATED_BOARDS: readonly DirectAtsBoard[] = [
   {
     companyLabel: "Anduril",
@@ -215,7 +268,10 @@ export function buildDirectAtsBoards(
     const candidate = {
       board: {
         ...target,
-        companyLabel: row.company.trim(),
+        // The watchlist marks priority employers with an emoji in the name.
+        companyLabel: row.company
+          .replace(/\p{Emoji_Presentation}\uFE0F?/gu, "")
+          .trim(),
         careersUrl: row.careersUrl.trim(),
       },
       tier: tierRank(row.tier),
@@ -254,6 +310,28 @@ export function sourceId(board: DirectAtsBoard) {
   return `direct-${board.provider}-${digest}`;
 }
 
+/**
+ * A searched board has its own key, so its wider first import is silent. The
+ * key it had when Cron read only the newest page is retired in `registry.ts`.
+ */
+function boardKey(board: DirectAtsBoard) {
+  return STUDENT_SEARCHES[board.provider]
+    ? `student-search:${board.token}`
+    : board.token;
+}
+
+/** Keys from before student searches, for the retirement list. */
+export function unsearchedBoardSources(boards: readonly DirectAtsBoard[]) {
+  return boards
+    .filter((board) => STUDENT_SEARCHES[board.provider])
+    .map((board) => ({
+      provider: board.provider,
+      boardKey: board.token,
+      label: `${board.companyLabel} careers`,
+      replacedBy: boardKey(board),
+    }));
+}
+
 function requestUrl(board: DirectAtsBoard) {
   const token = encodeURIComponent(board.token);
   switch (board.provider) {
@@ -273,18 +351,15 @@ function requestUrl(board: DirectAtsBoard) {
       };
       return `https://${data.host}/wday/cxs/${data.tenant}/${data.site}/jobs`;
     }
-    case "oracle": {
-      const data = JSON.parse(board.token) as { host: string; site: string };
-      return `https://${data.host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList&finder=findReqs;siteNumber=${encodeURIComponent(data.site)},limit=20,offset=0`;
-    }
+    case "oracle":
+    case "amazon":
+      throw new Error(`${board.provider} uses its student searches.`);
     case "optiver":
       return board.token;
     case "bytedance":
       return "https://jobs.bytedance.com/api/v1/public/supplier/search/job/posts";
     case "rippling":
       return "https://api.rippling.com/platform/api/ats/v1/board/rippling/jobs";
-    case "amazon":
-      return "https://www.amazon.jobs/en/search.json";
   }
 }
 
@@ -337,6 +412,26 @@ function rowsForProvider(
     throw new Error(`${provider} payload has no supported job list.`);
   }
   return rows;
+}
+
+/** Amazon sends each place as a JSON string with a readable name inside. */
+function amazonLocations(item: Record<string, unknown>) {
+  const places = Array.isArray(item.locations) ? item.locations : [];
+  const names = places.flatMap((place) => {
+    if (typeof place !== "string") return [];
+    try {
+      const parsed: unknown = JSON.parse(place);
+      const name = isRecord(parsed)
+        ? firstString(parsed, ["normalizedLocation", "location"])
+        : "";
+      return name ? [name] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (names.length > 0) return [...new Set(names)];
+  const name = firstString(item, ["normalized_location", "location"]);
+  return name ? [name] : [];
 }
 
 function normalizeAtsItem(
@@ -443,6 +538,9 @@ function normalizeAtsItem(
     title: firstString(item, ["title", "Title", "text", "name"]),
     applyUrl: applicationUrl,
     location,
+    ...(board.provider === "amazon"
+      ? { locationTexts: amazonLocations(item) }
+      : {}),
     ...(board.provider === "ashby"
       ? {
           locationTexts: [
@@ -478,6 +576,37 @@ function normalizeAtsItem(
   });
   if (!listing) return undefined;
   return { ...listing, sourceData: item };
+}
+
+/** Every distinct row the board's student searches return. */
+async function searchedRows(
+  board: DirectAtsBoard,
+  { pageSize, queries, total, url }: StudentSearch,
+  http: JobSourceHttp,
+): Promise<unknown[]> {
+  const rows = new Map<string, unknown>();
+  for (const query of queries) {
+    for (let page = 0; page < MAX_SEARCH_PAGES; page++) {
+      const payload = await http.getJson(
+        url(board.token, query, pageSize, page * pageSize),
+        { headers: { Accept: "application/json" } },
+      );
+      const found = rowsForProvider(payload, board.provider);
+      for (const row of found) {
+        const id = isRecord(row) ? firstString(row, ["Id", "id"]) : "";
+        rows.set(id || JSON.stringify(row), row);
+      }
+      // Oracle drops repeats after cutting a page, so a short page isn't
+      // always the last one. Trust the count when there is one.
+      const matches = total(payload);
+      const last =
+        typeof matches === "number"
+          ? (page + 1) * pageSize >= matches
+          : found.length < pageSize;
+      if (last) break;
+    }
+  }
+  return [...rows.values()];
 }
 
 async function smartRecruitersListings(
@@ -595,14 +724,15 @@ function parseOptiver(
 export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
   const source = {
     provider: board.provider,
-    boardKey: board.token,
+    boardKey: boardKey(board),
     label: `${board.companyLabel} careers`,
   };
+  const studentSearch = STUDENT_SEARCHES[board.provider];
   return {
     id: sourceId(board),
     source,
     async fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot> {
-      let payload: unknown;
+      let entries: unknown[];
       const skippedRows: CareerRowSkipCounts = {};
       if (board.provider === "optiver") {
         const html = await http.getText(requestUrl(board));
@@ -616,30 +746,29 @@ export function createDirectAtsSource(board: DirectAtsBoard): JobSourceAdapter {
         );
       }
       if (board.provider === "workday") {
-        payload = await http.postJson(requestUrl(board), {
+        const payload = await http.postJson(requestUrl(board), {
           appliedFacets: {},
           limit: 20,
           offset: 0,
           searchText: "",
         });
+        entries = rowsForProvider(payload, board.provider);
       } else if (board.provider === "bytedance") {
-        payload = await http.postJson(requestUrl(board), {
+        const payload = await http.postJson(requestUrl(board), {
           limit: 20,
           offset: 0,
           job_category_id_list: [],
         });
-      } else if (board.provider === "amazon") {
-        payload = await http.getJson(
-          `${requestUrl(board)}?offset=0&result_limit=100&sort=recent`,
-          { headers: { Accept: "application/json" } },
-        );
+        entries = rowsForProvider(payload, board.provider);
+      } else if (studentSearch) {
+        entries = await searchedRows(board, studentSearch, http);
       } else {
-        payload = await http.getJson(requestUrl(board), {
+        const payload = await http.getJson(requestUrl(board), {
           headers: { Accept: "application/json" },
         });
+        entries = rowsForProvider(payload, board.provider);
       }
       const fetchedAt = new Date();
-      const entries = rowsForProvider(payload, board.provider);
       let rows = entries.filter((entry): entry is Record<string, unknown> => {
         if (isRecord(entry)) return true;
         skippedRows.non_object = (skippedRows.non_object ?? 0) + 1;

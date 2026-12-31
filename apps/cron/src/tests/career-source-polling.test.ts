@@ -46,6 +46,10 @@ function storeFor(
     ingest: vi.fn(() => Promise.resolve(undefined)),
     complete: vi.fn(() => Promise.resolve(true)),
     fail: vi.fn(() => Promise.resolve(true)),
+    closeExpired: vi.fn(() => {
+      order.push("closeExpired");
+      return Promise.resolve(0);
+    }),
   };
   return { order, store };
 }
@@ -83,7 +87,7 @@ describe("career source polling", () => {
       now,
     });
 
-    expect(order).toEqual(["register", "claim"]);
+    expect(order).toEqual(["register", "claim", "closeExpired"]);
     expect(store.register).toHaveBeenCalledWith(
       [{ provider: "test", boardKey: "one", label: "one" }],
       [],
@@ -106,6 +110,7 @@ describe("career source polling", () => {
       succeeded: 1,
       failed: 0,
       skipped: 0,
+      expired: 0,
       failures: [],
       skippedRowsBySource: [],
     });
@@ -177,6 +182,7 @@ describe("career source polling", () => {
         succeeded: 1,
         failed: 1,
         skipped: 0,
+        expired: 0,
         failures: [
           { sourceId: "source-1", error: "Error: upstream unavailable" },
         ],
@@ -254,6 +260,7 @@ describe("career source polling", () => {
       succeeded: 0,
       failed: 1,
       skipped: 0,
+      expired: 0,
       failures: [{ sourceId: "source-1" }],
     });
   });
@@ -283,6 +290,7 @@ describe("career source polling", () => {
       succeeded: 0,
       failed: 0,
       skipped: 1,
+      expired: 0,
       failures: [],
       skippedRowsBySource: [],
     });

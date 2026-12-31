@@ -24,9 +24,25 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 - WHEN a second worker claims the source before the first worker writes its snapshot
 - THEN the first worker cannot change listings, observations, or the source baseline
 
+#### Scenario: CAREER-001-S3 Two feeds link the same requisition differently
+
+- GIVEN Forge imported a job silently from one feed
+- WHEN a second feed lists it under another link
+- THEN Forge keeps one listing if both links carry the same employer requisition ID
+- AND otherwise Cron posts nothing when the company, track, title and state match an open job that a source listed in the last 30 days
+- AND a job with no known state matches any state
+- AND two internships that name different seasons never match
+
+#### Scenario: CAREER-001-S4 Cron starts reading more of a board
+
+- GIVEN Cron already imported the newest page of a large board
+- WHEN a release makes it search the whole board for student roles
+- THEN Cron imports the older openings silently and announces only the ones that appear later
+- AND a post already queued for one of the board's jobs still goes out
+
 ### Requirement: CAREER-002 Preserve application history when a listing closes
 
-Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications.
+Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications. A source's copy of a job SHALL stop counting once its posting date is more than 365 days old. Copies without a posting date still count.
 
 #### Scenario: CAREER-002-S1 A company stops accepting applications
 
@@ -66,6 +82,32 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - WHEN the poll succeeds or fails
 - THEN the next 15-minute tick can claim the source even if it starts a few seconds early, unless a provider retry delay is still in effect
 - AND Cron measures any provider retry delay from the failure time
+
+#### Scenario: CAREER-002-S7 A source gives a date without a time
+
+- GIVEN a source dates an opening December 30 with no time
+- WHEN Discord and Blade show its posted date
+- THEN both show December 30 in Eastern time
+
+#### Scenario: CAREER-002-S8 A source lists jobs outside the U.S.
+
+- GIVEN a source lists one opening in Tokyo and another in Tokyo and Austin
+- WHEN Cron imports them
+- THEN Forge skips the first and lists the second in Austin only
+
+#### Scenario: CAREER-002-S9 An abandoned board still lists an old job
+
+- GIVEN a board lists a job it posted more than 365 days ago
+- WHEN Cron polls the board or checks the copies it already saved
+- THEN Cron doesn't import the job as a new listing and closes any copy it saved, even if the board later stops giving a date
+- AND the job closes only when no source has an open copy within the limit
+
+#### Scenario: CAREER-002-S10 Two sources disagree on a job's posting date
+
+- GIVEN two sources list the same job and only one gives a date past the limit
+- WHEN Cron closes that source's copy
+- THEN the job stays open with the posting date from a copy that still counts, or without a date if that copy has none
+- AND the same applies when a source withdraws its copy or its board is retired
 
 ### Requirement: CAREER-003 Keep interview progress under Member control
 
@@ -109,7 +151,7 @@ Members SHALL be able to subscribe to company or location alerts independently o
 
 ### Requirement: CAREER-005 Post each new opening once, even after a failure
 
-Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days.
+Cron SHALL [post each new opening](../../../docs/decisions/career-delivery.md) in its track’s Discord channel with its company, location, track, category, posted date, Blade logo if any, and an internship’s cycle. A timeout, outage or crash SHALL NOT duplicate a message that reached Discord. Cron SHALL skip an opening that closed, is over 48 hours old, or repeats a company, track and title posted in the last 30 days or already listed, unless both internships name different seasons.
 
 #### Scenario: CAREER-005-S1 Discord accepts a post but the reply is lost
 

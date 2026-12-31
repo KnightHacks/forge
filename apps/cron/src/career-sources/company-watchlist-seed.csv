@@ -1,5 +1,5 @@
 company,careers_url,homepage_url,country,categories,tier,scan_cadence,tracks,seed_source,notes,active
-360 IT Professionals,https://jobs.smartrecruiters.com/360ITProfessionals1/83931014,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+360 IT Professionals,https://jobs.smartrecruiters.com/360ITProfessionals1/83931014,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-09-14 (#705),false
 8VC,https://jobs.ashbyhq.com/8vc,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 ABB,https://abb.wd3.myworkdayjobs.com/external_career_page,https://abb.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Abbott,https://abbott.wd5.myworkdayjobs.com/abbottcareers2,https://abbott.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -15,7 +15,7 @@ AEG,https://www.aegworldwide.com/jobs,https://www.aegworldwide.com,US,startup,t3
 AeroVect,https://jobs.ashbyhq.com/AeroVect,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 AeroVironment,https://avav.wd1.myworkdayjobs.com/avav,https://avav.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Affirm,https://job-boards.greenhouse.io/affirm,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-AG Technologies,https://jobs.smartrecruiters.com/AGTechnologies1/112718194,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+AG Technologies,https://jobs.smartrecruiters.com/AGTechnologies1/112718194,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-09-13 (#705),false
 Age of Learning,https://job-boards.greenhouse.io/ageoflearninginc,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Moved from the retired Lever aofl board; verified on Greenhouse (#693),true
 Agility,https://www.agilityrobotics.com/about/job-post,https://www.agilityrobotics.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Agility Robotics,https://www.agilityrobotics.com/about/job-post,https://www.agilityrobotics.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
@@ -95,7 +95,7 @@ BAE Systems,https://jobs.baesystems.com/global/en/job/BAE1US121898BREXTERNAL/GXP
 Baker Hughes,https://bakerhughes.wd5.myworkdayjobs.com/BakerHughes,https://bakerhughes.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Bandwidth,https://job-boards.greenhouse.io/bandwidth,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Bank of Montreal,https://bmo.wd3.myworkdayjobs.com/Privileged,https://bmo.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Barkback,https://jobs.smartrecruiters.com/barkbackLlc/90864007,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Barkback,https://jobs.smartrecruiters.com/barkbackLlc/90864007,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2016-03-24 (#705),false
 Baton Corporation,https://jobs.ashbyhq.com/batoncorporation,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 BDO Canada,https://bdo.wd3.myworkdayjobs.com/BDO,https://bdo.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 BECU,https://becu.wd1.myworkdayjobs.com/External,https://becu.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -107,7 +107,7 @@ BigCommerce,https://bigcommerce.wd12.myworkdayjobs.com/Commerce,https://bigcomme
 Bio-Rad Laboratories,https://careers-biorad.icims.com/jobs/38316/test-engineering-intern-%28software%29/job,https://careers-biorad.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Bio-Techne,https://biotechne.wd5.myworkdayjobs.com/Biotechne,https://biotechne.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Biogen,https://biibhr.wd3.myworkdayjobs.com/external,https://biibhr.wd3.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-BlinqLABS,https://jobs.smartrecruiters.com/Blinqlabs/743999734120603,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+BlinqLABS,https://jobs.smartrecruiters.com/Blinqlabs/743999734120603,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2021-03-09 (#705),false
 Bloom Energy,https://bloomenergy.wd1.myworkdayjobs.com/bloomenergycareers,https://bloomenergy.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Blue Cross and Blue Shield of Rhode Island,https://bcbsri.wd1.myworkdayjobs.com/BCBSRICareers,https://bcbsri.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Blue Origin,https://blueorigin.wd5.myworkdayjobs.com/blueorigin,https://blueorigin.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -169,11 +169,11 @@ Cloudflare,https://job-boards.greenhouse.io/cloudflare,https://job-boards.greenh
 Cloudforce,https://jobs.lever.co/go-cloudforce,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 CME Group,https://cmegroup.wd1.myworkdayjobs.com/cme_careers,https://cmegroup.wd1.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Cockroach Labs,https://www.cockroachlabs.com/careers/job,https://www.cockroachlabs.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Codeage,https://jobs.smartrecruiters.com/Codeage/743999669081604,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Codeage,https://jobs.smartrecruiters.com/Codeage/743999669081604,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2018-04-20 (#705),false
 Cohere,https://jobs.ashbyhq.com/cohere,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Coherent,https://hcwp.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/2011616,https://hcwp.fa.us2.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Cohu,https://hcbo.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/302226,https://hcbo.fa.us2.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Collabera,https://jobs.smartrecruiters.com/Collabera2/82528810,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Collabera,https://jobs.smartrecruiters.com/Collabera2/82528810,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-08-23 (#705),false
 Commonwealth of Massachusetts,https://massanf.taleo.net/careersection/ex/jobdetail.ftl,https://massanf.taleo.net,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Comstock Companies,https://job-boards.greenhouse.io/comstock,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 ConductorOne,https://jobs.ashbyhq.com/conductorone,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
@@ -353,8 +353,8 @@ IDEXX,https://idexx.wd1.myworkdayjobs.com/IDEXX,https://idexx.wd1.myworkdayjobs.
 Idmeuniversityrecruiting,https://job-boards.greenhouse.io/idmeuniversityrecruiting,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Impiricus,https://job-boards.greenhouse.io/impiricus,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Impulse Space,https://impulsespace.pinpointhq.com/en/postings/89b783a7-a1be-4aa4-8e3d-117e03d175cd,https://impulsespace.pinpointhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Infojini,https://jobs.smartrecruiters.com/InfojiniInc1/104263488,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Insilico Logix,https://jobs.smartrecruiters.com/InsilicoLogix/743999653809331,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Infojini,https://jobs.smartrecruiters.com/InfojiniInc1/104263488,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-09-14 (#705),false
+Insilico Logix,https://jobs.smartrecruiters.com/InsilicoLogix/743999653809331,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-09-08 (#705),false
 Insitro,https://jobs.ashbyhq.com/insitro,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Instawork,https://job-boards.greenhouse.io/instawork,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Insulet Corporation,https://insulet.wd5.myworkdayjobs.com/insuletcareers,https://insulet.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -376,7 +376,7 @@ Ivo,https://jobs.lever.co/ivo,https://jobs.lever.co,US,startup,t3,7d,both,db_sna
 IXL Learning,https://www.ixl.com/company/jobs,https://www.ixl.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Jabil,https://jabil.wd5.myworkdayjobs.com/Jabil_Careers,https://jabil.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Jain Global,https://jainglobal.wd5.myworkdayjobs.com/ExternalSite,https://jainglobal.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-Jobsbridge,https://jobs.smartrecruiters.com/Jobsbridge1/88661424,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Jobsbridge,https://jobs.smartrecruiters.com/Jobsbridge1/88661424,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-03-23 (#705),false
 John Deere,https://johndeere.eightfold.ai/careers/job/137479072146,https://johndeere.eightfold.ai,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Johnson & Johnson,https://jj.wd5.myworkdayjobs.com/JJ,https://jj.wd5.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Joint Commission International,https://careers-jointcommission.icims.com/jobs/7166/job,https://careers-jointcommission.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -397,14 +397,14 @@ Kobo,https://rakuten.wd1.myworkdayjobs.com/Kobo,https://rakuten.wd1.myworkdayjob
 Kodiak,https://job-boards.greenhouse.io/kodiak,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Kodiak Robotics,https://job-boards.greenhouse.io/kodiak,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Konrad Group,https://job-boards.greenhouse.io/embed,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Disabled: public posting endpoint confirmed HTTP 404 (#693),false
-KRG Technologies,https://jobs.smartrecruiters.com/KrgTechnologyInc/101351633,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+KRG Technologies,https://jobs.smartrecruiters.com/KrgTechnologyInc/101351633,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-09-12 (#705),false
 Kroll,https://hcxs.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/21012997,https://hcxs.fa.us2.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 L3Harris Technologies,https://jobs.l3harris.com/job/Ottawa-Embedded-Software-Engineering-Intern-ON-K2H-9N6/1379049700,https://jobs.l3harris.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Laskoproducts,https://job-boards.greenhouse.io/laskoproducts,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Latitude,https://jobs.lever.co/latitudeinc,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Latitude AI,https://job-boards.greenhouse.io/latitude,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Lawrence Livermore National Laboratory (LLNL),https://jobs.smartrecruiters.com/LLNL/3743990010157416,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-LAXIR,https://jobs.smartrecruiters.com/Laxir1/743999834183955,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+LAXIR,https://jobs.smartrecruiters.com/Laxir1/743999834183955,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2023-01-02 (#705),false
 League,https://job-boards.greenhouse.io/leagueinc,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Legal & General,https://jobs.smartrecruiters.com/LegalAndGeneral/744000117360110,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Legrand NA,https://jobs-legrand.icims.com/jobs/9742/job,https://jobs-legrand.icims.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -494,9 +494,9 @@ Nokia,https://fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperien
 Nooks,https://job-boards.greenhouse.io/nooks,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Nordson,https://nordsonhcm.wd501.myworkdayjobs.com/nordsoncareers,https://nordsonhcm.wd501.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
 Nordstrom,https://nordstrom.wd501.myworkdayjobs.com/nordstrom_careers,https://nordstrom.wd501.myworkdayjobs.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
-North Star Staffing Solutions,https://jobs.smartrecruiters.com/NorthStarStaffingSolutions1/81064849,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+North Star Staffing Solutions,https://jobs.smartrecruiters.com/NorthStarStaffingSolutions1/81064849,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2015-10-28 (#705),false
 Northslope Technologies,https://jobs.ashbyhq.com/northslope-technologies,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Northwestern Mutual,https://jobs.smartrecruiters.com/NorthwesternMutual/85751711,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Northwestern Mutual,https://northwesternmutual.wd5.myworkdayjobs.com/CORPORATE-CAREERS,https://northwesternmutual.wd5.myworkdayjobs.com,US,startup,t3,7d,both,db_snapshot,Moved from an abandoned SmartRecruiters board (#705),true
 Notability,https://job-boards.greenhouse.io/gingerlabsinc,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 🔥 Notion,https://jobs.ashbyhq.com/notion,https://jobs.ashbyhq.com,US,"big_tech,cloud100,unicorn",t1,every_run,both,db_snapshot,Generated from canonical job inventory,true
 NOV,https://egay.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_4001/job/39682,https://egay.fa.us6.oraclecloud.com,US,fortune500,t2,2d,both,db_snapshot,Generated from canonical job inventory,true
@@ -670,7 +670,7 @@ Snyk,https://snyk.wd103.myworkdayjobs.com/External,https://snyk.wd103.myworkdayj
 Société Générale de Surveillance (SGS),https://jobs.smartrecruiters.com/SGS/744000098083705,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Socure,https://jobs.ashbyhq.com/socure,https://jobs.ashbyhq.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 SoFi,https://www.sofi.com/careers/sofi-university/7581753003,https://www.sofi.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
-Software Quality Experts,https://jobs.smartrecruiters.com/SQexpetsLLC/743999653805861,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
+Software Quality Experts,https://jobs.smartrecruiters.com/SQexpetsLLC/743999653805861,https://jobs.smartrecruiters.com,US,startup,t3,7d,both,db_snapshot,Disabled: abandoned board; newest posting is from 2017-07-27 (#705),false
 SolarWinds,https://jobs.solarwinds.com/job-detail,https://jobs.solarwinds.com,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 SoloPulse,https://jobs.lever.co/solopulseco,https://jobs.lever.co,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true
 Sono Bello,https://job-boards.greenhouse.io/sonobello,https://job-boards.greenhouse.io,US,startup,t3,7d,both,db_snapshot,Generated from canonical job inventory,true

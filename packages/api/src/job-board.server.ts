@@ -1,3 +1,4 @@
+export { closeExpiredJobs } from "./utils/job-board/closing";
 export {
   digestSchedule,
   runJobDeliveryCycle,
@@ -17,6 +18,7 @@ export {
   failJobSourcePoll,
   registerJobSourceCatalog,
 } from "./utils/job-board/polling";
+export type { RetiredJobSourceEntry } from "./utils/job-board/ingest";
 export type { JobSourceCatalogEntry } from "./utils/job-board/polling";
 export type {
   JobDestinations,

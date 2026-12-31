@@ -2,10 +2,12 @@ import type {
   JobDestinations,
   JobSourceCatalogEntry,
   JobSourceClaim,
+  RetiredJobSourceEntry,
 } from "@forge/api/job-board.server";
 import type { CareerJobSourceSnapshot } from "@forge/validators";
 import {
   claimDueJobSources,
+  closeExpiredJobs,
   completeJobSourcePoll,
   failJobSourcePoll,
   ingestJobSnapshot,
@@ -20,7 +22,7 @@ import { JobSourceFetchError } from "./http";
 interface PollingStore {
   register(
     sources: readonly JobSourceCatalogEntry[],
-    retiredSources: readonly JobSourceCatalogEntry[],
+    retiredSources: readonly RetiredJobSourceEntry[],
   ): Promise<unknown>;
   claimDue(options: {
     workday: "only" | "exclude";
@@ -47,6 +49,7 @@ interface PollingStore {
     retryDelaySeconds: number;
     error: string;
   }): Promise<boolean>;
+  closeExpired(now: Date): Promise<number>;
 }
 
 interface ClaimedSource {
@@ -59,7 +62,7 @@ interface ClaimedSource {
 
 interface PollCareerSourcesOptions {
   adapters: readonly JobSourceAdapter[];
-  retiredSources?: readonly JobSourceCatalogEntry[];
+  retiredSources?: readonly RetiredJobSourceEntry[];
   destinations: JobDestinations;
   http: JobSourceHttp;
   store?: PollingStore;
@@ -79,6 +82,7 @@ const databaseStore: PollingStore = {
   ingest: ingestJobSnapshot,
   complete: completeJobSourcePoll,
   fail: failJobSourcePoll,
+  closeExpired: closeExpiredJobs,
 };
 
 function errorMessage(error: unknown) {
@@ -253,11 +257,14 @@ export async function pollCareerSources({
     ...Array.from({ length: workerCount }, () => work()),
     pollWorkday(),
   ]);
+  // Catches copies that aged out without being listed again.
+  const expired = await store.closeExpired(new Date(now()));
   return {
     claimed: claimedCount,
     succeeded,
     failed,
     skipped,
+    expired,
     failures,
     skippedRowsBySource,
     ...(workdayState.resumeAt > now()

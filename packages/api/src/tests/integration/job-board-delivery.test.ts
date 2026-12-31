@@ -488,6 +488,151 @@ describe.skipIf(!canRunDatabaseTests())("career Discord delivery", () => {
     });
   });
 
+  describe("a job Forge already listed", () => {
+    const TITLE = "Software Engineer Intern";
+    const DAY = 24 * 3_600_000;
+
+    async function known(
+      state: string | null,
+      overrides: Partial<typeof JobBoardSchema.Job.$inferInsert> = {},
+    ) {
+      const job = await insertJob({
+        title: TITLE,
+        deliveryState: "suppressed",
+        firstSeenAt: new Date(NOW.getTime() - 40 * DAY),
+        ...overrides,
+      });
+      if (state) await place(job.id, state);
+      return job;
+    }
+
+    const place = (jobId: string, state: string) =>
+      client.insert(schema.JobLocation).values({
+        jobId,
+        sourceText: state,
+        kind: "state",
+        state,
+      });
+
+    it.each([
+      ["the same state", "FL", "FL"],
+      ["no state to compare", null, "FL"],
+    ])("isn't new under another link with %s", async (_name, before, after) => {
+      const original = await known(before);
+      const copy = await insertJob({ title: "Software Engineer - Intern" });
+      await place(copy.id, after);
+      const { gateway } = fakeDiscord();
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(result.suppressed).toBe(1);
+      expect(gateway.post).not.toHaveBeenCalled();
+      expect((await reload(copy.id))?.deliveryError).toContain(original.id);
+    });
+
+    it("isn't new again when it was posted long ago and is still listed", async () => {
+      const original = await known("FL", {
+        deliveryState: "sent",
+        deliveredAt: new Date(NOW.getTime() - 31 * DAY),
+        discordMessageId: "555555555555555555",
+      });
+      const copy = await insertJob({ title: TITLE });
+      await place(copy.id, "FL");
+      const { gateway } = fakeDiscord();
+
+      await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(gateway.post).not.toHaveBeenCalled();
+      expect((await reload(copy.id))?.deliveryError).toBe(
+        `Same company, track and title as job ${original.id}, which Forge already listed.`,
+      );
+    });
+
+    it.each([
+      ["in another state", "CA", {}],
+      [
+        "no feed has listed for 30 days",
+        "FL",
+        { lastSeenAt: new Date(NOW.getTime() - 31 * DAY) },
+      ],
+      ["that closed", "FL", { active: false, inactiveAt: NOW }],
+    ])("doesn't hold back an opening %s", async (_name, state, overrides) => {
+      await known(state, overrides);
+      const opening = await insertJob({ title: TITLE });
+      await place(opening.id, "FL");
+      const { gateway } = fakeDiscord();
+
+      const result = await delivery.runJobDeliveryCycle({ now: NOW, gateway });
+
+      expect(result.sent).toBe(1);
+    });
+
+    describe("in another season", () => {
+      /** Saves the season the way a source sends it, outside the title. */
+      const observe = async (jobId: string, Terms: string) => {
+        const [source] = await client
+          .insert(schema.JobSource)
+          .values({ provider: "github", boardKey: jobId, label: "Terms" })
+          .returning();
+        await client.insert(schema.JobObservation).values({
+          sourceId: source?.id ?? "",
+          jobId,
+          externalId: jobId,
+          sourceData: { Terms },
+        });
+      };
+
+      it.each([
+        ["listed", {}],
+        [
+          "posted this month",
+          {
+            deliveryState: "sent" as const,
+            deliveredAt: new Date(NOW.getTime() - DAY),
+            discordMessageId: "555555555555555555",
+          },
+        ],
+      ])("posts next summer's while this summer's is %s", async (_n, saved) => {
+        await observe((await known("FL", saved)).id, "Summer 2026");
+        const opening = await insertJob({ title: TITLE });
+        await place(opening.id, "FL");
+        await observe(opening.id, "Summer 2027");
+        const { gateway } = fakeDiscord();
+
+        const result = await delivery.runJobDeliveryCycle({
+          now: NOW,
+          gateway,
+        });
+
+        expect(result.sent).toBe(1);
+      });
+
+      it.each([
+        ["the same season", "Summer 2027"],
+        ["a shared season", "Spring 2027, Summer 2027"],
+        ["no year", "Summer"],
+        ["no season", null],
+      ])("checks every match and finds one with %s", async (_name, terms) => {
+        await observe((await known("FL")).id, "Summer 2026");
+        const original = await known("FL");
+        if (terms) await observe(original.id, terms);
+        await observe((await known("FL")).id, "Fall 2026");
+        const copy = await insertJob({ title: TITLE });
+        await place(copy.id, "FL");
+        await observe(copy.id, "Summer 2027");
+        const { gateway } = fakeDiscord();
+
+        const result = await delivery.runJobDeliveryCycle({
+          now: NOW,
+          gateway,
+        });
+
+        expect(result.suppressed).toBe(1);
+        expect((await reload(copy.id))?.deliveryError).toContain(original.id);
+      });
+    });
+  });
+
   describe("retries and recovery", () => {
     it("gives later jobs a lease from the real clock in a slow cycle", async () => {
       await insertJob();
