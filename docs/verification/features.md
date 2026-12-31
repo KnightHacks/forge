@@ -40,7 +40,7 @@ Find the entry point and the outcome to check. The first column opens the requir
 The [GitHub adapter tests](../../apps/cron/src/tests/career-github-feeds.test.ts)
 and [source adapter tests](../../apps/cron/src/tests/career-source-adapters.test.ts)
 cover dates and partial results. The Career ingestion integration test above
-covers date backfill, retained observations, and deferred baselines.
+covers date backfill, retained observations, deferred baselines, and the 365-day limit.
 The [Cron polling tests](../../apps/cron/src/tests/career-source-polling.test.ts)
 cover row diagnostics, Workday pacing, provider cooldown, and failures to record a poll result. The
 [polling repository tests](../../packages/api/src/tests/integration/job-board-polling.test.ts)

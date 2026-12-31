@@ -21,7 +21,15 @@ export type ListingRejection =
   | "invalid_listing"
   | "invalid_apply_url"
   | "not_student_role"
-  | "non_us";
+  | "non_us"
+  | "too_old";
+
+const MAX_LISTING_AGE_MS = 365 * 24 * 60 * 60 * 1_000;
+
+/** Abandoned boards keep old jobs up for years, so older posting dates don't count. */
+export function oldestPostedAt(now: Date) {
+  return new Date(now.getTime() - MAX_LISTING_AGE_MS);
+}
 
 export interface PreparedListing {
   externalId: string;

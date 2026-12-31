@@ -7,6 +7,7 @@ import type {
 import type { CareerJobSourceSnapshot } from "@forge/validators";
 import {
   claimDueJobSources,
+  closeExpiredJobs,
   completeJobSourcePoll,
   failJobSourcePoll,
   ingestJobSnapshot,
@@ -48,6 +49,7 @@ interface PollingStore {
     retryDelaySeconds: number;
     error: string;
   }): Promise<boolean>;
+  closeExpired(now: Date): Promise<number>;
 }
 
 interface ClaimedSource {
@@ -80,6 +82,7 @@ const databaseStore: PollingStore = {
   ingest: ingestJobSnapshot,
   complete: completeJobSourcePoll,
   fail: failJobSourcePoll,
+  closeExpired: closeExpiredJobs,
 };
 
 function errorMessage(error: unknown) {
@@ -254,11 +257,14 @@ export async function pollCareerSources({
     ...Array.from({ length: workerCount }, () => work()),
     pollWorkday(),
   ]);
+  // Catches copies that aged out without being listed again.
+  const expired = await store.closeExpired(new Date(now()));
   return {
     claimed: claimedCount,
     succeeded,
     failed,
     skipped,
+    expired,
     failures,
     skippedRowsBySource,
     ...(workdayState.resumeAt > now()

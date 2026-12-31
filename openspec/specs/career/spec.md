@@ -42,7 +42,7 @@ Forge SHALL combine observations of the same job from multiple sources. Cron SHA
 
 ### Requirement: CAREER-002 Preserve application history when a listing closes
 
-Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications.
+Blade SHALL let signed-in Members search internships and new graduate jobs by company, location, category and date. Closed jobs SHALL leave default search results and remain available on existing applications. A source's copy of a job SHALL stop counting once its posting date is more than 365 days old. Copies without a posting date still count.
 
 #### Scenario: CAREER-002-S1 A company stops accepting applications
 
@@ -94,6 +94,20 @@ Blade SHALL let signed-in Members search internships and new graduate jobs by co
 - GIVEN a source lists one opening in Tokyo and another in Tokyo and Austin
 - WHEN Cron imports them
 - THEN Forge skips the first and lists the second in Austin only
+
+#### Scenario: CAREER-002-S9 An abandoned board still lists an old job
+
+- GIVEN a board lists a job it posted more than 365 days ago
+- WHEN Cron polls the board or checks the copies it already saved
+- THEN Cron doesn't import the job as a new listing and closes any copy it saved, even if the board later stops giving a date
+- AND the job closes only when no source has an open copy within the limit
+
+#### Scenario: CAREER-002-S10 Two sources disagree on a job's posting date
+
+- GIVEN two sources list the same job and only one gives a date past the limit
+- WHEN Cron closes that source's copy
+- THEN the job stays open with the posting date from a copy that still counts, or without a date if that copy has none
+- AND the same applies when a source withdraws its copy or its board is retired
 
 ### Requirement: CAREER-003 Keep interview progress under Member control
 

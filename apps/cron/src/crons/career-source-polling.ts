@@ -35,6 +35,6 @@ export const careerSourcePolling = new CronBuilder({
     );
   }
   logger.info(
-    `claimed=${result.claimed} succeeded=${result.succeeded} failed=${result.failed} skipped=${result.skipped} failures=${result.failures.map(({ sourceId }) => sourceId).join(",") || "none"}`,
+    `claimed=${result.claimed} succeeded=${result.succeeded} failed=${result.failed} skipped=${result.skipped} expired=${result.expired} failures=${result.failures.map(({ sourceId }) => sourceId).join(",") || "none"}`,
   );
 });

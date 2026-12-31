@@ -53,16 +53,16 @@ describe("Career source catalog", () => {
     );
   });
 
-  it("loads 595 unique supported boards into the default registry", () => {
+  it("loads 582 unique supported boards into the default registry", () => {
     const watchlist = loadCompanyWatchlist();
     const boards = buildDirectAtsBoards(watchlist);
     const sources = createJobSources();
 
     expect(watchlist).toHaveLength(831);
-    expect(boards).toHaveLength(595);
+    expect(boards).toHaveLength(582);
     expect(
       sources.filter((source) => source.id.startsWith("direct-")),
-    ).toHaveLength(595);
+    ).toHaveLength(582);
     expect(boards).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -77,5 +77,28 @@ describe("Career source catalog", () => {
         (board) => board.token === "aofl" || board.provider === "bytedance",
       ),
     ).toBe(false);
+  });
+
+  it("CAREER-002-S5 no longer polls the retired sources", () => {
+    const active = new Set(
+      createJobSources().map(
+        ({ source }) => `${source.provider}:${source.boardKey}`,
+      ),
+    );
+    // The rest only changed keys when their boards became searches.
+    const abandoned = RETIRED_JOB_SOURCES.filter(
+      (source) => !source.replacedBy,
+    );
+    expect(abandoned).toHaveLength(15);
+    for (const { provider, boardKey } of RETIRED_JOB_SOURCES)
+      expect(active).not.toContain(`${provider}:${boardKey}`);
+
+    // A misspelled key would leave the real board's jobs open.
+    const boards = buildDirectAtsBoards(
+      loadCompanyWatchlist().map((row) => ({ ...row, active: true })),
+    ).map(({ token }) => token);
+    const moved = ["sndsh_internships", "NorthwesternMutual"];
+    for (const { boardKey } of abandoned)
+      if (!moved.includes(boardKey)) expect(boards).toContain(boardKey);
   });
 });
