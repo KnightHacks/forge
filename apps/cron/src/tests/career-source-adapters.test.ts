@@ -182,13 +182,14 @@ describe("Career Jobright source", () => {
     );
   });
 
-  it("skips malformed Jobright cards while retaining valid cards", async () => {
+  it("counts malformed Jobright cards while retaining valid cards", async () => {
     const http = mockHttp({
       postJson: vi.fn(
         resolved({
           success: true,
           result: {
             jobList: [
+              null,
               { jobResult: { title: "Incomplete" } },
               {
                 jobResult: listingRecord({ jobId: "jr-valid" }),
@@ -204,6 +205,7 @@ describe("Career Jobright source", () => {
 
     expect(snapshot.listings).toHaveLength(1);
     expect(snapshot.listings[0]?.externalId).toBe("jr-valid");
+    expect(snapshot.skippedRows).toEqual({ non_object: 1, invalid_listing: 1 });
   });
 
   it("rejects an unusable visitor and fallback response", async () => {

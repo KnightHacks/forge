@@ -1,3 +1,4 @@
+import type { CareerRowSkipCounts } from "@forge/validators";
 import { logger } from "@forge/utils";
 
 import type {
@@ -161,11 +162,18 @@ function cardsFromNextData(payload: unknown): unknown[] {
   return cards;
 }
 
-function mapJobrightCards(cards: unknown[], degraded: boolean) {
+function mapJobrightCards(
+  cards: unknown[],
+  degraded: boolean,
+  skippedRows: CareerRowSkipCounts,
+) {
   const listings = [];
   const seen = new Set<string>();
   for (const card of cards) {
-    if (!isRecord(card)) continue;
+    if (!isRecord(card)) {
+      skippedRows.non_object = (skippedRows.non_object ?? 0) + 1;
+      continue;
+    }
     const job = isRecord(card.jobResult) ? card.jobResult : card;
     const company = isRecord(card.companyResult) ? card.companyResult : {};
     const postedAt = parseJobrightDate(job.publishTime);
@@ -177,7 +185,10 @@ function mapJobrightCards(cards: unknown[], degraded: boolean) {
     const listing = mapJobListing(postedAt ? { ...record, postedAt } : record, {
       sourceUrl: "https://jobright.ai",
     });
-    if (!listing) continue;
+    if (!listing) {
+      skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
+      continue;
+    }
     if (seen.has(listing.externalId)) continue;
     seen.add(listing.externalId);
     listings.push({
@@ -220,7 +231,12 @@ export const jobrightSource: JobSourceAdapter = {
         );
       }
     }
-    const listings = mapJobrightCards(cards, degraded);
+    // Any skip defers a silent first import, or the jobs missed here would later
+    // be announced as new.
+    const skippedRows: CareerRowSkipCounts = pageFailed
+      ? { page_failed: 1 }
+      : {};
+    const listings = mapJobrightCards(cards, degraded, skippedRows);
     if (cards.length > 0 && listings.length === 0) {
       throw new Error(
         "Jobright returned cards but none had the required listing fields.",
@@ -233,9 +249,7 @@ export const jobrightSource: JobSourceAdapter = {
       listings,
       "rolling",
       undefined,
-      // Defers a silent first import, or the jobs missed here would later be
-      // announced as new.
-      pageFailed ? { page_failed: 1 } : undefined,
+      skippedRows,
     );
   },
 };
