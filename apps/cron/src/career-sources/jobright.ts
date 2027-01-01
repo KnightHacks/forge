@@ -1,3 +1,6 @@
+import type { CareerRowSkipCounts } from "@forge/validators";
+import { logger } from "@forge/utils";
+
 import type {
   CareerJobSourceSnapshot,
   JobSourceAdapter,
@@ -7,8 +10,11 @@ import { makeSnapshot, mapJobListing } from "./mapping";
 import { extractNextData, isRecord } from "./parsers/html";
 import { parseJobrightDate } from "./posted-date";
 
-const WINDOW_URL =
-  "https://jobright.ai/swan/recommend/visitor-list/jobs?sortCondition=1&count=30&position=0&useLegacySearch=true";
+// Jobright rejects a larger page, or a page that starts at position 60.
+const PAGE_SIZE = 20;
+const PAGE_POSITIONS = [0, 20, 40] as const;
+const windowUrl = (position: number) =>
+  `https://jobright.ai/swan/recommend/visitor-list/jobs?sortCondition=1&count=${PAGE_SIZE}&position=${position}&useLegacySearch=true`;
 const LISTING_URL =
   "https://jobright.ai/jobs/software-engineer-intern-jobs-in-united-states";
 
@@ -103,10 +109,43 @@ function cardsFromWindow(payload: unknown): unknown[] {
     throw new Error("Jobright returned an invalid visitor window.");
   }
   const cards = payload.result.jobList;
-  if (!Array.isArray(cards) || cards.length === 0) {
-    throw new Error("Jobright returned an empty visitor window.");
+  if (!Array.isArray(cards)) {
+    throw new Error("Jobright returned a visitor window without a job list.");
   }
   return cards;
+}
+
+function errorReason(error: unknown) {
+  return error instanceof Error
+    ? `${error.name}: ${error.message}`
+    : String(error);
+}
+
+/** The newest jobs, one page at a time. Throws only if there are none to keep. */
+async function fetchWindowCards(http: JobSourceHttp) {
+  const cards: unknown[] = [];
+  let pageFailed = false;
+  for (const position of PAGE_POSITIONS) {
+    let page: unknown[];
+    try {
+      page = cardsFromWindow(
+        await http.postJson(windowUrl(position), jobrightQuery()),
+      );
+    } catch (error) {
+      if (cards.length === 0) throw error;
+      logger.warn(
+        `Jobright page at position ${position} failed; keeping ${cards.length} earlier jobs: ${errorReason(error)}`,
+      );
+      pageFailed = true;
+      break;
+    }
+    cards.push(...page);
+    if (page.length < PAGE_SIZE) break;
+  }
+  if (cards.length === 0) {
+    throw new Error("Jobright returned an empty visitor window.");
+  }
+  return { cards, pageFailed };
 }
 
 function cardsFromNextData(payload: unknown): unknown[] {
@@ -123,11 +162,18 @@ function cardsFromNextData(payload: unknown): unknown[] {
   return cards;
 }
 
-function mapJobrightCards(cards: unknown[], degraded: boolean) {
+function mapJobrightCards(
+  cards: unknown[],
+  degraded: boolean,
+  skippedRows: CareerRowSkipCounts,
+) {
   const listings = [];
   const seen = new Set<string>();
   for (const card of cards) {
-    if (!isRecord(card)) continue;
+    if (!isRecord(card)) {
+      skippedRows.non_object = (skippedRows.non_object ?? 0) + 1;
+      continue;
+    }
     const job = isRecord(card.jobResult) ? card.jobResult : card;
     const company = isRecord(card.companyResult) ? card.companyResult : {};
     const postedAt = parseJobrightDate(job.publishTime);
@@ -139,7 +185,10 @@ function mapJobrightCards(cards: unknown[], degraded: boolean) {
     const listing = mapJobListing(postedAt ? { ...record, postedAt } : record, {
       sourceUrl: "https://jobright.ai",
     });
-    if (!listing) continue;
+    if (!listing) {
+      skippedRows.invalid_listing = (skippedRows.invalid_listing ?? 0) + 1;
+      continue;
+    }
     if (seen.has(listing.externalId)) continue;
     seen.add(listing.externalId);
     listings.push({
@@ -162,14 +211,18 @@ export const jobrightSource: JobSourceAdapter = {
   async fetch(http: JobSourceHttp): Promise<CareerJobSourceSnapshot> {
     let cards: unknown[];
     let degraded = false;
+    let pageFailed: boolean;
     try {
-      const response = await http.postJson(WINDOW_URL, jobrightQuery());
-      cards = cardsFromWindow(response);
+      ({ cards, pageFailed } = await fetchWindowCards(http));
     } catch (windowError) {
+      logger.warn(
+        `Jobright visitor window failed; trying the backup page: ${errorReason(windowError)}`,
+      );
       try {
         const html = await http.getText(LISTING_URL);
         cards = cardsFromNextData(extractNextData(html));
         degraded = true;
+        pageFailed = true;
       } catch (fallbackError) {
         throw new AggregateError(
           [windowError, fallbackError],
@@ -178,7 +231,12 @@ export const jobrightSource: JobSourceAdapter = {
         );
       }
     }
-    const listings = mapJobrightCards(cards, degraded);
+    // Any skip defers a silent first import, or the jobs missed here would later
+    // be announced as new.
+    const skippedRows: CareerRowSkipCounts = pageFailed
+      ? { page_failed: 1 }
+      : {};
+    const listings = mapJobrightCards(cards, degraded, skippedRows);
     if (cards.length > 0 && listings.length === 0) {
       throw new Error(
         "Jobright returned cards but none had the required listing fields.",
@@ -190,6 +248,8 @@ export const jobrightSource: JobSourceAdapter = {
       },
       listings,
       "rolling",
+      undefined,
+      skippedRows,
     );
   },
 };
